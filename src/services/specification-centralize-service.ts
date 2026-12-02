@@ -1,5 +1,6 @@
 "use server";
 
+import { auth } from "@/auth";
 import { cookies } from "next/headers";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
@@ -11,13 +12,14 @@ export async function saveProjectSpecificationMilestoneBaseline(
   version: string,
 ) {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
 
     if (!accessToken) {
       return { error: "Unauthorized", status: 401 };
     }
 
+    const cookieStore = await cookies();
     const projectIdFromCookie = cookieStore.get("project_id")?.value;
     const userIdFromCookie = cookieStore.get("user_id")?.value;
 

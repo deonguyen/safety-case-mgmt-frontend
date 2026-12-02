@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
@@ -16,8 +16,8 @@ export async function getNotifications(): Promise<{
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -45,8 +45,8 @@ export async function getNotifications(): Promise<{
 }
 
 export async function markNotificationAsRead(id: number) {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -74,8 +74,8 @@ export async function markNotificationAsRead(id: number) {
 }
 
 export async function markAllNotificationsAsRead(ids: number[]) {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

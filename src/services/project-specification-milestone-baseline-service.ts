@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { auth } from "@/auth";
 import {
   ProjectSpecificationMilestoneBaselinePaginatedResponse,
   MilestoneData,
@@ -12,8 +12,8 @@ export async function getProjectSpecificationMilestoneBaselines(
 projectId: number, page?: number, pageSize?: number, filterCategory1?: string, filterComponent?: string, filterFunction?: string, filterSpecificationName?: string, filterSpecificationType?: string, filterVersion?: string, filterSpecSource?: string,
 ) {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
 
     if (!accessToken) {
       return { error: "Unauthorized", status: 401 };
@@ -81,8 +81,8 @@ export async function updateProjectSpecificationMilestoneBaselineVerion(
   version: string,
 ): Promise<{ message?: string; error?: string; status?: number }> {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
     const url = `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/update_project_specification_milestone_baseline_version/`;
 
     const response = await fetch(url, {

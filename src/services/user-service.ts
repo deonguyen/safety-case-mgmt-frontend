@@ -18,8 +18,8 @@ export async function getUserSetting() {
   const cookieStore = await cookies();
   const userId = cookieStore.get("user_id")?.value ?? null;
   console.log("User ID from cookies:", userId);
-  const accessToken = cookieStore.get("accessToken")?.value;
-  console.log("Access Token from cookies:", accessToken);
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
   console.log("Django API Host:", DJANGO_API_HOST);
   if (!accessToken || !userId) {
@@ -116,7 +116,8 @@ export async function saveUserSetting(
   console.log("Saving user settings...");
   const cookieStore = await cookies();
   const userId = cookieStore.get("user_id")?.value;
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
   if (!accessToken || !userId) {

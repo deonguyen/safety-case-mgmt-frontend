@@ -43,7 +43,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // Add any custom API scopes here if you are querying a custom API registration
           // scope: "openid profile email offline_access User.Read api://306152fc-5a06-4d78-92ee-99cced4218d2/access_as_user",
           // scope: "openid profile email offline_access User.Read api://0703cc04-4aae-486f-a0db-ca610521cf13/.default",
-          scope: "openid profile email api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user",
+          scope: "openid profile email offline_access api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user",
         },
       },
     }),
@@ -58,6 +58,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           expiresAt: account.expires_at ? account.expires_at * 1000 : 0,
           idToken: account.id_token,
           refreshToken: account.refresh_token,
+          error: undefined,
         };
       }
 
@@ -125,6 +126,7 @@ async function refreshAccessToken(token: JWT) {
       idToken: refreshedTokens.id_token ?? token.idToken,
       expiresAt: Date.now() + refreshedTokens.expires_in * 1000,
       refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
+      error: undefined,
     };
   } catch (error) {
     console.error("Failed to refresh access token:", error);

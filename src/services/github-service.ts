@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { auth } from "@/auth";
 import { GithubReleaseModel } from "../types/github-release-model";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
@@ -13,8 +13,8 @@ export async function getGithubReleases(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

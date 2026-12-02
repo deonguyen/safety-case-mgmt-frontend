@@ -1,7 +1,7 @@
 "use server";
 
+import { auth } from "@/auth";
 import { SpecificationRevisionModel } from "@/src/types/specification-revision-model";
-import { cookies } from "next/headers";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -14,8 +14,8 @@ export async function getSpecificationRevisions(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -62,8 +62,8 @@ export async function getSpecificationRevisionById(id: number): Promise<{
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -103,8 +103,8 @@ export async function getSpecificationRevisionsBySpecificationId(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -154,8 +154,8 @@ export async function getFirstSpecificationRevisionsBySpecificationId(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -191,8 +191,8 @@ export async function getDistinctVersion(): Promise<{
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

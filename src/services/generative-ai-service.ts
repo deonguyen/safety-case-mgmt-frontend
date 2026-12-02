@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/dist/server/request/cookies";
+import { auth } from "@/auth";
 import { remark } from "remark";
 import html from "remark-html";
 
@@ -8,8 +8,8 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export async function generateDiagram(projectId:number, specificationId:number,input: string, output: string) {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
 
     if (!accessToken) {
       return { error: "Unauthorized", status: 401 };
@@ -55,8 +55,8 @@ export async function generateTestCases(
   specificationContent: string,
 ) {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
 
     if (!accessToken) {
       return { error: "Unauthorized", status: 401 };
@@ -94,8 +94,8 @@ export async function generateTestCases(
 
 export async function getDiffSummary(content1: string, content2: string) {
   try {
-    const cookieStore = await cookies();
-    const accessToken = cookieStore.get("accessToken")?.value;
+    const sessionStore = await auth();
+    const accessToken = sessionStore?.accessToken;
 
     if (!accessToken) {
       return { error: "Unauthorized", status: 401 };

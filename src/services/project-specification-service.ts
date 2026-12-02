@@ -1,8 +1,8 @@
 "use server";
 
+import { auth } from "@/auth";
 import { ProjectSpecificationModel } from "@/src/types/project-specification-model";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -24,8 +24,8 @@ export async function getProjectSpecifications(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -82,8 +82,8 @@ export async function getProjectSpecifications(
 }
 
 export async function createProjectSpecification(formData: FormData) {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -141,8 +141,8 @@ export async function createProjectSpecification(formData: FormData) {
 }
 
 export async function deleteProjectSpecification(id: number) {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -185,8 +185,8 @@ export async function localFileImportProjectSpecifications(
   formData.append("version", importVersion);
   formData.append("project_id", projectId.toString());
 
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -240,8 +240,8 @@ export async function localFolderImportProjectSpecifications(
   status?: number;
   message?: string;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -331,8 +331,8 @@ export async function googleDriveImportProjectSpecifications(
   status?: number;
   message?: string;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -376,8 +376,8 @@ export async function updateProjectSpecification(formData: FormData) {
   const specificationType = formData.get("specificationType");
   const version = formData.get("version");
 
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -431,8 +431,8 @@ export async function githubImportProjectSpecifications(
   status?: number;
   message?: string;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -473,8 +473,8 @@ export async function jamaImportProjectSpecifications(
   status?: number;
   message?: string;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

@@ -12,7 +12,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/src/components/ui/card";
-import { Console } from "console";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start Microsoft sign-in. Please try again.",
@@ -21,6 +20,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   AccessDenied: "Your Microsoft account is not authorized to access this app.",
   Configuration: "Authentication is misconfigured. Contact an administrator.",
   Verification: "The sign-in link is no longer valid.",
+  SessionExpired: "Your session has expired. Please sign in again.",
+  RefreshAccessTokenError: "Your session has expired. Please sign in again.",
   Default: "Something went wrong signing you in. Please try again.",
 };
 

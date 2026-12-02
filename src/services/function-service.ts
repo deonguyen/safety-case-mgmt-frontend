@@ -1,7 +1,7 @@
 "use server";
 
+import { auth } from "@/auth";
 import { FunctionModel } from "@/src/types/function-model";
-import { cookies } from "next/headers";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 export async function getFunctions(
@@ -14,8 +14,8 @@ export async function getFunctions(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

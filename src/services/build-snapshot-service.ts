@@ -3,8 +3,8 @@
  */
 "use server";
 
+import { auth } from "@/auth";
 import { ProjectCodeBuildSnapshotModel } from "@/src/types/project-code-build-snapshot-model";
-import { cookies } from "next/headers";
 
 const SNAPSHOT_API_HOST = process.env.SNAPSHOT_API_HOST;
 
@@ -22,8 +22,8 @@ export async function getProjectCodeBuildSnapshots(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };

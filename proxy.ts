@@ -4,7 +4,8 @@ import { NextResponse } from "next/server"
 
 export const proxy = auth((request) => {
   const hasAccessToken = !!request.cookies.get("accessToken")?.value
-  const isLoggedIn = !!request.auth || hasAccessToken
+  const isSessionExpired = !!request.auth?.error
+  const isLoggedIn = !isSessionExpired && (!!request.auth || hasAccessToken)
 
   const publicRoutes = ["/login", "/api/health", "/api/auth"]
   const isPublicRoute = publicRoutes.some(
@@ -30,6 +31,9 @@ export const proxy = auth((request) => {
       "callbackUrl",
       request.nextUrl.pathname + request.nextUrl.search,
     )
+    if (isSessionExpired) {
+      loginUrl.searchParams.set("error", "SessionExpired")
+    }
     return NextResponse.redirect(loginUrl)
   }
 
