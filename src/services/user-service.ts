@@ -7,6 +7,7 @@
 import { UserSettingModel } from "@/src/types/user-setting-model";
 import { cookies } from "next/headers";
 import { UserModel } from "../types/user-model";
+import { auth } from "@/auth";
 
 /**
  * Retrieves the user's settings from the Django backend.
@@ -40,7 +41,10 @@ export async function getUserSetting() {
 
     // 2. Handle failed fetch attempts.
     if (!response.ok) {
-      return { error: "Failed to fetch user settings.", status: response.status };
+      return {
+        error: "Failed to fetch user settings.",
+        status: response.status,
+      };
     }
 
     const userSettings: UserSettingModel = await response.json();
@@ -61,27 +65,33 @@ export async function getUserProfile(): Promise<{
   status?: number;
 }> {
   console.log("Fetching user profile...");
-  const cookieStore = await cookies();
-  const userId = cookieStore.get("user_id")?.value ?? null;
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
+  const email = sessionStore?.email;
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
-  if (!accessToken || !userId) {
+  if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
   }
 
   try {
     // 1. Fetch user profile from the API.
-    const response = await fetch(`${DJANGO_API_HOST}/spec/users/${userId}`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
+    const response = await fetch(
+      `${DJANGO_API_HOST}/users/get_user_by_email/?email=${email}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+    );
 
     // 2. Handle failed fetch attempts.
     if (!response.ok) {
-      return { error: "Failed to fetch user profile.", status: response.status };
+      return {
+        error: "Failed to fetch user profile.",
+        status: response.status,
+      };
     }
     return { user: await response.json(), status: 200 };
   } catch (error) {
@@ -129,7 +139,11 @@ export async function saveUserSetting(
 
     // 2. Handle failed save attempts.
     if (!response.ok) {
-      return { success: false, error: "Failed to save user settings.", status: response.status };
+      return {
+        success: false,
+        error: "Failed to save user settings.",
+        status: response.status,
+      };
     }
 
     const userSettings: UserSettingModel = await response.json();
@@ -154,6 +168,10 @@ export async function saveUserSetting(
     return { success: true, userSettings, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { success: false, error: `An unexpected error occurred: ${error}`, status: 500 };
+    return {
+      success: false,
+      error: `An unexpected error occurred: ${error}`,
+      status: 500,
+    };
   }
 }

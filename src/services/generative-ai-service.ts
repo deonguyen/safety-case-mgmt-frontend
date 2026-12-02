@@ -4,7 +4,7 @@ import { cookies } from "next/dist/server/request/cookies";
 import { remark } from "remark";
 import html from "remark-html";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export async function generateDiagram(projectId:number, specificationId:number,input: string, output: string) {
   try {
@@ -15,7 +15,7 @@ export async function generateDiagram(projectId:number, specificationId:number,i
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${SPEC_API_HOST}/spec/ai/generatediagram/`;
+    const url = `${DJANGO_API_HOST}/spec/ai/generatediagram/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -62,7 +62,7 @@ export async function generateTestCases(
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${SPEC_API_HOST}/spec/ai/generatetestcases/`;
+    const url = `${DJANGO_API_HOST}/spec/ai/generatetestcases/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -101,7 +101,7 @@ export async function getDiffSummary(content1: string, content2: string) {
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${SPEC_API_HOST}/spec/ai/diffsummary/`;
+    const url = `${DJANGO_API_HOST}/spec/ai/diffsummary/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {

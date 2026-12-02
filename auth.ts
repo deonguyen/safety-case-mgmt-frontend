@@ -1,7 +1,6 @@
 import { JWT } from "@auth/core/jwt";
 import NextAuth, { type DefaultSession } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
-import CredentialsProvider from "next-auth/providers/credentials";
 
 // Extend session and JWT type declarations to include accessToken
 declare module "next-auth" {
@@ -9,7 +8,7 @@ declare module "next-auth" {
     accessToken?: string;
     email?: string;
     error?: string;
-    idToken?: unknown;
+    idToken?: string;
     name?: string;
     user: { id?: string } & DefaultSession["user"];
   }
@@ -21,7 +20,7 @@ declare module "@auth/core/jwt" {
     email?: string;
     error?: string;
     expiresAt?: number;
-    idToken?: unknown;
+    idToken?: string;
     name?: string;
     refreshToken?: string;
   }
@@ -35,43 +34,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   secret: "DO_NOT_USE_THIS_SECRET_VALUE",
   providers: [
-    CredentialsProvider({
-      name: "Credentials",
-      credentials: {
-        username: { label: "Username", type: "text" },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials) {
-        if (!credentials?.username || !credentials.password) {
-          return null;
-        }
-
-        const { username, password } = credentials;
-
-        const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
-        const djangoResponse = await fetch(`${DJANGO_API_HOST}/auth/token/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password }),
-        });
-
-        if (!djangoResponse.ok) {
-          return null;
-        }
-
-        const { access, refresh } = await djangoResponse.json();
-
-        // The authorize function must return a user object that will be stored in the JWT
-        // In a real app, you'd decode the 'access' JWT to get more user details.
-        return {
-          id: username, // Or a user ID from the token
-          name: username,
-          email: null, // Or email from the token
-          accessToken: access,
-          refreshToken: refresh,
-        };
-      },
-    }),
     MicrosoftEntraID({
       clientId: process.env.NEXT_PUBLIC_AZURE_CLIENT_ID!,
       clientSecret: process.env.NEXT_PUBLIC_AZURE_CLIENT_SECRET!,
@@ -80,54 +42,41 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         params: {
           // Add any custom API scopes here if you are querying a custom API registration
           // scope: "openid profile email offline_access User.Read api://306152fc-5a06-4d78-92ee-99cced4218d2/access_as_user",
-          scope: "openid profile email offline_access User.Read",
-          // scope: "api://306152fc-5a06-4d78-92ee-99cced4218d2/access_as_user",
+          // scope: "openid profile email offline_access User.Read api://0703cc04-4aae-486f-a0db-ca610521cf13/.default",
+          scope: "openid profile email api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user",
         },
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user, account }) {
-      // Initial sign in
-      if (account && user) {
-        token.id = user.id;
-        token.name = user.name;
-        token.email = user.email;
-
-        if (account.provider === "microsoft-entra-id") {
-          token.accessToken = account.access_token;
-          token.expiresAt = account.expires_at
-            ? account.expires_at * 1000
-            : 0;
-          token.idToken = account.id_token;
-          token.refreshToken = account.refresh_token;
-        } else if (account.provider === "credentials") {
-          // The user object is from the authorize function
-          token.accessToken = (user as any).accessToken;
-          token.refreshToken = (user as any).refreshToken;
-        }
-        return token;
+    async jwt({ token, account }) {
+      // Initial sign-in: capture tokens from the OAuth provider account
+      if (account) {
+        return {
+          ...token,
+          accessToken: account.access_token,
+          expiresAt: account.expires_at ? account.expires_at * 1000 : 0,
+          idToken: account.id_token,
+          refreshToken: account.refresh_token,
+        };
       }
 
-      // Return previous token if the access token has not expired yet
+      // If token is still valid, return it as-is
       if (Date.now() < ((token.expiresAt as number) ?? 0)) {
         return token;
       }
 
-      // Access token has expired, try to update it
+      // If token expired, perform refresh token exchange
       return await refreshAccessToken(token);
     },
 
     async session({ session, token }) {
-      // Pass properties from the JWT token to the client-side session
+      // Expose accessToken and idToken to client/server session
       session.accessToken = token.accessToken;
       session.email = token.email;
       session.error = token.error;
       session.idToken = token.idToken;
       session.name = token.name;
-      if (token.id) {
-        session.user.id = token.id as string;
-      }
 
       return session;
     },

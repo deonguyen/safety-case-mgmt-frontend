@@ -4,7 +4,7 @@ import { ProjectSpecificationModel } from "@/src/types/project-specification-mod
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export async function getProjectSpecifications(
   projectId: number,
@@ -49,8 +49,8 @@ export async function getProjectSpecifications(
     if (filterVersion) params.append("specification_version", filterVersion);
     const queryString = params.toString();
     const url = queryString
-      ? `${SPEC_API_HOST}/spec/project-specifications/?${queryString}`
-      : `${SPEC_API_HOST}/spec/project-specifications/`;
+      ? `${DJANGO_API_HOST}/spec/project-specifications/?${queryString}`
+      : `${DJANGO_API_HOST}/spec/project-specifications/`;
 
     const response = await fetch(url, {
       method: "GET",
@@ -120,7 +120,7 @@ export async function createProjectSpecification(formData: FormData) {
   };
 
   try {
-    const response = await fetch(`${SPEC_API_HOST}/spec/project-specifications/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/spec/project-specifications/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -150,7 +150,7 @@ export async function deleteProjectSpecification(id: number) {
 
   try {
     const response = await fetch(
-      `${SPEC_API_HOST}/spec/project-specifications/${id}/`,
+      `${DJANGO_API_HOST}/spec/project-specifications/${id}/`,
       {
         method: "DELETE",
         headers: {
@@ -207,7 +207,7 @@ export async function localFileImportProjectSpecifications(
     //   body: formData,
     // });
     const response = await fetch(
-      `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_local_file/`, {
+      `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_local_file/`, {
       method: 'POST',
       headers: {
           //"Content-Type": "application/json",
@@ -249,7 +249,7 @@ export async function localFolderImportProjectSpecifications(
 
   try {
     fetch(
-      `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_local_folder/`,
+      `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_local_folder/`,
       {
         method: "POST",
         headers: {
@@ -297,7 +297,7 @@ export async function localFolderImportProjectSpecifications(
 //   try {
 //     // Fire and forget the fetch request to immediately return
 //     fetch(
-//       `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_google_drive/`,
+//       `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_google_drive/`,
 //       {
 //         method: "POST",
 //         headers: {
@@ -341,7 +341,7 @@ export async function googleDriveImportProjectSpecifications(
   try {
     // Fire and forget the fetch request to immediately return
     fetch(
-      `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_google_drive/`,
+      `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_google_drive/`,
       {
         method: "POST",
         headers: {
@@ -385,7 +385,7 @@ export async function updateProjectSpecification(formData: FormData) {
 
   try {
     const response = await fetch(
-      `${SPEC_API_HOST}/spec/project-specifications/${id}/`,
+      `${DJANGO_API_HOST}/spec/project-specifications/${id}/`,
       {
         method: "PUT",
         headers: {
@@ -440,7 +440,7 @@ export async function githubImportProjectSpecifications(
 
   try {
     fetch(
-      `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_github_release/`,
+      `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_github_release/`,
       {
         method: "POST",
         headers: {
@@ -482,7 +482,7 @@ export async function jamaImportProjectSpecifications(
 
   try {
     fetch(
-      `${SPEC_API_HOST}/spec/import-specifications/import_specification_from_jama/`,
+      `${DJANGO_API_HOST}/spec/import-specifications/import_specification_from_jama/`,
       {
         method: "POST",
         headers: {

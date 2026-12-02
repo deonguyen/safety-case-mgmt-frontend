@@ -6,7 +6,7 @@ import {
   MilestoneData,
 } from "@/src/types/project-specification-milestone-baseline-query-model";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export async function getProjectSpecificationMilestoneBaselines(
 projectId: number, page?: number, pageSize?: number, filterCategory1?: string, filterComponent?: string, filterFunction?: string, filterSpecificationName?: string, filterSpecificationType?: string, filterVersion?: string, filterSpecSource?: string,
@@ -35,8 +35,8 @@ projectId: number, page?: number, pageSize?: number, filterCategory1?: string, f
 
     const queryString = params.toString();
     const url = queryString
-      ? `${SPEC_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/?${queryString}`
-      : `${SPEC_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/`;
+      ? `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/?${queryString}`
+      : `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/`;
 
     const response = await fetch(url, {
       method: "GET",
@@ -83,7 +83,7 @@ export async function updateProjectSpecificationMilestoneBaselineVerion(
   try {
     const cookieStore = await cookies();
     const accessToken = cookieStore.get("accessToken")?.value;
-    const url = `${SPEC_API_HOST}/spec/project-specification-milestone-baselines/update_project_specification_milestone_baseline_version/`;
+    const url = `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/update_project_specification_milestone_baseline_version/`;
 
     const response = await fetch(url, {
       method: "POST",

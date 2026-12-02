@@ -3,7 +3,7 @@
 import { SpecificationModel } from "@/src/types/specification-model";
 import { cookies } from "next/headers";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 export async function getSpecifications(
   projectId: number,
   page?: number,
@@ -34,8 +34,8 @@ export async function getSpecifications(
       params.append("specification_name", specificationName.toString());
     const queryString = params.toString();
     const url = queryString
-      ? `${SPEC_API_HOST}/spec/specifications/?${queryString}`
-      : `${SPEC_API_HOST}/spec/specifications/`;
+      ? `${DJANGO_API_HOST}/spec/specifications/?${queryString}`
+      : `${DJANGO_API_HOST}/spec/specifications/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -93,8 +93,8 @@ export async function getSpecificationBySql(
     if (category) params.append("category", category);
     const queryString = params.toString();
     const url = queryString
-      ? `${SPEC_API_HOST}/spec/specifications/get_specification_by_sql/?${queryString}`
-      : `${SPEC_API_HOST}/spec/specifications/get_specification_by_sql/`;
+      ? `${DJANGO_API_HOST}/spec/specifications/get_specification_by_sql/?${queryString}`
+      : `${DJANGO_API_HOST}/spec/specifications/get_specification_by_sql/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -132,7 +132,7 @@ export async function getSpecificationById(id: number): Promise<{
   }
 
   try {
-    const url = `${SPEC_API_HOST}/spec/specifications/${id}`;
+    const url = `${DJANGO_API_HOST}/spec/specifications/${id}`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -174,8 +174,8 @@ export async function getSpecificationByCode(code: string): Promise<{
     if (code) params.append("code", code);
     const queryString = params.toString();
     const url = queryString
-      ? `${SPEC_API_HOST}/spec/specifications/?${queryString}`
-      : `${SPEC_API_HOST}/spec/specifications/`;
+      ? `${DJANGO_API_HOST}/spec/specifications/?${queryString}`
+      : `${DJANGO_API_HOST}/spec/specifications/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -217,7 +217,7 @@ export async function createSpecification(formData: FormData) {
   }
 
   try {
-    const response = await fetch(`${SPEC_API_HOST}/spec/specifications/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/spec/specifications/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -274,7 +274,7 @@ export async function getJamaSpecificationHierarchy(
     const params = new URLSearchParams();
     params.append("project_id", projectId.toString());
     const queryString = params.toString();
-    const url = `${SPEC_API_HOST}/spec/specifications/get_jama_specification_hierarchy/?${queryString}`;
+    const url = `${DJANGO_API_HOST}/spec/specifications/get_jama_specification_hierarchy/?${queryString}`;
 
     const response = await fetch(url, {
       method: "GET",
@@ -312,7 +312,7 @@ export async function getDistinctSpecificationType(projectId: number): Promise<{
     const params = new URLSearchParams();
     params.append("project_id", projectId.toString());
     const queryString = params.toString();
-    const url = `${SPEC_API_HOST}/spec/specifications/get_distinct_specification_type/?${queryString}`;
+    const url = `${DJANGO_API_HOST}/spec/specifications/get_distinct_specification_type/?${queryString}`;
 
     const response = await fetch(url, {
       method: "GET",

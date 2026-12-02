@@ -40,9 +40,9 @@ export function UserProfile() {
   };
   
   useEffect(() => {
-    if (userSetting) {
-      updateSettings({ theme: userSetting.theme });
-    }
+    // if (userSetting) {
+    //   updateSettings({ theme: userSetting.theme });
+    // }
   }, [userSetting, updateSettings]);
 
   useEffect(() => {
@@ -50,12 +50,12 @@ export function UserProfile() {
       setUserProfile(res.user ?? null);
     });
 
-    getNotifications().then((res) => {
-      if (res.notifications) {
-        const unreadCount = res.notifications.filter((n) => !n.is_read).length;
-        setUnreadNotificationsCount(unreadCount);
-      }
-    });
+    // getNotifications().then((res) => {
+    //   if (res.notifications) {
+    //     const unreadCount = res.notifications.filter((n) => !n.is_read).length;
+    //     setUnreadNotificationsCount(unreadCount);
+    //   }
+    // });
   }, []);
 
   return (

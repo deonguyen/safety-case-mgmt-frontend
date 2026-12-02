@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export async function saveProjectSpecificationMilestoneBaseline(
   milestoneId: number,
@@ -29,7 +29,7 @@ export async function saveProjectSpecificationMilestoneBaseline(
     };
     console.log("postData:", postData);
     const response = await fetch(
-      `${SPEC_API_HOST}/spec/project-specification-milestone-baselines/projectspecificationmilestonebaseline/`,
+      `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/projectspecificationmilestonebaseline/`,
       {
         method: "POST",
         headers: {

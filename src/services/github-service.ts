@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { GithubReleaseModel } from "../types/github-release-model";
 
-const SPEC_API_HOST = process.env.SPEC_API_HOST;
+const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 export async function getGithubReleases(
   page?: number,
   pageSize?: number,
@@ -25,8 +25,8 @@ export async function getGithubReleases(
   if (pageSize) params.append("page_size", pageSize.toString());
   const queryString = params.toString();
   const url = queryString
-    ? `${SPEC_API_HOST}/spec/github/get_github_releases/?${queryString}`
-    : `${SPEC_API_HOST}/spec/github/get_github_releases/`;
+    ? `${DJANGO_API_HOST}/spec/github/get_github_releases/?${queryString}`
+    : `${DJANGO_API_HOST}/spec/github/get_github_releases/`;
 
   try {
     const response = await fetch(url, {
