@@ -80,6 +80,21 @@ function getPillarKey(levelId?: number | null): string {
   return `P${str}`;
 }
 
+export function extractLevelOrder(lvl?: SafetyCaseLevelModel | null): number {
+  if (!lvl) return 0;
+
+  const code = (lvl.code || "").trim();
+  const matchCode = code.match(/\d+/);
+  if (matchCode) return parseInt(matchCode[0], 10);
+
+  const name = (lvl.name || "").trim();
+  const matchName = name.match(/\d+/);
+  if (matchName) return parseInt(matchName[0], 10);
+
+  const idNum = Number(lvl.id);
+  return Number.isFinite(idNum) ? idNum : 0;
+}
+
 export const PILLAR_START_X = 50;
 export const PILLAR_COLUMN_WIDTH = 270;
 
@@ -91,6 +106,13 @@ export const PILLAR_COLUMNS: Record<string, number> = {
   P5: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 4,
   P6: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 5,
   P7: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 6,
+  "1": PILLAR_START_X,
+  "2": PILLAR_START_X + PILLAR_COLUMN_WIDTH,
+  "3": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 2,
+  "4": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 3,
+  "5": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 4,
+  "6": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 5,
+  "7": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 6,
 };
 
 export function mapPillarColumns(
@@ -99,17 +121,18 @@ export function mapPillarColumns(
   const columnMap: Record<string | number, number> = { ...PILLAR_COLUMNS };
 
   const sortedLevels = [...levels].sort(
-    (a, b) => (Number(a.id) || 0) - (Number(b.id) || 0),
+    (a, b) => extractLevelOrder(a) - extractLevelOrder(b),
   );
 
   sortedLevels.forEach((lvl, index) => {
     const codeUpper = (lvl.code || "").trim().toUpperCase();
     const pillarKey = getPillarKey(lvl.id);
     const xPos =
-      (codeUpper && PILLAR_COLUMNS[codeUpper] !== undefined)
+      codeUpper && PILLAR_COLUMNS[codeUpper] !== undefined
         ? PILLAR_COLUMNS[codeUpper]
-        : PILLAR_COLUMNS[pillarKey] ??
-          PILLAR_START_X + index * PILLAR_COLUMN_WIDTH;
+        : (pillarKey && PILLAR_COLUMNS[pillarKey] !== undefined)
+        ? PILLAR_COLUMNS[pillarKey]
+        : PILLAR_START_X + index * PILLAR_COLUMN_WIDTH;
 
     columnMap[lvl.id] = xPos;
     columnMap[String(lvl.id)] = xPos;
@@ -134,48 +157,40 @@ export function layoutSafetyCases(
   flowEdges: Edge[];
 } {
   const columnMap = mapPillarColumns(levels);
-  const pillarYOffsets: Record<string | number, number> = {
-    center: 300,
-  };
-
-  levels.forEach((lvl) => {
-    pillarYOffsets[lvl.id] = 300;
-    pillarYOffsets[String(lvl.id)] = 300;
-    if (lvl.code) {
-      pillarYOffsets[lvl.code] = 300;
-      pillarYOffsets[lvl.code.toUpperCase()] = 300;
-    }
-    const pillarKey = getPillarKey(lvl.id);
-    if (pillarKey) {
-      pillarYOffsets[pillarKey] = 300;
-    }
-  });
-
-  for (let i = 1; i <= 7; i++) {
-    if (!pillarYOffsets[`P${i}`]) {
-      pillarYOffsets[`P${i}`] = 300;
-    }
-  }
-
-  const centerX =
-    levels.length > 0 ? (columnMap[levels[Math.floor(levels.length / 2)]?.id] ?? 860) : 860;
+  const sortedLevels = [...levels].sort(
+    (a, b) => extractLevelOrder(a) - extractLevelOrder(b),
+  );
+  const totalColumns = sortedLevels.length > 0 ? sortedLevels.length : 7;
+  const middleColIndex = Math.floor((totalColumns - 1) / 2);
+  const centerX = PILLAR_START_X + middleColIndex * PILLAR_COLUMN_WIDTH;
 
   const nodeById = new Map<string, SafetyCaseModel>();
   nodes.forEach((n) => nodeById.set(String(n.id), n));
 
-  // Identify top goal: explicit "G0", or first root goal, or first root node
+  // Identify top goal: explicit "G0", or first root goal without a level_id
   let topGoal = nodes.find((n) => (n.code || "").trim().toUpperCase() === "G0");
   if (!topGoal) {
     topGoal = nodes.find((n) => {
       const isRoot = n.parent_id == null || !nodeById.has(String(n.parent_id));
-      return isRoot && resolveGsnElement(n, elements).type === "goal";
+      const hasNoLevel = n.level_id === null || n.level_id === undefined;
+      return isRoot && hasNoLevel && resolveGsnElement(n, elements).type === "goal";
     });
   }
   if (!topGoal) {
-    topGoal = nodes.find(
-      (n) => n.parent_id == null || !nodeById.has(String(n.parent_id)),
-    );
+    topGoal = nodes.find((n) => {
+      const isRoot = n.parent_id == null || !nodeById.has(String(n.parent_id));
+      const hasNoLevel = n.level_id === null || n.level_id === undefined;
+      return isRoot && hasNoLevel;
+    });
   }
+
+  const hasTopStructure = Boolean(
+    topGoal ||
+      nodes.some((n) => {
+        const c = (n.code || "").trim().toUpperCase();
+        return c === "G0" || c === "S0" || c === "C0";
+      }),
+  );
 
   // Helper to inherit level_id from parent if not set
   const getEffectiveLevelId = (node: SafetyCaseModel): number | string | null | undefined => {
@@ -195,6 +210,10 @@ export function layoutSafetyCases(
       }
       curr = parent;
     }
+    const codeMatch = (node.code || "").match(/^[A-Za-z]+(\d+)/);
+    if (codeMatch) {
+      return `P${codeMatch[1]}`;
+    }
     return null;
   };
 
@@ -202,7 +221,7 @@ export function layoutSafetyCases(
   const depthMap = new Map<string, number>();
   const calculateDepth = (nodeId: string, visited = new Set<string>()): number => {
     if (depthMap.has(nodeId)) return depthMap.get(nodeId)!;
-    if (visited.has(nodeId)) return 0;
+    if (visited.has(nodeId)) return hasTopStructure ? 2 : 0;
     visited.add(nodeId);
 
     const node = nodeById.get(nodeId);
@@ -223,9 +242,9 @@ export function layoutSafetyCases(
       node.parent_id === undefined ||
       !nodeById.has(String(node.parent_id))
     ) {
-      const depth = resolveGsnElement(node, elements).type === "goal" ? 0 : 1;
-      depthMap.set(nodeId, depth);
-      return depth;
+      const defaultRootDepth = hasTopStructure ? 2 : 0;
+      depthMap.set(nodeId, defaultRootDepth);
+      return defaultRootDepth;
     }
 
     const parentDepth = calculateDepth(String(node.parent_id), visited);
@@ -242,102 +261,119 @@ export function layoutSafetyCases(
       }
     }
 
-    const depth = Math.max(parentDepth + 1, 2);
+    if (hasTopStructure && parentDepth <= 1) {
+      depthMap.set(nodeId, 2);
+      return 2;
+    }
+
+    const depth = parentDepth + 1;
     depthMap.set(nodeId, depth);
     return depth;
   };
 
   nodes.forEach((n) => calculateDepth(String(n.id)));
 
-  const getPillarY = (key: string | number): number => {
-    return pillarYOffsets[key] ?? 300;
-  };
-
-  const updatePillarY = (key: string | number, newY: number) => {
-    pillarYOffsets[key] = newY;
-    pillarYOffsets[String(key)] = newY;
-    const matched = levels.find(
-      (lvl) =>
-        lvl.id === key ||
-        String(lvl.id) === String(key) ||
-        (lvl.code && lvl.code.toUpperCase() === String(key).toUpperCase()),
-    );
-    if (matched) {
-      pillarYOffsets[matched.id] = newY;
-      pillarYOffsets[String(matched.id)] = newY;
-      if (matched.code) {
-        pillarYOffsets[matched.code] = newY;
-        pillarYOffsets[matched.code.toUpperCase()] = newY;
-      }
-      const pKey = getPillarKey(matched.id);
-      if (pKey) {
-        pillarYOffsets[pKey] = newY;
-      }
-    }
-  };
-
-  // Sort nodes hierarchically by depth so parents are positioned prior to children
-  const sortedNodes = [...nodes].sort((a, b) => {
-    const isTopA = a.id === topGoal?.id || (a.code || "").toUpperCase() === "G0";
-    const isTopB = b.id === topGoal?.id || (b.code || "").toUpperCase() === "G0";
-    if (isTopA && !isTopB) return -1;
-    if (!isTopA && isTopB) return 1;
-
-    const isC0A = (a.code || "").toUpperCase() === "C0";
-    const isC0B = (b.code || "").toUpperCase() === "C0";
-    if (isC0A && !isC0B) return -1;
-    if (!isC0A && isC0B) return 1;
-
-    const isS0A = (a.code || "").toUpperCase() === "S0";
-    const isS0B = (b.code || "").toUpperCase() === "S0";
-    if (isS0A && !isS0B) return -1;
-    if (!isS0A && isS0B) return 1;
-
-    const depthA = depthMap.get(String(a.id)) ?? 0;
-    const depthB = depthMap.get(String(b.id)) ?? 0;
-    if (depthA !== depthB) {
-      return depthA - depthB;
-    }
-
-    const lvlA = getEffectiveLevelId(a);
-    const lvlB = getEffectiveLevelId(b);
-    const xA =
-      lvlA !== null && lvlA !== undefined && columnMap[lvlA] !== undefined
-        ? columnMap[lvlA]
-        : centerX;
-    const xB =
-      lvlB !== null && lvlB !== undefined && columnMap[lvlB] !== undefined
-        ? columnMap[lvlB]
-        : centerX;
-    if (xA !== xB) return xA - xB;
-
-    return String(a.code || a.id).localeCompare(String(b.code || b.id));
-  });
-
   const positionMap = new Map<string, { x: number; y: number }>();
 
-  sortedNodes.forEach((node) => {
-    let x = centerX;
-    let y = 30;
+  const getNodeColumn = (
+    node: SafetyCaseModel,
+    effectiveLevelId: number | string | null | undefined,
+  ): { x: number; colKey: string } => {
+    let x: number | undefined;
 
-    const codeUpper = (node.code || "").toUpperCase();
+    if (effectiveLevelId !== null && effectiveLevelId !== undefined) {
+      if (columnMap[effectiveLevelId] !== undefined) {
+        x = columnMap[effectiveLevelId];
+      } else {
+        const pKey = getPillarKey(effectiveLevelId);
+        if (pKey && columnMap[pKey] !== undefined) {
+          x = columnMap[pKey];
+        }
+      }
+    }
+
+    if (x === undefined) {
+      const codeMatch = (node.code || "").match(/^[A-Za-z]+(\d+)/);
+      if (codeMatch) {
+        const pKey = `P${codeMatch[1]}`;
+        if (columnMap[pKey] !== undefined) {
+          x = columnMap[pKey];
+        }
+      }
+    }
+
+    if (x === undefined) {
+      const parentPos = node.parent_id ? positionMap.get(String(node.parent_id)) : undefined;
+      x = parentPos ? parentPos.x : centerX;
+    }
+
+    return { x, colKey: String(x) };
+  };
+
+  const NODE_Y_STEP = 150;
+  const ROW_GAP = 30;
+
+  // Group non-top nodes by depth
+  const depthGroups = new Map<number, SafetyCaseModel[]>();
+  const minPillarDepth = hasTopStructure ? 2 : 0;
+  let maxDepth = minPillarDepth;
+
+  nodes.forEach((node) => {
+    const codeUpper = (node.code || "").trim().toUpperCase();
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
 
-    const matchedLevel = levels.find(
-      (lvl) =>
-        lvl.id === effectiveLevelId ||
-        (effectiveLevelId !== null &&
-          effectiveLevelId !== undefined &&
-          String(lvl.id) === String(effectiveLevelId)) ||
-        (lvl.code &&
-          effectiveLevelId !== null &&
-          effectiveLevelId !== undefined &&
-          String(lvl.code).toUpperCase() === String(effectiveLevelId).toUpperCase()),
-    );
+    const isTopGoal = node.id === topGoal?.id || codeUpper === "G0";
+    const isTopContext =
+      codeUpper === "C0" ||
+      (Boolean(topGoal) &&
+        String(node.parent_id) === String(topGoal?.id) &&
+        elementInfo.type === "context" &&
+        !effectiveLevelId);
+    const isTopStrategy =
+      codeUpper === "S0" ||
+      (Boolean(topGoal) &&
+        String(node.parent_id) === String(topGoal?.id) &&
+        elementInfo.type === "strategy" &&
+        !effectiveLevelId);
 
-    const pillarKey = matchedLevel?.code || getPillarKey(effectiveLevelId);
-    const pillarLabel = matchedLevel?.name || matchedLevel?.code || pillarKey || "Top";
+    if (isTopGoal || isTopContext || isTopStrategy) {
+      return;
+    }
+
+    const d = depthMap.get(String(node.id)) ?? minPillarDepth;
+    if (d > maxDepth) maxDepth = d;
+    if (!depthGroups.has(d)) {
+      depthGroups.set(d, []);
+    }
+    depthGroups.get(d)!.push(node);
+  });
+
+  // Calculate base Y for each row (nested depth)
+  const rowBaseY = new Map<number, number>();
+  let currentY = hasTopStructure ? 300 : 50;
+
+  for (let d = minPillarDepth; d <= maxDepth; d++) {
+    rowBaseY.set(d, currentY);
+    const nodesAtDepth = depthGroups.get(d) || [];
+
+    const colCounts = new Map<string, number>();
+    nodesAtDepth.forEach((n) => {
+      const effLevel = getEffectiveLevelId(n);
+      const { colKey } = getNodeColumn(n, effLevel);
+      colCounts.set(colKey, (colCounts.get(colKey) || 0) + 1);
+    });
+
+    const maxColCount =
+      colCounts.size > 0 ? Math.max(...Array.from(colCounts.values())) : 1;
+    currentY += maxColCount * NODE_Y_STEP + ROW_GAP;
+  }
+
+  // Position top goal, context, and strategy
+  nodes.forEach((node) => {
+    const codeUpper = (node.code || "").trim().toUpperCase();
+    const elementInfo = resolveGsnElement(node, elements);
+    const effectiveLevelId = getEffectiveLevelId(node);
 
     const isTopGoal = node.id === topGoal?.id || codeUpper === "G0";
     const isTopContext =
@@ -354,44 +390,56 @@ export function layoutSafetyCases(
         !effectiveLevelId);
 
     if (isTopGoal) {
-      x = centerX;
-      y = 30;
+      positionMap.set(String(node.id), { x: centerX, y: 30 });
     } else if (isTopContext) {
-      x = centerX - 270;
-      y = 30;
+      positionMap.set(String(node.id), { x: centerX - 270, y: 30 });
     } else if (isTopStrategy) {
-      x = centerX;
-      y = 160;
-    } else {
-      let offsetKey: string | number = "center";
-      if (
-        effectiveLevelId !== null &&
-        effectiveLevelId !== undefined &&
-        columnMap[effectiveLevelId] !== undefined
-      ) {
-        x = columnMap[effectiveLevelId];
-        offsetKey = matchedLevel ? matchedLevel.id : effectiveLevelId;
-      } else if (pillarKey && columnMap[pillarKey] !== undefined) {
-        x = columnMap[pillarKey];
-        offsetKey = pillarKey;
-      } else {
-        const parentPos = node.parent_id ? positionMap.get(String(node.parent_id)) : undefined;
-        x = parentPos ? parentPos.x : centerX;
-        offsetKey = "center";
-      }
-
-      const depth = depthMap.get(String(node.id)) ?? 2;
-      const parentPos = node.parent_id ? positionMap.get(String(node.parent_id)) : undefined;
-      const depthMinY = depth >= 2 ? 300 + (depth - 2) * 130 : 30 + depth * 130;
-      const parentMinY = parentPos ? parentPos.y + 130 : 300;
-      const currentPillarY = getPillarY(offsetKey);
-
-      y = Math.max(depthMinY, parentMinY, currentPillarY);
-      updatePillarY(offsetKey, y + 130);
+      positionMap.set(String(node.id), { x: centerX, y: 160 });
     }
-
-    positionMap.set(String(node.id), { x, y });
   });
+
+  // Position nested nodes level by level (rows) and pillar by pillar (columns)
+  for (let d = minPillarDepth; d <= maxDepth; d++) {
+    const nodesAtDepth = depthGroups.get(d) || [];
+    const baseY = rowBaseY.get(d) ?? (hasTopStructure ? 300 : 50);
+
+    const colMapInDepth = new Map<string, SafetyCaseModel[]>();
+    nodesAtDepth.forEach((n) => {
+      const effLevel = getEffectiveLevelId(n);
+      const { colKey } = getNodeColumn(n, effLevel);
+      if (!colMapInDepth.has(colKey)) {
+        colMapInDepth.set(colKey, []);
+      }
+      colMapInDepth.get(colKey)!.push(n);
+    });
+
+    colMapInDepth.forEach((colNodes) => {
+      colNodes.sort((a, b) => {
+        const parentPosA = a.parent_id ? positionMap.get(String(a.parent_id)) : undefined;
+        const parentPosB = b.parent_id ? positionMap.get(String(b.parent_id)) : undefined;
+
+        if (parentPosA && parentPosB) {
+          if (parentPosA.y !== parentPosB.y) return parentPosA.y - parentPosB.y;
+          if (parentPosA.x !== parentPosB.x) return parentPosA.x - parentPosB.x;
+        } else if (parentPosA && !parentPosB) {
+          return -1;
+        } else if (!parentPosA && parentPosB) {
+          return 1;
+        }
+
+        return String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, {
+          numeric: true,
+        });
+      });
+
+      colNodes.forEach((node, indexInCol) => {
+        const effLevel = getEffectiveLevelId(node);
+        const { x } = getNodeColumn(node, effLevel);
+        const y = baseY + indexInCol * NODE_Y_STEP;
+        positionMap.set(String(node.id), { x, y });
+      });
+    });
+  }
 
   const flowNodes: Node[] = nodes.map((node) => {
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
@@ -409,7 +457,12 @@ export function layoutSafetyCases(
           String(lvl.code).toUpperCase() === String(effectiveLevelId).toUpperCase()),
     );
     const pillarKey = matchedLevel?.code || getPillarKey(effectiveLevelId);
-    const pillarLabel = matchedLevel?.name || matchedLevel?.code || pillarKey || "Top";
+    const isTop =
+      (topGoal && node.id === topGoal.id) ||
+      (node.code || "").toUpperCase() === "G0" ||
+      (node.code || "").toUpperCase() === "S0" ||
+      (node.code || "").toUpperCase() === "C0";
+    const pillarLabel = isTop ? "Top" : matchedLevel?.name || matchedLevel?.code || pillarKey || "Top";
     const title = node.name
       ? node.code && !node.name.toUpperCase().startsWith(node.code.toUpperCase())
         ? `${node.code}: ${node.name}`
@@ -589,7 +642,7 @@ export function SafetyCaseDiagram({
               ? "bg-emerald-500 rounded-full"
               : "bg-slate-400 rounded-full";
             return (
-              <span key={el.id} className="flex items-center gap-1.5 capitalize">
+              <span key={el.id} className="flex items-center gap-1.5">
                 <span className={`w-2.5 h-2.5 inline-block ${badgeClass}`} />
                 {el.type} {el.shape ? `(${el.shape})` : ""}
               </span>
