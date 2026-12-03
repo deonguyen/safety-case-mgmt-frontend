@@ -11,6 +11,7 @@ import {
   faTrash,
   faComment,
   faXmark,
+  faChevronRight,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -27,6 +28,7 @@ export default function HomeClientPage() {
   const { projectId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
+  const [selectedInitialType, setSelectedInitialType] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"gsn" | "tree">("gsn");
   const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
@@ -186,6 +188,21 @@ export default function HomeClientPage() {
 
   const handleContextAddNode = (node: SafetyCaseModel) => {
     setSelectedParentId(node.id);
+    setSelectedInitialType(null);
+    setIsAddFormOpen(true);
+    setContextMenu(null);
+  };
+
+  const handleContextAddInContextOf = (node: SafetyCaseModel, type: string = "context") => {
+    setSelectedParentId(node.id);
+    setSelectedInitialType(type);
+    setIsAddFormOpen(true);
+    setContextMenu(null);
+  };
+
+  const handleContextAddSupportedBy = (node: SafetyCaseModel, type: string) => {
+    setSelectedParentId(node.id);
+    setSelectedInitialType(type);
     setIsAddFormOpen(true);
     setContextMenu(null);
   };
@@ -215,8 +232,21 @@ export default function HomeClientPage() {
     setContextMenu(null);
   };
 
+  const handleContextViewComment = (node: SafetyCaseModel) => {
+    setCommentingNode(node);
+    setCommentText("");
+    setContextMenu(null);
+  };
+
   const handleContextDeleteNode = async (node: SafetyCaseModel) => {
     setContextMenu(null);
+
+    const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
+    if (isTopGoal) {
+      alert("The top goal (G0) cannot be deleted as it is the root of the safety case structure.");
+      return;
+    }
+
     const label = node.code ? `${node.code}: ${node.name}` : node.name;
     if (window.confirm(`Are you sure you want to delete "${label}"?`)) {
       try {
@@ -312,10 +342,12 @@ export default function HomeClientPage() {
         onClose={() => {
           setIsAddFormOpen(false);
           setSelectedParentId(null);
+          setSelectedInitialType(null);
         }}
         onAdd={handleAddNode}
         existingNodes={safetyCases}
         initialParentId={selectedParentId}
+        initialType={selectedInitialType}
       />
 
       {contextMenu && (
@@ -325,24 +357,101 @@ export default function HomeClientPage() {
             top: `${Math.max(10, Math.min(contextMenu.y, (typeof window !== "undefined" ? window.innerHeight : 800) - 220))}px`,
             left: `${Math.max(10, Math.min(contextMenu.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 200))}px`,
           }}
-          className="fixed z-50 min-w-[170px] bg-popover text-popover-foreground border rounded-md shadow-md py-1 text-xs select-none"
+          className="fixed z-50 min-w-[170px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs select-none"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-3 py-1.5 font-semibold text-muted-foreground border-b border-border/50 truncate max-w-[200px]">
             {contextMenu.node.code ? `${contextMenu.node.code}: ` : ""}
             {contextMenu.node.name || `Node #${contextMenu.node.id}`}
           </div>
-          <button
-            type="button"
-            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
-            onClick={() => handleContextAddNode(contextMenu.node)}
-          >
-            <FontAwesomeIcon
-              icon={faPlus}
-              className="h-3.5 w-3.5 text-primary"
-            />
-            <span>Add Node</span>
-          </button>
+          <div className="relative group/context-submenu">
+            <button
+              type="button"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <FontAwesomeIcon
+                  icon={faPlus}
+                  className="h-3.5 w-3.5 text-primary"
+                />
+                <span>InContextOf</span>
+              </div>
+              <FontAwesomeIcon
+                icon={faChevronRight}
+                className="h-2.5 w-2.5 text-muted-foreground"
+              />
+            </button>
+            <div className="hidden group-hover/context-submenu:flex flex-col absolute left-full top-0 ml-0.5 min-w-[140px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs z-50">
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddInContextOf(contextMenu.node, "context")}
+              >
+                <span className="w-2.5 h-2.5 bg-slate-400 rounded-xs inline-block shrink-0" />
+                <span>Context</span>
+              </button>
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddInContextOf(contextMenu.node, "assumption")}
+              >
+                <span className="w-2.5 h-2.5 bg-indigo-500 rounded-full inline-block shrink-0" />
+                <span>Assumption</span>
+              </button>
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddInContextOf(contextMenu.node, "justification")}
+              >
+                <span className="w-2.5 h-2.5 bg-sky-600 rounded-xs inline-block shrink-0" />
+                <span>Justification</span>
+              </button>
+            </div>
+          </div>
+          <div className="relative group/submenu">
+            <button
+              type="button"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <FontAwesomeIcon
+                  icon={faPlus}
+                  className="h-3.5 w-3.5 text-primary"
+                />
+                <span>SupportedBy</span>
+              </div>
+              <FontAwesomeIcon
+                icon={faChevronRight}
+                className="h-2.5 w-2.5 text-muted-foreground"
+              />
+            </button>
+            <div className="hidden group-hover/submenu:flex flex-col absolute left-full top-0 ml-0.5 min-w-[140px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs z-50">
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddSupportedBy(contextMenu.node, "goal")}
+              >
+                <span className="w-2.5 h-2.5 bg-sky-500 rounded-none inline-block shrink-0" />
+                <span>Sub Goal</span>
+              </button>
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddSupportedBy(contextMenu.node, "strategy")}
+              >
+                <span className="w-2.5 h-2.5 bg-amber-500 skew-x-[-8deg] rounded-none inline-block shrink-0" />
+                <span>Strategy</span>
+              </button>
+              <button
+                type="button"
+                className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+                onClick={() => handleContextAddSupportedBy(contextMenu.node, "solution")}
+              >
+                <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block shrink-0" />
+                <span>Solution</span>
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
@@ -352,7 +461,7 @@ export default function HomeClientPage() {
               icon={faEdit}
               className="h-3.5 w-3.5 text-blue-500"
             />
-            <span>Edit Node</span>
+            <span>Edit</span>
           </button>
           <button
             type="button"
@@ -365,6 +474,17 @@ export default function HomeClientPage() {
             />
             <span>Add Comment</span>
           </button>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() => handleContextViewComment(contextMenu.node)}
+          >
+            <FontAwesomeIcon
+              icon={faComment}
+              className="h-3.5 w-3.5 text-amber-500"
+            />
+            <span>View Comment</span>
+          </button>
           <div className="border-t border-border/50 my-1" />
           <button
             type="button"
@@ -375,7 +495,7 @@ export default function HomeClientPage() {
               icon={faTrash}
               className="h-3.5 w-3.5 text-destructive"
             />
-            <span>Delete Node</span>
+            <span>Delete</span>
           </button>
         </div>
       )}

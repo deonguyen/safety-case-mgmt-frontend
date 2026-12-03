@@ -26,7 +26,7 @@ function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
   if (typeLower.includes("strat")) return "parallelogram";
   if (typeLower.includes("evid")) return "circle";
-  if (typeLower.includes("cont")) return "rounded";
+  if (typeLower.includes("cont")) return "rounded-rectangle";
   return "rectangle";
 }
 
@@ -106,6 +106,7 @@ export const PILLAR_COLUMNS: Record<string, number> = {
   P5: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 4,
   P6: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 5,
   P7: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 6,
+  P8: PILLAR_START_X + PILLAR_COLUMN_WIDTH * 7,
   "1": PILLAR_START_X,
   "2": PILLAR_START_X + PILLAR_COLUMN_WIDTH,
   "3": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 2,
@@ -113,6 +114,7 @@ export const PILLAR_COLUMNS: Record<string, number> = {
   "5": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 4,
   "6": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 5,
   "7": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 6,
+  "8": PILLAR_START_X + PILLAR_COLUMN_WIDTH * 7,
 };
 
 export function mapPillarColumns(
@@ -126,13 +128,8 @@ export function mapPillarColumns(
 
   sortedLevels.forEach((lvl, index) => {
     const codeUpper = (lvl.code || "").trim().toUpperCase();
-    const pillarKey = getPillarKey(lvl.id);
-    const xPos =
-      codeUpper && PILLAR_COLUMNS[codeUpper] !== undefined
-        ? PILLAR_COLUMNS[codeUpper]
-        : (pillarKey && PILLAR_COLUMNS[pillarKey] !== undefined)
-        ? PILLAR_COLUMNS[pillarKey]
-        : PILLAR_START_X + index * PILLAR_COLUMN_WIDTH;
+    const order = extractLevelOrder(lvl);
+    const xPos = PILLAR_START_X + index * PILLAR_COLUMN_WIDTH;
 
     columnMap[lvl.id] = xPos;
     columnMap[String(lvl.id)] = xPos;
@@ -140,8 +137,10 @@ export function mapPillarColumns(
       columnMap[lvl.code] = xPos;
       columnMap[codeUpper] = xPos;
     }
-    if (pillarKey) {
-      columnMap[pillarKey] = xPos;
+    if (order > 0) {
+      columnMap[order] = xPos;
+      columnMap[String(order)] = xPos;
+      columnMap[`P${order}`] = xPos;
     }
   });
 
@@ -156,12 +155,49 @@ export function layoutSafetyCases(
   flowNodes: Node[];
   flowEdges: Edge[];
 } {
-  const columnMap = mapPillarColumns(levels);
-  const sortedLevels = [...levels].sort(
+  let effectiveLevels = levels;
+  if (effectiveLevels.length === 0 && nodes.length > 0) {
+    const discovered = new Set<string>();
+    nodes.forEach((n) => {
+      const codeUpper = (n.code || "").trim().toUpperCase();
+      if (codeUpper === "G0" || codeUpper === "S0" || codeUpper === "C0") return;
+      if (n.level_id !== null && n.level_id !== undefined) {
+        const num = parseInt(String(n.level_id).replace(/\D/g, ""), 10);
+        discovered.add(Number.isFinite(num) && num > 0 ? `P${num}` : String(n.level_id));
+      } else {
+        const match = (n.code || "").match(/^[A-Za-z]+(\d+)/);
+        if (match && match[1] !== "0") {
+          discovered.add(`P${match[1]}`);
+        }
+      }
+    });
+
+    if (discovered.size > 0) {
+      effectiveLevels = Array.from(discovered)
+        .sort((a, b) => {
+          const numA = parseInt(a.replace(/\D/g, ""), 10) || 0;
+          const numB = parseInt(b.replace(/\D/g, ""), 10) || 0;
+          return numA - numB;
+        })
+        .map((key) => {
+          const num = parseInt(key.replace(/\D/g, ""), 10);
+          const pKey = Number.isFinite(num) && num > 0 ? `P${num}` : key.startsWith("P") ? key : `P${key}`;
+          const levelId = Number.isFinite(num) && num > 0 ? num : key;
+          return {
+            id: levelId,
+            code: pKey,
+            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key}`,
+          };
+        });
+    }
+  }
+
+  const columnMap = mapPillarColumns(effectiveLevels);
+  const sortedLevels = [...effectiveLevels].sort(
     (a, b) => extractLevelOrder(a) - extractLevelOrder(b),
   );
   const totalColumns = sortedLevels.length > 0 ? sortedLevels.length : 7;
-  const middleColIndex = Math.floor((totalColumns - 1) / 2);
+  const middleColIndex = (totalColumns - 1) / 2;
   const centerX = PILLAR_START_X + middleColIndex * PILLAR_COLUMN_WIDTH;
 
   const nodeById = new Map<string, SafetyCaseModel>();
@@ -298,6 +334,8 @@ export function layoutSafetyCases(
         const pKey = `P${codeMatch[1]}`;
         if (columnMap[pKey] !== undefined) {
           x = columnMap[pKey];
+        } else if (columnMap[codeMatch[1]] !== undefined) {
+          x = columnMap[codeMatch[1]];
         }
       }
     }
@@ -392,7 +430,7 @@ export function layoutSafetyCases(
     if (isTopGoal) {
       positionMap.set(String(node.id), { x: centerX, y: 30 });
     } else if (isTopContext) {
-      positionMap.set(String(node.id), { x: centerX - 270, y: 30 });
+      positionMap.set(String(node.id), { x: centerX - PILLAR_COLUMN_WIDTH, y: 30 });
     } else if (isTopStrategy) {
       positionMap.set(String(node.id), { x: centerX, y: 160 });
     }
@@ -445,7 +483,7 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const matchedLevel = levels.find(
+    const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
         (effectiveLevelId !== null &&
@@ -454,7 +492,10 @@ export function layoutSafetyCases(
         (lvl.code &&
           effectiveLevelId !== null &&
           effectiveLevelId !== undefined &&
-          String(lvl.code).toUpperCase() === String(effectiveLevelId).toUpperCase()),
+          String(lvl.code).toUpperCase() === String(effectiveLevelId).toUpperCase()) ||
+        (effectiveLevelId !== null &&
+          effectiveLevelId !== undefined &&
+          extractLevelOrder(lvl) === parseInt(String(effectiveLevelId).replace(/\D/g, ""), 10)),
     );
     const pillarKey = matchedLevel?.code || getPillarKey(effectiveLevelId);
     const isTop =
@@ -654,16 +695,16 @@ export function SafetyCaseDiagram({
         ) : (
           <>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-sky-500 inline-block" /> Goal
+              <span className="w-2.5 h-2.5 rounded-none bg-sky-500 inline-block" /> Goal
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 skew-x-[-8deg] inline-block" /> Strategy
+              <span className="w-2.5 h-2.5 rounded-none bg-amber-500 skew-x-[-8deg] inline-block" /> Strategy
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Evidence
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block" /> Context
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" /> Context
             </span>
           </>
         )}

@@ -22,12 +22,63 @@ import {
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 
+function findMatchingElementTypeId(
+  elements: GsnElementModel[],
+  targetType?: string | null,
+): string | undefined {
+  if (!targetType || elements.length === 0) return undefined;
+
+  const target = targetType.toLowerCase().trim();
+
+  const matched = elements.find((el) => {
+    const t = (el.type || "").toLowerCase().trim();
+    const name = ((el as unknown as { name?: string }).name || "").toLowerCase().trim();
+
+    if (target.includes("goal")) {
+      return t.includes("goal") || name.includes("goal");
+    }
+    if (target.includes("strat")) {
+      return t.includes("strat") || name.includes("strat");
+    }
+    if (target.includes("solut") || target.includes("evid")) {
+      return (
+        t.includes("solut") ||
+        t.includes("evid") ||
+        name.includes("solut") ||
+        name.includes("evid")
+      );
+    }
+    if (target.includes("assump")) {
+      return t.includes("assump") || name.includes("assump");
+    }
+    if (target.includes("justif")) {
+      return t.includes("justif") || name.includes("justif");
+    }
+    if (target.includes("cont")) {
+      return t.includes("cont") || name.includes("cont");
+    }
+    return t === target || name === target;
+  });
+
+  if (matched) return matched.id.toString();
+
+  // In GSN, Assumption and Justification are in-context elements.
+  // If the backend has no separate element type, fall back to "context".
+  if (target.includes("assump") || target.includes("justif")) {
+    const fallback = elements.find((el) => (el.type || "").toLowerCase().includes("cont"));
+    if (fallback) return fallback.id.toString();
+  }
+
+  return undefined;
+}
+
 interface AddSafetyCaseProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (newNode: SafetyCaseModel) => void | Promise<void>;
   existingNodes: SafetyCaseModel[];
   initialParentId?: number | null;
+  initialType?: string | null;
 }
 
 export function AddSafetyCaseModal({
@@ -36,6 +87,7 @@ export function AddSafetyCaseModal({
   onAdd,
   existingNodes,
   initialParentId,
+  initialType,
 }: AddSafetyCaseProps) {
   const [formError, setFormError] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,15 +110,48 @@ export function AddSafetyCaseModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    if (initialParentId !== undefined && initialParentId !== null) {
-      setSelectedParentSafetyCase(initialParentId.toString());
-      const parentNode = existingNodes.find((n) => n.id === initialParentId);
-      if (parentNode?.level_id) {
-        setSelectedSafetyCaseLevel(parentNode.level_id.toString());
+    const isFirstNode =
+      existingNodes.length === 0 ||
+      (!initialParentId &&
+        !existingNodes.some(
+          (n) => (n.code || "").trim().toUpperCase() === "G0",
+        ));
+
+    if (isFirstNode) {
+      setSafetyCaseCode("G0");
+      setSafetyCaseName("G0");
+      setSelectedParentSafetyCase("null");
+      setSelectedSafetyCaseLevel(undefined);
+      if (safetyCaseTypes.length > 0) {
+        const goalId = findMatchingElementTypeId(safetyCaseTypes, "goal");
+        if (goalId) setSelectedSafetyCaseType(goalId);
       }
     } else {
-      setSelectedParentSafetyCase(undefined);
+      setSafetyCaseCode("");
+      setSafetyCaseName("");
+      if (initialParentId !== undefined && initialParentId !== null) {
+        setSelectedParentSafetyCase(initialParentId.toString());
+        const parentNode = existingNodes.find((n) => n.id === initialParentId);
+        if (parentNode?.level_id) {
+          setSelectedSafetyCaseLevel(parentNode.level_id.toString());
+        } else {
+          setSelectedSafetyCaseLevel(undefined);
+        }
+      } else {
+        setSelectedParentSafetyCase("null");
+        setSelectedSafetyCaseLevel(undefined);
+      }
+
+      if (initialType && safetyCaseTypes.length > 0) {
+        const matchedId = findMatchingElementTypeId(safetyCaseTypes, initialType);
+        setSelectedSafetyCaseType(matchedId);
+      } else if (!initialType) {
+        setSelectedSafetyCaseType(undefined);
+      }
     }
+
+    setSafetyCaseDescription("");
+    setFormError("");
 
     async function fetchData() {
       try {
@@ -75,16 +160,25 @@ export function AddSafetyCaseModal({
           getSafetyCaseLevels(),
           getSafetyCases(),
         ]);
-        setSafetyCaseTypes(elements.gsnElements || []);
+        const fetchedElements = elements.gsnElements || [];
+        setSafetyCaseTypes(fetchedElements);
         setSafetyCaseLevels(levels.safetyCaseLevels || []);
         setSafetyCases(cases.safetyCases || []);
+
+        const targetType = isFirstNode ? "goal" : initialType;
+        if (targetType) {
+          const matchedId = findMatchingElementTypeId(fetchedElements, targetType);
+          if (matchedId) {
+            setSelectedSafetyCaseType(matchedId);
+          }
+        }
       } catch (error) {
         console.error("Error fetching data:", error);
       }
     }
 
     fetchData();
-  }, [isOpen, initialParentId, existingNodes]);
+  }, [isOpen, initialParentId, existingNodes, initialType]);
 
   const availableParentCases = useMemo(() => {
     return existingNodes.length > 0 ? existingNodes : safetyCases;
@@ -193,7 +287,7 @@ export function AddSafetyCaseModal({
               }
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Select Safety Case Type" />
               </SelectTrigger>
               <SelectContent>
                 {safetyCaseTypes.map((element) => (
@@ -217,7 +311,7 @@ export function AddSafetyCaseModal({
               }
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Select Level (Optional for Top Node)" />
               </SelectTrigger>
               <SelectContent>
                 {safetyCaseLevels.map((lvl) => (

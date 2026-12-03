@@ -7,7 +7,7 @@ import { Handle, Position } from "reactflow";
 export interface GsnCustomNodeData {
   id: string;
   pillarId: string;
-  type: GsnElementModel;
+  type: string | GsnElementModel;
   shape?: string;
   typeName?: string;
   title: string;
@@ -15,8 +15,18 @@ export interface GsnCustomNodeData {
 }
 
 export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
+  const normalizedType = useMemo(() => {
+    const raw = typeof data.type === "string" ? data.type : (data.type?.type || "");
+    const lower = raw.toLowerCase();
+    if (lower.includes("goal")) return "goal";
+    if (lower.includes("strat")) return "strategy";
+    if (lower.includes("evid") || lower.includes("solut")) return "evidence";
+    if (lower.includes("cont")) return "context";
+    return lower || "goal";
+  }, [data.type]);
+
   const { typeBadge, borderColor, bgColor } = useMemo(() => {
-    switch (data.type) {
+    switch (normalizedType) {
       case "goal":
         return {
           borderColor: "border-sky-500",
@@ -68,21 +78,45 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           ),
         };
     }
-  }, [data.type, data.typeName]);
+  }, [normalizedType, data.typeName]);
 
-  const shapeClass = useMemo(() => {
-    const shape = (data.shape || "").toLowerCase();
-    if (shape.includes("circle") || shape.includes("oval") || data.type === "evidence") {
-      return "rounded-3xl border-2";
+  const { shapeClass, isParallelogram } = useMemo(() => {
+    const shape = (
+      data.shape ||
+      (typeof data.type !== "string" ? data.type?.shape : "") ||
+      ""
+    ).toLowerCase();
+
+    if (shape.includes("para") || normalizedType === "strategy") {
+      return {
+        shapeClass: "skew-x-[-10deg] rounded-none border-2",
+        isParallelogram: true,
+      };
     }
-    if (shape.includes("para") || data.type === "strategy") {
-      return "rounded-md border-2";
+
+    if (
+      shape.includes("circle") ||
+      shape.includes("oval") ||
+      normalizedType === "evidence"
+    ) {
+      return {
+        shapeClass: "rounded-[28px] border-2 px-4 py-3",
+        isParallelogram: false,
+      };
     }
-    if (shape.includes("round") || data.type === "context") {
-      return "rounded-2xl border-2";
+
+    if (shape.includes("round") || normalizedType === "context") {
+      return {
+        shapeClass: "rounded-2xl border-2",
+        isParallelogram: false,
+      };
     }
-    return "rounded-lg border-2";
-  }, [data.shape, data.type]);
+
+    return {
+      shapeClass: "rounded-none border-2",
+      isParallelogram: false,
+    };
+  }, [data.shape, data.type, normalizedType]);
 
   return (
     <div
@@ -91,9 +125,9 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       <Handle
         type="target"
         position={Position.Top}
-        className="!bg-slate-400 !w-2.5 !h-2.5"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
-      <div className="flex flex-col gap-1.5">
+      <div className={`flex flex-col gap-1.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}>
         <div className="flex items-center justify-between gap-1">
           {typeBadge}
           <span className="text-[10px] bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded border font-mono">
@@ -112,7 +146,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!bg-slate-400 !w-2.5 !h-2.5"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
     </div>
   );
