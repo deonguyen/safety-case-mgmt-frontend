@@ -101,12 +101,12 @@ export function AddSafetyCaseModal({
       setFormError("Node ID is required (e.g. G1_2, Sn1_2).");
       return;
     }
-    if (!/^[a-zA-Z0-9_]+$/.test(trimmedId)) {
-      setFormError(
-        "Node ID can only contain letters, numbers, and underscores.",
-      );
-      return;
-    }
+    // if (!/^[a-zA-Z0-9_]+$/.test(trimmedId)) {
+    //   setFormError(
+    //     "Node ID can only contain letters, numbers, and underscores.",
+    //   );
+    //   return;
+    // }
     if (
       existingNodes.some((n) => n.code?.toLowerCase() === trimmedId.toLowerCase())
     ) {
@@ -222,7 +222,7 @@ export function AddSafetyCaseModal({
               <SelectContent>
                 {safetyCaseLevels.map((lvl) => (
                   <SelectItem key={lvl.id} value={lvl.id.toString()}>
-                    {lvl.id} - {lvl.name}
+                    {lvl.code} - {lvl.name}
                   </SelectItem>
                 ))}
               </SelectContent>

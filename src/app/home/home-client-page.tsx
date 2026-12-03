@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
+import { Input } from "@/src/components/ui/input";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
   faDiagramProject,
+  faEdit,
+  faTrash,
+  faComment,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import {
+  deleteSafetyCase,
   getSafetyCaseLevels,
   getSafetyCases,
 } from "@/src/services/safety-case-service";
@@ -24,8 +30,24 @@ export default function HomeClientPage() {
   const [viewMode, setViewMode] = useState<"gsn" | "tree">("gsn");
   const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
-  const [safetyCaseLevels, setSafetyCaseLevels] = useState<SafetyCaseLevelModel[]>([]);
+  const [safetyCaseLevels, setSafetyCaseLevels] = useState<
+    SafetyCaseLevelModel[]
+  >([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    node: SafetyCaseModel;
+  } | null>(null);
+  const [editingNode, setEditingNode] = useState<SafetyCaseModel | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [commentingNode, setCommentingNode] = useState<SafetyCaseModel | null>(
+    null,
+  );
+  const [commentText, setCommentText] = useState("");
+  const lastMousePos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -65,15 +87,153 @@ export default function HomeClientPage() {
     };
   }, [projectId]);
 
+  useEffect(() => {
+    const handlePointerDown = (e: MouseEvent) => {
+      lastMousePos.current = { x: e.clientX, y: e.clientY };
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && menuRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setContextMenu(null);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+
+    // Delay attaching listeners so the click that opened the menu doesn't immediately close it
+    const timer = setTimeout(() => {
+      window.addEventListener("click", handleClickOutside);
+      window.addEventListener("contextmenu", handleClickOutside);
+    }, 0);
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("click", handleClickOutside);
+      window.removeEventListener("contextmenu", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu]);
+
   const handleAddNode = (newNode: SafetyCaseModel) => {
     setSafetyCases((prev) => [...prev, newNode]);
   };
 
-  
-  function handleNodeClick(safetyCase: SafetyCaseModel): void {
-     setSelectedParentId(safetyCase.id);
-    setIsAddFormOpen(true);
+  function handleNodeClick(
+    arg1: SafetyCaseModel | React.MouseEvent | unknown,
+    arg2?: SafetyCaseModel | React.MouseEvent | unknown,
+  ): void {
+    let event: React.MouseEvent | MouseEvent | null = null;
+    let rawNode: unknown = null;
+
+    if (arg1 && typeof arg1 === "object" && "clientX" in arg1) {
+      event = arg1 as React.MouseEvent;
+      rawNode = arg2;
+    } else {
+      rawNode = arg1;
+      if (arg2 && typeof arg2 === "object" && "clientX" in arg2) {
+        event = arg2 as React.MouseEvent;
+      }
+    }
+
+    event?.stopPropagation?.();
+    event?.preventDefault?.();
+
+    const raw = rawNode as any;
+    if (!raw) return;
+
+    let safetyCase: SafetyCaseModel | undefined;
+    if (
+      raw.statement !== undefined ||
+      raw.level_id !== undefined ||
+      raw.code !== undefined
+    ) {
+      safetyCase = raw as SafetyCaseModel;
+    } else if (raw.data?.safetyCase) {
+      safetyCase = raw.data.safetyCase;
+    } else if (
+      raw.data?.statement !== undefined ||
+      raw.data?.name !== undefined
+    ) {
+      safetyCase = raw.data as SafetyCaseModel;
+    } else if (raw.id !== undefined) {
+      safetyCase =
+        safetyCases.find((sc) => String(sc.id) === String(raw.id)) || raw;
+    } else {
+      safetyCase = raw as SafetyCaseModel;
+    }
+
+    const x =
+      event?.clientX ??
+      (lastMousePos.current.x > 0 ? lastMousePos.current.x : 200);
+    const y =
+      event?.clientY ??
+      (lastMousePos.current.y > 0 ? lastMousePos.current.y : 200);
+    setContextMenu({ x, y, node: safetyCase });
   }
+
+  const handleContextAddNode = (node: SafetyCaseModel) => {
+    setSelectedParentId(node.id);
+    setIsAddFormOpen(true);
+    setContextMenu(null);
+  };
+
+  const handleContextEditNode = (node: SafetyCaseModel) => {
+    setEditingNode(node);
+    setEditName(node.name || "");
+    setEditDescription(node.statement || "");
+    setContextMenu(null);
+  };
+
+  const handleSaveEditNode = () => {
+    if (!editingNode) return;
+    setSafetyCases((prev) =>
+      prev.map((sc) =>
+        sc.id === editingNode.id
+          ? { ...sc, name: editName, statement: editDescription }
+          : sc,
+      ),
+    );
+    setEditingNode(null);
+  };
+
+  const handleContextAddComment = (node: SafetyCaseModel) => {
+    setCommentingNode(node);
+    setCommentText("");
+    setContextMenu(null);
+  };
+
+  const handleContextDeleteNode = async (node: SafetyCaseModel) => {
+    setContextMenu(null);
+    const label = node.code ? `${node.code}: ${node.name}` : node.name;
+    if (window.confirm(`Are you sure you want to delete "${label}"?`)) {
+      try {
+        const response = await deleteSafetyCase(node.id);
+        if (response.success) {
+          setSafetyCases((prev) => prev.filter((sc) => sc.id !== node.id));
+        } else {
+          alert(
+            `Failed to delete safety case: ${response.error || "Unknown error"}`,
+          );
+        }
+      } catch (error) {
+        console.error("Failed to delete safety case:", error);
+        alert("An error occurred while deleting the safety case.");
+      }
+    }
+  };
 
   return (
     <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
@@ -87,7 +247,8 @@ export default function HomeClientPage() {
               Safety Case Assurance (GSN)
             </h1>
             <p className="text-xs text-muted-foreground">
-              Interactive Goal Structuring Notation flow diagram & assurance arguments
+              Interactive Goal Structuring Notation flow diagram & assurance
+              arguments
             </p>
           </div>
         </div>
@@ -131,7 +292,9 @@ export default function HomeClientPage() {
           <div className="flex h-full w-full items-center justify-center">
             <div className="flex flex-col items-center gap-2">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="text-xs text-muted-foreground">Loading safety cases...</p>
+              <p className="text-xs text-muted-foreground">
+                Loading safety cases...
+              </p>
             </div>
           </div>
         ) : (
@@ -139,6 +302,7 @@ export default function HomeClientPage() {
             safetyCases={safetyCases}
             levels={safetyCaseLevels}
             onNodeClick={handleNodeClick}
+            {...({ onNodeContextMenu: handleNodeClick } as any)}
           />
         )}
       </div>
@@ -153,6 +317,163 @@ export default function HomeClientPage() {
         existingNodes={safetyCases}
         initialParentId={selectedParentId}
       />
+
+      {contextMenu && (
+        <div
+          ref={menuRef}
+          style={{
+            top: `${Math.max(10, Math.min(contextMenu.y, (typeof window !== "undefined" ? window.innerHeight : 800) - 220))}px`,
+            left: `${Math.max(10, Math.min(contextMenu.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 200))}px`,
+          }}
+          className="fixed z-50 min-w-[170px] bg-popover text-popover-foreground border rounded-md shadow-md py-1 text-xs select-none"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1.5 font-semibold text-muted-foreground border-b border-border/50 truncate max-w-[200px]">
+            {contextMenu.node.code ? `${contextMenu.node.code}: ` : ""}
+            {contextMenu.node.name || `Node #${contextMenu.node.id}`}
+          </div>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() => handleContextAddNode(contextMenu.node)}
+          >
+            <FontAwesomeIcon
+              icon={faPlus}
+              className="h-3.5 w-3.5 text-primary"
+            />
+            <span>Add Node</span>
+          </button>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() => handleContextEditNode(contextMenu.node)}
+          >
+            <FontAwesomeIcon
+              icon={faEdit}
+              className="h-3.5 w-3.5 text-blue-500"
+            />
+            <span>Edit Node</span>
+          </button>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() => handleContextAddComment(contextMenu.node)}
+          >
+            <FontAwesomeIcon
+              icon={faComment}
+              className="h-3.5 w-3.5 text-amber-500"
+            />
+            <span>Add Comment</span>
+          </button>
+          <div className="border-t border-border/50 my-1" />
+          <button
+            type="button"
+            className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-destructive/10 text-destructive text-left transition-colors cursor-pointer"
+            onClick={() => handleContextDeleteNode(contextMenu.node)}
+          >
+            <FontAwesomeIcon
+              icon={faTrash}
+              className="h-3.5 w-3.5 text-destructive"
+            />
+            <span>Delete Node</span>
+          </button>
+        </div>
+      )}
+
+      {editingNode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="font-bold text-sm">
+                Edit Safety Case ({editingNode.code || editingNode.id})
+              </h3>
+              <button
+                onClick={() => setEditingNode(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="font-semibold block mb-1">Title</label>
+                <Input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder="Safety Case Title"
+                />
+              </div>
+              <div>
+                <label className="font-semibold block mb-1">Statement</label>
+                <Input
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Statement / Description"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEditingNode(null)}
+              >
+                Cancel
+              </Button>
+              <Button size="sm" onClick={handleSaveEditNode}>
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {commentingNode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="font-bold text-sm">
+                Add Comment ({commentingNode.code || commentingNode.name})
+              </h3>
+              <button
+                onClick={() => setCommentingNode(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <label className="font-semibold block">Comment</label>
+              <textarea
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Enter comment for this node..."
+                rows={4}
+                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCommentingNode(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setCommentingNode(null);
+                  setCommentText("");
+                }}
+                disabled={!commentText.trim()}
+              >
+                Save Comment
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
