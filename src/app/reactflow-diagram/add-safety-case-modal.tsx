@@ -184,6 +184,80 @@ export function AddSafetyCaseModal({
     return existingNodes.length > 0 ? existingNodes : safetyCases;
   }, [existingNodes, safetyCases]);
 
+  const selectedParentNode = useMemo(() => {
+    if (!selectedParentSafetyCase || selectedParentSafetyCase === "null") return null;
+    return availableParentCases.find((n) => n.id.toString() === selectedParentSafetyCase) || null;
+  }, [selectedParentSafetyCase, availableParentCases]);
+
+  const isContextual = useMemo(() => {
+    const target = (initialType || "").toLowerCase();
+    if (
+      target.includes("cont") ||
+      target.includes("assump") ||
+      target.includes("justif")
+    ) {
+      return true;
+    }
+    if (selectedSafetyCaseType && safetyCaseTypes.length > 0) {
+      const el = safetyCaseTypes.find((e) => e.id.toString() === selectedSafetyCaseType);
+      const t = (el?.type || "").toLowerCase();
+      if (t.includes("cont") || t.includes("assump") || t.includes("justif")) {
+        return true;
+      }
+    }
+    return false;
+  }, [initialType, selectedSafetyCaseType, safetyCaseTypes]);
+
+  const topGoalLevel = useMemo(() => {
+    return safetyCaseLevels.find(
+      (lvl) =>
+        String(lvl.id) === "0" ||
+        (lvl.code || "").trim() === "0" ||
+        (lvl.code || "").trim().toUpperCase() === "P0" ||
+        (lvl.name || "").toLowerCase().includes("top goal"),
+    );
+  }, [safetyCaseLevels]);
+
+  useEffect(() => {
+    if (!isOpen || !isContextual || !selectedParentNode) return;
+
+    if (
+      selectedParentNode.level_id !== null &&
+      selectedParentNode.level_id !== undefined
+    ) {
+      setSelectedSafetyCaseLevel(selectedParentNode.level_id.toString());
+    } else if (
+      (selectedParentNode.code || "").trim().toUpperCase() === "G0" ||
+      !selectedParentNode.parent_id
+    ) {
+      if (topGoalLevel) {
+        setSelectedSafetyCaseLevel(topGoalLevel.id.toString());
+      } else {
+        setSelectedSafetyCaseLevel("0");
+      }
+    }
+  }, [isOpen, isContextual, selectedParentNode, topGoalLevel]);
+
+  const hasTopGoal = useMemo(
+    () => existingNodes.some((n) => (n.code || "").trim().toUpperCase() === "G0"),
+    [existingNodes],
+  );
+
+  const filteredSafetyCaseLevels = useMemo(() => {
+    if (isContextual) {
+      return safetyCaseLevels;
+    }
+    if (!hasTopGoal) return safetyCaseLevels;
+    return safetyCaseLevels.filter((lvl) => {
+      const isTopGoalLevel =
+        String(lvl.id) === "0" ||
+        (lvl.code || "").trim() === "0" ||
+        (lvl.code || "").trim().toUpperCase() === "P0" ||
+        (lvl.name || "").toLowerCase().includes("top goal");
+      return !isTopGoalLevel;
+    });
+  }, [safetyCaseLevels, hasTopGoal, isContextual]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async () => {
@@ -281,6 +355,7 @@ export function AddSafetyCaseModal({
           <div>
             <label className="font-semibold block mb-1">Safety Case Type</label>
             <Select
+              disabled
               value={selectedSafetyCaseType}
               onValueChange={(value: string) =>
                 setSelectedSafetyCaseType(value)
@@ -305,6 +380,7 @@ export function AddSafetyCaseModal({
               Safety Case Level (Pillar)
             </label>
             <Select
+              disabled={isContextual}
               value={selectedSafetyCaseLevel}
               onValueChange={(value: string) =>
                 setSelectedSafetyCaseLevel(value)
@@ -314,7 +390,7 @@ export function AddSafetyCaseModal({
                 <SelectValue placeholder="Select Level (Optional for Top Node)" />
               </SelectTrigger>
               <SelectContent>
-                {safetyCaseLevels.map((lvl) => (
+                {filteredSafetyCaseLevels.map((lvl) => (
                   <SelectItem key={lvl.id} value={lvl.id.toString()}>
                     {lvl.code} - {lvl.name}
                   </SelectItem>

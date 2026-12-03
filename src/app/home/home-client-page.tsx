@@ -12,6 +12,7 @@ import {
   faComment,
   faXmark,
   faChevronRight,
+  faTriangleExclamation,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -44,6 +45,10 @@ export default function HomeClientPage() {
   const [editingNode, setEditingNode] = useState<SafetyCaseModel | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
   const [commentingNode, setCommentingNode] = useState<SafetyCaseModel | null>(
     null,
   );
@@ -238,30 +243,37 @@ export default function HomeClientPage() {
     setContextMenu(null);
   };
 
-  const handleContextDeleteNode = async (node: SafetyCaseModel) => {
+  const handleContextDeleteNode = (node: SafetyCaseModel) => {
     setContextMenu(null);
 
     const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
     if (isTopGoal) {
-      alert("The top goal (G0) cannot be deleted as it is the root of the safety case structure.");
+      setIsTopGoalWarningOpen(true);
       return;
     }
 
-    const label = node.code ? `${node.code}: ${node.name}` : node.name;
-    if (window.confirm(`Are you sure you want to delete "${label}"?`)) {
-      try {
-        const response = await deleteSafetyCase(node.id);
-        if (response.success) {
-          setSafetyCases((prev) => prev.filter((sc) => sc.id !== node.id));
-        } else {
-          alert(
-            `Failed to delete safety case: ${response.error || "Unknown error"}`,
-          );
-        }
-      } catch (error) {
-        console.error("Failed to delete safety case:", error);
-        alert("An error occurred while deleting the safety case.");
+    setDeleteError(null);
+    setNodeToDelete(node);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!nodeToDelete) return;
+
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await deleteSafetyCase(nodeToDelete.id);
+      if (response.success) {
+        setSafetyCases((prev) => prev.filter((sc) => sc.id !== nodeToDelete.id));
+        setNodeToDelete(null);
+      } else {
+        setDeleteError(response.error || "Failed to delete safety case.");
       }
+    } catch (error) {
+      console.error("Failed to delete safety case:", error);
+      setDeleteError("An unexpected error occurred while deleting the safety case.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -589,6 +601,102 @@ export default function HomeClientPage() {
                 disabled={!commentText.trim()}
               >
                 Save Comment
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {nodeToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-card text-card-foreground border rounded-lg p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-2">
+              <div className="flex items-center gap-2 text-destructive">
+                <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
+                <h3 className="font-bold text-sm">Delete Safety Case</h3>
+              </div>
+              <button
+                onClick={() => {
+                  if (!isDeleting) setNodeToDelete(null);
+                }}
+                className="text-muted-foreground hover:text-foreground"
+                disabled={isDeleting}
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
+              </button>
+            </div>
+
+            {deleteError && (
+              <div className="p-2 text-xs text-destructive bg-destructive/10 rounded">
+                {deleteError}
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-foreground">
+                {nodeToDelete.code ? `${nodeToDelete.code}: ` : ""}
+                {nodeToDelete.name || `Node #${nodeToDelete.id}`}
+              </span>
+              ? This action cannot be undone.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setNodeToDelete(null)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+              >
+                {isDeleting ? "Deleting..." : "Delete"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top Goal (G0) Cannot Be Deleted Warning Modal */}
+      {isTopGoalWarningOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-card text-card-foreground border rounded-lg p-5 shadow-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-2">
+              <div className="flex items-center gap-2 text-amber-500">
+                <FontAwesomeIcon
+                  icon={faTriangleExclamation}
+                  className="h-4 w-4"
+                />
+                <h3 className="font-bold text-sm text-foreground">
+                  Action Not Allowed
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsTopGoalWarningOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              The top goal (<span className="font-semibold text-foreground">G0</span>)
+              cannot be deleted as it serves as the root of the entire safety case structure.
+            </p>
+
+            <div className="flex justify-end pt-2 border-t">
+              <Button
+                size="sm"
+                onClick={() => setIsTopGoalWarningOpen(false)}
+              >
+                Understood
               </Button>
             </div>
           </div>
