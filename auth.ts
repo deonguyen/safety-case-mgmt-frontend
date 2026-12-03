@@ -1,8 +1,9 @@
 import { JWT } from "@auth/core/jwt";
 import NextAuth, { type DefaultSession } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
+import { ServiceProxy } from "./src/services/service-proxy";
 
-// Extend session and JWT type declarations to include accessToken
+// Extend session and JWT type declarations to include accessToken and user_id
 declare module "next-auth" {
   interface Session {
     accessToken?: string;
@@ -10,7 +11,8 @@ declare module "next-auth" {
     error?: string;
     idToken?: string;
     name?: string;
-    user: { id?: string } & DefaultSession["user"];
+    user_id?: number | string;
+    user: { id?: string; user_id?: number | string } & DefaultSession["user"];
   }
 }
 
@@ -23,6 +25,7 @@ declare module "@auth/core/jwt" {
     idToken?: string;
     name?: string;
     refreshToken?: string;
+    user_id?: number | string;
   }
 }
 
@@ -30,7 +33,23 @@ if (!process.env.AUTH_URL && process.env.NEXT_PUBLIC_AUTH_URL) {
   process.env.AUTH_URL = process.env.NEXT_PUBLIC_AUTH_URL;
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const ENTRA_API_SCOPE =
+  "openid profile email offline_access api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user";
+
+function decodeJwt(token?: string): Record<string, any> | null {
+  if (!token) return null;
+  try {
+    const base64Url = token.split(".")[1];
+    if (!base64Url) return null;
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = Buffer.from(base64, "base64").toString();
+    return JSON.parse(jsonPayload);
+  } catch {
+    return null;
+  }
+}
+
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   trustHost: true,
   secret: "DO_NOT_USE_THIS_SECRET_VALUE",
   providers: [
@@ -40,30 +59,107 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       issuer: `https://login.microsoftonline.com/${process.env.NEXT_PUBLIC_AZURE_TENANT_ID}/v2.0`,
       authorization: {
         params: {
-          // Add any custom API scopes here if you are querying a custom API registration
-          // scope: "openid profile email offline_access User.Read api://306152fc-5a06-4d78-92ee-99cced4218d2/access_as_user",
-          // scope: "openid profile email offline_access User.Read api://0703cc04-4aae-486f-a0db-ca610521cf13/.default",
-          scope: "openid profile email offline_access api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user",
+          scope: ENTRA_API_SCOPE,
         },
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, account }) {
+    async jwt({ token, account, user, trigger, session }) {
+      // Handle session update requests triggered from server or client
+      if (trigger === "update" && session) {
+        const updatedUserId =
+          session.user_id ?? session.user?.user_id ?? session.user?.id;
+        if (updatedUserId) {
+          token.user_id = updatedUserId;
+        }
+      }
+
       // Initial sign-in: capture tokens from the OAuth provider account
       if (account) {
-        return {
+        const decoded =
+          decodeJwt(account.access_token) || decodeJwt(account.id_token);
+        const resolvedEmail =
+          user?.email ||
+          decoded?.email ||
+          decoded?.preferred_username ||
+          decoded?.upn;
+        const resolvedName = user?.name || decoded?.name;
+
+        token = {
           ...token,
           accessToken: account.access_token,
           expiresAt: account.expires_at ? account.expires_at * 1000 : 0,
           idToken: account.id_token,
           refreshToken: account.refresh_token,
+          email: resolvedEmail ?? token.email,
+          name: resolvedName ?? token.name,
           error: undefined,
         };
+
+        // Fetch user profile from Django backend immediately once login is successful
+        if (
+          resolvedEmail &&
+          process.env.DJANGO_API_HOST &&
+          account.access_token
+        ) {
+          try {
+            ServiceProxy.getUserProfile()
+              .then((userProfile) => {
+                if (userProfile?.user?.id) {
+                  token.user_id = userProfile.user.id;
+                }
+              })
+              .catch((error) => {
+                console.error("Failed to fetch user profile on login:", error);
+              });
+          } catch (e) {
+            console.error("Failed to fetch user profile on login:", e);
+          }
+        }
       }
 
-      // If token is still valid, return it as-is
-      if (Date.now() < ((token.expiresAt as number) ?? 0)) {
+      // Populate user_id if not yet present in JWT token
+      if (!token.user_id) {
+        const decoded =
+          decodeJwt(token.accessToken) || decodeJwt(token.idToken);
+        if (decoded?.user_id) {
+          token.user_id = decoded.user_id;
+        } else if (user?.id) {
+          token.user_id = user.id;
+        }
+
+        // Fallback: fetch numeric user ID from Django by email
+        const userEmail = token.email || user?.email;
+        if (
+          !token.user_id &&
+          userEmail &&
+          process.env.DJANGO_API_HOST &&
+          token.accessToken
+        ) {
+          try {
+            const res = await fetch(
+              `${process.env.DJANGO_API_HOST}/users/get_user_by_email/?email=${encodeURIComponent(userEmail)}`,
+              {
+                headers: { Authorization: `Bearer ${token.accessToken}` },
+                cache: "no-store",
+              },
+            );
+            if (res.ok) {
+              const userData = await res.json();
+              if (userData?.id) {
+                token.user_id = userData.id;
+              }
+            }
+          } catch (e) {
+            console.error("Failed to fetch user_id from backend:", e);
+          }
+        }
+      }
+
+      // Refresh token proactively 60 seconds before it expires
+      const bufferMs = 60 * 1000;
+      if (Date.now() < ((token.expiresAt as number) ?? 0) - bufferMs) {
         return token;
       }
 
@@ -78,6 +174,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.error = token.error;
       session.idToken = token.idToken;
       session.name = token.name;
+      session.user_id = token.user_id;
+
+      if (session.user) {
+        session.user.id = token.user_id
+          ? String(token.user_id)
+          : (token.sub ?? session.user.id);
+        session.user.user_id = token.user_id;
+        session.user.email = token.email ?? session.user.email;
+        session.user.name = token.name ?? session.user.name;
+      }
 
       return session;
     },
@@ -110,7 +216,7 @@ async function refreshAccessToken(token: JWT) {
         client_secret: process.env.NEXT_PUBLIC_AZURE_CLIENT_SECRET!,
         grant_type: "refresh_token",
         refresh_token: token.refreshToken,
-        scope: "openid profile email offline_access User.Read",
+        scope: ENTRA_API_SCOPE,
       }),
     });
 
@@ -124,7 +230,7 @@ async function refreshAccessToken(token: JWT) {
       ...token,
       accessToken: refreshedTokens.access_token,
       idToken: refreshedTokens.id_token ?? token.idToken,
-      expiresAt: Date.now() + refreshedTokens.expires_in * 1000,
+      expiresAt: Date.now() + Number(refreshedTokens.expires_in) * 1000,
       refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
       error: undefined,
     };

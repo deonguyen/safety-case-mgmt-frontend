@@ -7,7 +7,6 @@ import {
   faChevronDown,
   faChevronRight,
 } from "@fortawesome/free-solid-svg-icons";
-import { GsnNode, GsnTreeNode, PILLARS_SUMMARY } from "./types";
 
 export function buildGsnTree(nodes: GsnNode[]): GsnTreeNode[] {
   const nodeMap = new Map<string, GsnTreeNode>();

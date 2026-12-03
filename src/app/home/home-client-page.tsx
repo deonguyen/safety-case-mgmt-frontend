@@ -1,28 +1,79 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
   faDiagramProject,
 } from "@fortawesome/free-solid-svg-icons";
-import { GsnNode, INITIAL_GSN_NODES } from "@/src/app/reactflow-diagram/types";
-import { GsnFlowDiagram } from "@/src/app/reactflow-diagram/gsn-flow-diagram";
-import { buildGsnTree, GsnTreeView } from "@/src/app/reactflow-diagram/gsn-tree-view";
-import { AddGsnNodeModal } from "@/src/app/reactflow-diagram/add-gsn-node-modal";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import {
+  getSafetyCaseLevels,
+  getSafetyCases,
+} from "@/src/services/safety-case-service";
+import { useUserSettingContext } from "@/src/components/context/user-setting-context";
+import { AddSafetyCaseModal } from "../reactflow-diagram/add-safety-case-modal";
+import { SafetyCaseDiagram } from "../reactflow-diagram/safety-case-diagram";
 
 export default function HomeClientPage() {
-  const [gsnNodes, setGsnNodes] = useState<GsnNode[]>(INITIAL_GSN_NODES);
+  const { projectId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
+  const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"gsn" | "tree">("gsn");
   const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
+  const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
+  const [safetyCaseLevels, setSafetyCaseLevels] = useState<SafetyCaseLevelModel[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const treeNodes = useMemo(() => buildGsnTree(gsnNodes), [gsnNodes]);
+  useEffect(() => {
+    let isMounted = true;
 
-  const handleAddNode = (newNode: GsnNode) => {
-    setGsnNodes((prev) => [...prev, newNode]);
+    async function loadSafetyCasesAndLevels() {
+      setIsLoading(true);
+      try {
+        const [casesResponse, levelsResponse] = await Promise.all([
+          getSafetyCases(
+            undefined,
+            undefined,
+            projectId ? Number(projectId) : undefined,
+          ),
+          getSafetyCaseLevels(),
+        ]);
+        if (isMounted) {
+          if (casesResponse.safetyCases) {
+            setSafetyCases(casesResponse.safetyCases);
+          }
+          if (levelsResponse.safetyCaseLevels) {
+            setSafetyCaseLevels(levelsResponse.safetyCaseLevels);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to load safety cases:", error);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadSafetyCasesAndLevels();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
+
+  const handleAddNode = (newNode: SafetyCaseModel) => {
+    setSafetyCases((prev) => [...prev, newNode]);
   };
+
+  
+  function handleNodeClick(safetyCase: SafetyCaseModel): void {
+     setSelectedParentId(safetyCase.id);
+    setIsAddFormOpen(true);
+  }
 
   return (
     <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
@@ -63,7 +114,10 @@ export default function HomeClientPage() {
 
           <Button
             size="sm"
-            onClick={() => setIsAddFormOpen(true)}
+            onClick={() => {
+              setSelectedParentId(null);
+              setIsAddFormOpen(true);
+            }}
             className="h-8 gap-1.5 text-xs"
           >
             <FontAwesomeIcon icon={faPlus} className="h-3 w-3" />
@@ -73,36 +127,31 @@ export default function HomeClientPage() {
       </div>
 
       <div className="flex-1 w-full border rounded-lg overflow-hidden bg-background relative shadow-inner">
-        {viewMode === "gsn" ? (
-          <GsnFlowDiagram gsnNodes={gsnNodes} />
-        ) : (
-          <div className="h-full overflow-y-auto p-4 space-y-2">
-            <div className="flex gap-2 mb-3">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAllExpanded(true)}
-              >
-                Expand All
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAllExpanded(false)}
-              >
-                Collapse All
-              </Button>
+        {isLoading ? (
+          <div className="flex h-full w-full items-center justify-center">
+            <div className="flex flex-col items-center gap-2">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              <p className="text-xs text-muted-foreground">Loading safety cases...</p>
             </div>
-            <GsnTreeView treeNodes={treeNodes} allExpanded={allExpanded} />
           </div>
+        ) : (
+          <SafetyCaseDiagram
+            safetyCases={safetyCases}
+            levels={safetyCaseLevels}
+            onNodeClick={handleNodeClick}
+          />
         )}
       </div>
 
-      <AddGsnNodeModal
+      <AddSafetyCaseModal
         isOpen={isAddFormOpen}
-        onClose={() => setIsAddFormOpen(false)}
+        onClose={() => {
+          setIsAddFormOpen(false);
+          setSelectedParentId(null);
+        }}
         onAdd={handleAddNode}
-        existingNodes={gsnNodes}
+        existingNodes={safetyCases}
+        initialParentId={selectedParentId}
       />
     </div>
   );

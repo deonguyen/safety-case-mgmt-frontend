@@ -35,8 +35,8 @@ projectId: number, page?: number, pageSize?: number, filterCategory1?: string, f
 
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/`;
+      ? `${DJANGO_API_HOST}/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/?${queryString}`
+      : `${DJANGO_API_HOST}/project-specification-milestone-baselines/getprojectspecificationmilestonebaselinebysql/`;
 
     const response = await fetch(url, {
       method: "GET",
@@ -83,7 +83,7 @@ export async function updateProjectSpecificationMilestoneBaselineVerion(
   try {
     const sessionStore = await auth();
     const accessToken = sessionStore?.accessToken;
-    const url = `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/update_project_specification_milestone_baseline_version/`;
+    const url = `${DJANGO_API_HOST}/project-specification-milestone-baselines/update_project_specification_milestone_baseline_version/`;
 
     const response = await fetch(url, {
       method: "POST",

@@ -27,8 +27,8 @@ export async function getSpecificationRevisions(
     if (pageSize) params.append("page_size", pageSize.toString());
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/specification-revisions/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/specification-revisions/`;
+      ? `${DJANGO_API_HOST}/specification-revisions/?${queryString}`
+      : `${DJANGO_API_HOST}/specification-revisions/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -71,7 +71,7 @@ export async function getSpecificationRevisionById(id: number): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/specification-revisions/${id}`,
+      `${DJANGO_API_HOST}/specification-revisions/${id}`,
       {
         method: "GET",
         headers: {
@@ -117,8 +117,8 @@ export async function getSpecificationRevisionsBySpecificationId(
     if (pageSize) params.append("page_size", pageSize.toString());
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/specification-revisions/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/specification-revisions/`;
+      ? `${DJANGO_API_HOST}/specification-revisions/?${queryString}`
+      : `${DJANGO_API_HOST}/specification-revisions/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -163,7 +163,7 @@ export async function getFirstSpecificationRevisionsBySpecificationId(
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/specification-revisions/first/?specification_id=${specification_id}`,
+      `${DJANGO_API_HOST}/specification-revisions/first/?specification_id=${specification_id}`,
       {
         method: "GET",
         headers: {
@@ -200,7 +200,7 @@ export async function getDistinctVersion(): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/specification-revisions/distinct_version`,
+      `${DJANGO_API_HOST}/specification-revisions/distinct_version`,
       {
         method: "GET",
         headers: {

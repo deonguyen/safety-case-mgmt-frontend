@@ -27,7 +27,7 @@ export async function getSpecificationTestSuites(
     );
     if (milestoneId) params.append("milestone_id", milestoneId.toString());
 
-    const url = `${DJANGO_API_HOST}/spec/specification-test-suites/?${params.toString()}`;
+    const url = `${DJANGO_API_HOST}/specification-test-suites/?${params.toString()}`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -68,7 +68,7 @@ export async function getSpecificationTestSuitesBySql(
     if (page) params.append("page", page.toString());
     if (pageSize) params.append("page_size", pageSize.toString());
 
-    const url = `${DJANGO_API_HOST}/spec/specification-test-suites/project_specification_test_suites/?${params.toString()}`;
+    const url = `${DJANGO_API_HOST}/specification-test-suites/project_specification_test_suites/?${params.toString()}`;
     const response = await fetch(url, {
       method: "GET",
       headers: {

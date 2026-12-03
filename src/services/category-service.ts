@@ -27,8 +27,8 @@ export async function getCategories(
   if (projectId) params.append("project", projectId.toString());
   const queryString = params.toString();
   const url = queryString
-    ? `${DJANGO_API_HOST}/spec/category/?${queryString}`
-    : `${DJANGO_API_HOST}/spec/category/`;
+    ? `${DJANGO_API_HOST}/category/?${queryString}`
+    : `${DJANGO_API_HOST}/category/`;
 
   try {
     const response = await fetch(url, {

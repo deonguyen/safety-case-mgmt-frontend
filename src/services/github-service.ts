@@ -25,8 +25,8 @@ export async function getGithubReleases(
   if (pageSize) params.append("page_size", pageSize.toString());
   const queryString = params.toString();
   const url = queryString
-    ? `${DJANGO_API_HOST}/spec/github/get_github_releases/?${queryString}`
-    : `${DJANGO_API_HOST}/spec/github/get_github_releases/`;
+    ? `${DJANGO_API_HOST}/github/get_github_releases/?${queryString}`
+    : `${DJANGO_API_HOST}/github/get_github_releases/`;
 
   try {
     const response = await fetch(url, {

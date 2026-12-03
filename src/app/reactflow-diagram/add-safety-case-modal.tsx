@@ -1,0 +1,297 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/src/components/ui/button";
+import { Input } from "@/src/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/src/components/ui/select";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faXmark } from "@fortawesome/free-solid-svg-icons";
+import { getGsnElements } from "@/src/services/gsn-service";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
+import {
+  createSafetyCase,
+  getSafetyCaseLevels,
+  getSafetyCases,
+} from "@/src/services/safety-case-service";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
+
+interface AddSafetyCaseProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onAdd: (newNode: SafetyCaseModel) => void | Promise<void>;
+  existingNodes: SafetyCaseModel[];
+  initialParentId?: number | null;
+}
+
+export function AddSafetyCaseModal({
+  isOpen,
+  onClose,
+  onAdd,
+  existingNodes,
+  initialParentId,
+}: AddSafetyCaseProps) {
+  const [formError, setFormError] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [selectedSafetyCaseType, setSelectedSafetyCaseType] =
+    useState<string>();
+  const [selectedSafetyCaseLevel, setSelectedSafetyCaseLevel] =
+    useState<string>();
+  const [selectedParentSafetyCase, setSelectedParentSafetyCase] =
+    useState<string>();
+  const [safetyCaseTypes, setSafetyCaseTypes] = useState<GsnElementModel[]>([]);
+  const [safetyCaseLevels, setSafetyCaseLevels] = useState<
+    SafetyCaseLevelModel[]
+  >([]);
+  const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
+  const [safetyCaseCode, setSafetyCaseCode] = useState<string>("");
+  const [safetyCaseName, setSafetyCaseName] = useState<string>("");
+  const [safetyCaseDescription, setSafetyCaseDescription] = useState<string>("");
+    
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (initialParentId !== undefined && initialParentId !== null) {
+      setSelectedParentSafetyCase(initialParentId.toString());
+      const parentNode = existingNodes.find((n) => n.id === initialParentId);
+      if (parentNode?.level_id) {
+        setSelectedSafetyCaseLevel(parentNode.level_id.toString());
+      }
+    } else {
+      setSelectedParentSafetyCase(undefined);
+    }
+
+    async function fetchData() {
+      try {
+        const [elements, levels, cases] = await Promise.all([
+          getGsnElements(),
+          getSafetyCaseLevels(),
+          getSafetyCases(),
+        ]);
+        setSafetyCaseTypes(elements.gsnElements || []);
+        setSafetyCaseLevels(levels.safetyCaseLevels || []);
+        setSafetyCases(cases.safetyCases || []);
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      }
+    }
+
+    fetchData();
+  }, [isOpen, initialParentId, existingNodes]);
+
+  const availableParentCases = useMemo(() => {
+    return existingNodes.length > 0 ? existingNodes : safetyCases;
+  }, [existingNodes, safetyCases]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async () => {
+    const trimmedId = safetyCaseCode.trim();
+    const trimmedTitle = safetyCaseName.trim();
+    const trimmedDesc = safetyCaseDescription.trim();
+
+    if (!trimmedId) {
+      setFormError("Node ID is required (e.g. G1_2, Sn1_2).");
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(trimmedId)) {
+      setFormError(
+        "Node ID can only contain letters, numbers, and underscores.",
+      );
+      return;
+    }
+    if (
+      existingNodes.some((n) => n.code?.toLowerCase() === trimmedId.toLowerCase())
+    ) {
+      setFormError(
+        `An item with ID '${trimmedId}' already exists in the diagram.`,
+      );
+      return;
+    }
+    if (!trimmedTitle) {
+      setFormError("Title is required.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError("");
+
+    const payload: Partial<SafetyCaseModel> = {
+      code: trimmedId,
+      name: trimmedTitle,
+      statement: trimmedDesc,
+      status: "Draft",
+      level_id: selectedSafetyCaseLevel ? Number(selectedSafetyCaseLevel) : null,
+      type_id: selectedSafetyCaseType ? Number(selectedSafetyCaseType) : null,
+      parent_id:
+        selectedParentSafetyCase && selectedParentSafetyCase !== "null"
+          ? Number(selectedParentSafetyCase)
+          : null,
+    };
+
+    try {
+      const response = await createSafetyCase(payload);
+
+      if (!response.success || response.error) {
+        setFormError(response.error || "Failed to create safety case.");
+        return;
+      }
+
+      if (response.safetyCase) {
+        onAdd(response.safetyCase);
+      }
+
+      setSafetyCaseCode("");
+      setSafetyCaseName("");
+      setSafetyCaseDescription("");
+      setSelectedSafetyCaseType(undefined);
+      setSelectedSafetyCaseLevel(undefined);
+      setSelectedParentSafetyCase(undefined);
+      setFormError("");
+      onClose();
+    } catch (error) {
+      console.error("Error creating safety case:", error);
+      setFormError("An unexpected error occurred while saving the safety case.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
+        <div className="flex items-center justify-between border-b pb-2">
+          <h3 className="font-bold text-sm">Add New Safety Case</h3>
+          <button
+            onClick={onClose}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
+          </button>
+        </div>
+
+        {formError && (
+          <div className="p-2 text-xs text-destructive bg-destructive/10 rounded">
+            {formError}
+          </div>
+        )}
+
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="font-semibold block mb-1">Safety Case Type</label>
+            <Select
+              value={selectedSafetyCaseType}
+              onValueChange={(value: string) =>
+                setSelectedSafetyCaseType(value)
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {safetyCaseTypes.map((element) => (
+                  <SelectItem key={element.id} value={element.id.toString()}>
+                    {element.type.charAt(0).toUpperCase() +
+                      element.type.slice(1)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">
+              Safety Case Level (Pillar)
+            </label>
+            <Select
+              value={selectedSafetyCaseLevel}
+              onValueChange={(value: string) =>
+                setSelectedSafetyCaseLevel(value)
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {safetyCaseLevels.map((lvl) => (
+                  <SelectItem key={lvl.id} value={lvl.id.toString()}>
+                    {lvl.id} - {lvl.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">
+              Parent Safety Case
+            </label>
+            <Select
+              value={selectedParentSafetyCase}
+              onValueChange={(value: string) =>
+                setSelectedParentSafetyCase(value)
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select Safety Case (Optional)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="null">None</SelectItem>
+                {availableParentCases.map((sc) => (
+                  <SelectItem key={sc.id} value={sc.id.toString()}>
+                    {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">
+              Safety Case Identifier (ID)
+            </label>
+            <Input
+              placeholder="e.g. G1_2, Sn2_1"
+              value={safetyCaseCode}
+              onChange={(e) => setSafetyCaseCode(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">Title</label>
+            <Input
+              placeholder="e.g. G1.2: Safety Metric Assurance"
+              value={safetyCaseName}
+              onChange={(e) => setSafetyCaseName(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold block mb-1">Statement</label>
+            <Input
+              placeholder="Brief explanation of the goal or evidence"
+              value={safetyCaseDescription}
+              onChange={(e) => setSafetyCaseDescription(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t">
+          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button size="sm" onClick={handleSubmit} disabled={isSubmitting}>
+            {isSubmitting ? "Saving..." : "Add to Diagram"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

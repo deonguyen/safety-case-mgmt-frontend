@@ -27,8 +27,8 @@ export async function getFunctions(
   if (componentId) params.append("component", componentId.toString());
   const queryString = params.toString();
   const url = queryString
-    ? `${DJANGO_API_HOST}/spec/functions/?${queryString}`
-    : `${DJANGO_API_HOST}/spec/functions/`;
+    ? `${DJANGO_API_HOST}/functions/?${queryString}`
+    : `${DJANGO_API_HOST}/functions/`;
 
   try {
     const response = await fetch(url, {

@@ -31,7 +31,7 @@ export async function saveProjectSpecificationMilestoneBaseline(
     };
     console.log("postData:", postData);
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/project-specification-milestone-baselines/projectspecificationmilestonebaseline/`,
+      `${DJANGO_API_HOST}/project-specification-milestone-baselines/projectspecificationmilestonebaseline/`,
       {
         method: "POST",
         headers: {

@@ -24,7 +24,7 @@ export async function getProjectSettings(projectId: number): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/project-settings/?project_id=${projectId}`,
+      `${DJANGO_API_HOST}/project-settings/?project_id=${projectId}`,
       {
         method: "GET",
         headers: {
@@ -73,7 +73,7 @@ export async function createOrUpdateProjectSettings(
     if (id && projectSettingsData.project_id) {
       // Update existing settings
       response = await fetch(
-        `${DJANGO_API_HOST}/spec/project-settings/${id}/`,
+        `${DJANGO_API_HOST}/project-settings/${id}/`,
         {
           method: "PATCH", // Using PATCH to partially update
           headers: {
@@ -85,7 +85,7 @@ export async function createOrUpdateProjectSettings(
       );
     } else {
       // Create new settings
-      response = await fetch(`${DJANGO_API_HOST}/spec/project-settings/`, {
+      response = await fetch(`${DJANGO_API_HOST}/project-settings/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

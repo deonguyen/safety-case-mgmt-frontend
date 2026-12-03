@@ -15,24 +15,13 @@ export const proxy = auth((request) => {
   
   // Gate every non-login route: send unauthenticated visitors to /login
   if (!isPublicRoute && !isLoggedIn) {
-    // console.log("NEXT_PUBLIC_AUTH_SECRET: " + process.env.NEXT_PUBLIC_AUTH_SECRET);
-    // console.log("NEXT_PUBLIC_AUTH_TRUST_HOST: " + process.env.NEXT_PUBLIC_AUTH_TRUST_HOST);
-    // console.log("NEXT_PUBLIC_AUTH_URL: " + process.env.NEXT_PUBLIC_AUTH_URL);
-    // console.log("NEXT_PUBLIC_AZURE_CLIENT_ID: " + process.env.NEXT_PUBLIC_AZURE_CLIENT_ID);
-    // console.log("NEXT_PUBLIC_AZURE_CLIENT_SECRET: " + process.env.NEXT_PUBLIC_AZURE_CLIENT_SECRET);
-    // console.log("NEXT_PUBLIC_AZURE_TENANT_ID: " + process.env.NEXT_PUBLIC_AZURE_TENANT_ID);
-    // console.log("DJANGO_API_HOST: " + process.env.DJANGO_API_HOST);
-    // console.log("NEXT_PUBLIC_OAUTH_GOOGLE_CLIENT_ID: " + process.env.NEXT_PUBLIC_OAUTH_GOOGLE_CLIENT_ID);
-    // console.log("DJANGO_API_HOST: " + process.env.DJANGO_API_HOST);
-    // console.log("DJANGO_API_HOST: " + process.env.DJANGO_API_HOST);
-    
     const loginUrl = new URL("/login", request.nextUrl)
     loginUrl.searchParams.set(
       "callbackUrl",
       request.nextUrl.pathname + request.nextUrl.search,
     )
     if (isSessionExpired) {
-      loginUrl.searchParams.set("error", "SessionExpired")
+      loginUrl.searchParams.set("error", request.auth?.error ?? "SessionExpired")
     }
     return NextResponse.redirect(loginUrl)
   }

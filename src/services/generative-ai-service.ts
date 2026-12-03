@@ -15,7 +15,7 @@ export async function generateDiagram(projectId:number, specificationId:number,i
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${DJANGO_API_HOST}/spec/ai/generatediagram/`;
+    const url = `${DJANGO_API_HOST}/ai/generatediagram/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -62,7 +62,7 @@ export async function generateTestCases(
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${DJANGO_API_HOST}/spec/ai/generatetestcases/`;
+    const url = `${DJANGO_API_HOST}/ai/generatetestcases/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -101,7 +101,7 @@ export async function getDiffSummary(content1: string, content2: string) {
       return { error: "Unauthorized", status: 401 };
     }
 
-    const url = `${DJANGO_API_HOST}/spec/ai/diffsummary/`;
+    const url = `${DJANGO_API_HOST}/ai/diffsummary/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {

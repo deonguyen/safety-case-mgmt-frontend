@@ -30,8 +30,8 @@ export async function getCodeImplementationTraces(
     if (pageSize) params.append("page_size", pageSize.toString());
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/code-implementation-traces/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/code-implementation-traces/`;
+      ? `${DJANGO_API_HOST}/code-implementation-traces/?${queryString}`
+      : `${DJANGO_API_HOST}/code-implementation-traces/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -89,8 +89,8 @@ export async function getCodeImplementationTraceLogs(
     if (filterTraceType) params.append("trace_type", filterTraceType);
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/code-implementation-trace-logs/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/code-implementation-trace-logs/`;
+      ? `${DJANGO_API_HOST}/code-implementation-trace-logs/?${queryString}`
+      : `${DJANGO_API_HOST}/code-implementation-trace-logs/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -131,7 +131,7 @@ export async function getCodeDependencyTraces(): Promise<{
     return { error: "Unauthorized", status: 401 };
   }
   try {
-    const url = `${DJANGO_API_HOST}/spec/code-implementation-traces/get_code_dependency_traces/`;
+    const url = `${DJANGO_API_HOST}/code-implementation-traces/get_code_dependency_traces/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -171,7 +171,7 @@ export async function getExecutionSummary(): Promise<{
     return { error: "Unauthorized", status: 401 };
   }
   try {
-    const url = `${DJANGO_API_HOST}/spec/codeql/execution_summary/`;
+    const url = `${DJANGO_API_HOST}/codeql/execution_summary/`;
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -214,7 +214,7 @@ export async function importCodeTraceabilityFromGithubPullrequests(
     return { error: "Unauthorized", status: 401 };
   }
   try {
-    const url = `${DJANGO_API_HOST}/spec/import-traceability/import_code_traceability_from_prs/`;
+    const url = `${DJANGO_API_HOST}/import-traceability/import_code_traceability_from_prs/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -262,7 +262,7 @@ export async function importCodeTraceabilityFromGithubRepository(
     return { error: "Unauthorized", status: 401 };
   }
   try {
-    const url = `${DJANGO_API_HOST}/spec/import-traceability/import_code_traceability_from_repos/`;
+    const url = `${DJANGO_API_HOST}/import-traceability/import_code_traceability_from_repos/`;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -312,7 +312,7 @@ export async function getSpecificationImplementCount(
     const params = new URLSearchParams();
     params.append("project_id", String(projectId));
     if (projectId) params.append("project_id", projectId.toString());
-    const url = `${DJANGO_API_HOST}/spec/code-implementation-trace-logs/get_specification_implement_count/?${params.toString()}`;
+    const url = `${DJANGO_API_HOST}/code-implementation-trace-logs/get_specification_implement_count/?${params.toString()}`;
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: "no-store",

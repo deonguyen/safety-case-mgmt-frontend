@@ -15,6 +15,8 @@ import * as specificationTestSuiteService from "./specification-test-suite-servi
 import * as userService from "./user-service";
 import * as buildSnapshotService from "./build-snapshot-service";
 import * as githubService from "./github-service";
+import * as safetyCaseService from "./safety-case-service";
+import * as gsnService from "./gsn-service";
 
 // Combine all known service modules into a single object
 const allServices = {
@@ -34,7 +36,9 @@ const allServices = {
   ...specificationTestSuiteService,
   ...userService,
   ...buildSnapshotService,
-  ...githubService
+  ...githubService,
+  ...safetyCaseService,
+  ...gsnService,
 };
 
 /**

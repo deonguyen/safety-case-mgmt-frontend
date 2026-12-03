@@ -36,7 +36,7 @@ export async function getSpecificationTestCases(
         specificationTestSuiteId.toString(),
       );
 
-      const url = `${DJANGO_API_HOST}/spec/specification-test-cases/?${params.toString()}`;
+      const url = `${DJANGO_API_HOST}/specification-test-cases/?${params.toString()}`;
       const response = await fetch(url, {
         method: "GET",
         headers: {

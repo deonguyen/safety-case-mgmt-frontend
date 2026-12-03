@@ -7,7 +7,7 @@
 import { UserSettingModel } from "@/src/types/user-setting-model";
 import { cookies } from "next/headers";
 import { UserModel } from "../types/user-model";
-import { auth } from "@/auth";
+import { auth, unstable_update } from "@/auth";
 
 /**
  * Retrieves the user's settings from the Django backend.
@@ -15,11 +15,11 @@ import { auth } from "@/auth";
  */
 export async function getUserSetting() {
   console.log("Fetching user settings...");
-  const cookieStore = await cookies();
-  const userId = cookieStore.get("user_id")?.value ?? null;
-  console.log("User ID from cookies:", userId);
   const sessionStore = await auth();
   const accessToken = sessionStore?.accessToken;
+  const cookieStore = await cookies();
+  const userId = sessionStore?.user_id ?? cookieStore.get("user_id")?.value ?? null;
+  console.log("User ID:", userId);
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
   console.log("Django API Host:", DJANGO_API_HOST);
   if (!accessToken || !userId) {
@@ -29,7 +29,7 @@ export async function getUserSetting() {
   try {
     // 1. Fetch user settings from the API.
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/usersettings/?user_id=${userId}`,
+      `${DJANGO_API_HOST}/usersettings/?user_id=${userId}`,
       {
         method: "GET",
         headers: {
@@ -67,9 +67,9 @@ export async function getUserProfile(): Promise<{
   console.log("Fetching user profile...");
   const sessionStore = await auth();
   const accessToken = sessionStore?.accessToken;
-  const email = sessionStore?.email;
+  const email = sessionStore?.email ?? sessionStore?.user?.email;
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
-  if (!accessToken) {
+  if (!accessToken || !email) {
     return { error: "Unauthorized", status: 401 };
   }
 
@@ -93,7 +93,29 @@ export async function getUserProfile(): Promise<{
         status: response.status,
       };
     }
-    return { user: await response.json(), status: 200 };
+
+    const user: UserModel = await response.json();
+
+    // 3. Save user_id to session store and sync cookie
+    if (user?.id) {
+      const cookieStore = await cookies();
+      cookieStore.set("user_id", String(user.id), {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30, // 30 days
+        sameSite: "lax",
+      });
+
+      try {
+        await unstable_update({
+          user_id: user.id,
+          user: { id: String(user.id), user_id: user.id },
+        });
+      } catch (err) {
+        console.warn("Could not update session store:", err);
+      }
+    }
+
+    return { user, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return { error: `An unexpected error occurred: ${error}`, status: 500 };
@@ -114,10 +136,10 @@ export async function saveUserSetting(
   status?: number;
 }> {
   console.log("Saving user settings...");
-  const cookieStore = await cookies();
-  const userId = cookieStore.get("user_id")?.value;
   const sessionStore = await auth();
   const accessToken = sessionStore?.accessToken;
+  const cookieStore = await cookies();
+  const userId = sessionStore?.user_id ?? cookieStore.get("user_id")?.value;
   const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
   if (!accessToken || !userId) {
@@ -127,7 +149,7 @@ export async function saveUserSetting(
   try {
     // 1. Send the updated settings to the API.
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/usersettings/${userSettingsData.id}/`,
+      `${DJANGO_API_HOST}/usersettings/${userSettingsData.id}/`,
       {
         method: "PUT",
         headers: {

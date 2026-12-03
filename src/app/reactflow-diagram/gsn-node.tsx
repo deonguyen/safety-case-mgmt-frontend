@@ -1,8 +1,18 @@
 "use client";
 
+import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { useMemo } from "react";
 import { Handle, Position } from "reactflow";
-import { GsnCustomNodeData } from "./types";
+
+export interface GsnCustomNodeData {
+  id: string;
+  pillarId: string;
+  type: GsnElementModel;
+  shape?: string;
+  typeName?: string;
+  title: string;
+  description: string;
+}
 
 export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
   const { typeBadge, borderColor, bgColor } = useMemo(() => {
@@ -13,7 +23,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           bgColor: "bg-sky-50 dark:bg-sky-950/60",
           typeBadge: (
             <span className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200 text-[10px] font-semibold px-2 py-0.5 rounded border border-sky-400">
-              Goal
+              {data.typeName || "Goal"}
             </span>
           ),
         };
@@ -23,7 +33,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           bgColor: "bg-amber-50 dark:bg-amber-950/60",
           typeBadge: (
             <span className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200 text-[10px] font-semibold px-2 py-0.5 rounded skew-x-[-6deg] border border-amber-400">
-              Strategy
+              {data.typeName || "Strategy"}
             </span>
           ),
         };
@@ -33,7 +43,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           bgColor: "bg-emerald-50 dark:bg-emerald-950/60",
           typeBadge: (
             <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-400">
-              Evidence
+              {data.typeName || "Evidence"}
             </span>
           ),
         };
@@ -43,16 +53,40 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           bgColor: "bg-slate-50 dark:bg-slate-900/60",
           typeBadge: (
             <span className="bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-300 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-slate-400">
-              Context
+              {data.typeName || "Context"}
+            </span>
+          ),
+        };
+      default:
+        return {
+          borderColor: "border-slate-400",
+          bgColor: "bg-slate-50 dark:bg-slate-900/60",
+          typeBadge: (
+            <span className="bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-300 text-[10px] font-semibold px-2 py-0.5 rounded border border-slate-400">
+              {data.typeName || "Node"}
             </span>
           ),
         };
     }
-  }, [data.type]);
+  }, [data.type, data.typeName]);
+
+  const shapeClass = useMemo(() => {
+    const shape = (data.shape || "").toLowerCase();
+    if (shape.includes("circle") || shape.includes("oval") || data.type === "evidence") {
+      return "rounded-3xl border-2";
+    }
+    if (shape.includes("para") || data.type === "strategy") {
+      return "rounded-md border-2";
+    }
+    if (shape.includes("round") || data.type === "context") {
+      return "rounded-2xl border-2";
+    }
+    return "rounded-lg border-2";
+  }, [data.shape, data.type]);
 
   return (
     <div
-      className={`w-[240px] p-3 rounded-lg border-2 shadow-sm ${borderColor} ${bgColor} text-card-foreground transition-all duration-150 hover:shadow-md`}
+      className={`w-[240px] p-3 shadow-sm ${borderColor} ${bgColor} ${shapeClass} text-card-foreground transition-all duration-150 hover:shadow-md cursor-pointer`}
     >
       <Handle
         type="target"

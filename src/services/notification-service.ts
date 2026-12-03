@@ -24,7 +24,7 @@ export async function getNotifications(): Promise<{
   }
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/spec/notifications/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/notifications/`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -53,7 +53,7 @@ export async function markNotificationAsRead(id: number) {
   }
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/spec/notifications/${id}/read/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/notifications/${id}/read/`, {
       method: "POST", // Adjust to PUT/PATCH if required by your Django API
       headers: {
         "Content-Type": "application/json",
@@ -85,7 +85,7 @@ export async function markAllNotificationsAsRead(ids: number[]) {
     // Process all marks-as-read on the server side in parallel
     const results = await Promise.all(
       ids.map((id) =>
-        fetch(`${DJANGO_API_HOST}/spec/notifications/${id}/read/`, {
+        fetch(`${DJANGO_API_HOST}/notifications/${id}/read/`, {
           method: "POST", // Adjust to PUT/PATCH if required by your Django API
           headers: {
             "Content-Type": "application/json",

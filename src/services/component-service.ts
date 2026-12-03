@@ -27,8 +27,8 @@ export async function getComponents(
   if (projectId) params.append("project", projectId.toString());
   const queryString = params.toString();
   const url = queryString
-    ? `${DJANGO_API_HOST}/spec/components/?${queryString}`
-    : `${DJANGO_API_HOST}/spec/components/`;
+    ? `${DJANGO_API_HOST}/components/?${queryString}`
+    : `${DJANGO_API_HOST}/components/`;
 
   try {
     const response = await fetch(url, {

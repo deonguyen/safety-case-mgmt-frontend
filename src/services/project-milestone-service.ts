@@ -24,7 +24,7 @@ export async function getProjectMilestoneById(id: number): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/project-milestones/${id}/`,
+      `${DJANGO_API_HOST}/project-milestones/${id}/`,
       {
         method: "GET",
         headers: {
@@ -81,8 +81,8 @@ export async function getProjectMilestones(
 
     const queryString = params.toString();
     const url = queryString
-    ? `${DJANGO_API_HOST}/spec/project-milestones/?${queryString}`
-    : `${DJANGO_API_HOST}/spec/project-milestones/`;
+    ? `${DJANGO_API_HOST}/project-milestones/?${queryString}`
+    : `${DJANGO_API_HOST}/project-milestones/`;
 
     const response = await fetch(url, {
       method: "GET",
@@ -122,7 +122,7 @@ export async function getProjectMilestoneTotalRow(): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/project-milestones/count`,
+      `${DJANGO_API_HOST}/project-milestones/count`,
       {
         method: "GET",
         headers: {
