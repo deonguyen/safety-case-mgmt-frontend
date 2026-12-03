@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faXmark, faPlus } from "@fortawesome/free-solid-svg-icons";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
 import {
@@ -121,7 +121,15 @@ export function AddSafetyCaseModal({
       setSafetyCaseCode("G0");
       setSafetyCaseName("G0");
       setSelectedParentSafetyCase("null");
-      setSelectedSafetyCaseLevel(undefined);
+      const defaultTopLevel = safetyCaseLevels.find(
+        (lvl) =>
+          String(lvl.id) === "0" ||
+          (lvl.code || "").trim() === "0" ||
+          (lvl.code || "").trim().toUpperCase() === "P0" ||
+          (lvl.name || "").toLowerCase().includes("top goal"),
+      );
+      setSelectedSafetyCaseLevel(defaultTopLevel ? defaultTopLevel.id.toString() : undefined);
+
       if (safetyCaseTypes.length > 0) {
         const goalId = findMatchingElementTypeId(safetyCaseTypes, "goal");
         if (goalId) setSelectedSafetyCaseType(goalId);
@@ -161,8 +169,9 @@ export function AddSafetyCaseModal({
           getSafetyCases(),
         ]);
         const fetchedElements = elements.gsnElements || [];
+        const fetchedLevels = levels.safetyCaseLevels || [];
         setSafetyCaseTypes(fetchedElements);
-        setSafetyCaseLevels(levels.safetyCaseLevels || []);
+        setSafetyCaseLevels(fetchedLevels);
         setSafetyCases(cases.safetyCases || []);
 
         const targetType = isFirstNode ? "goal" : initialType;
@@ -170,6 +179,19 @@ export function AddSafetyCaseModal({
           const matchedId = findMatchingElementTypeId(fetchedElements, targetType);
           if (matchedId) {
             setSelectedSafetyCaseType(matchedId);
+          }
+        }
+
+        if (isFirstNode) {
+          const defaultTopLevel = fetchedLevels.find(
+            (lvl) =>
+              String(lvl.id) === "0" ||
+              (lvl.code || "").trim() === "0" ||
+              (lvl.code || "").trim().toUpperCase() === "P0" ||
+              (lvl.name || "").toLowerCase().includes("top goal"),
+          );
+          if (defaultTopLevel) {
+            setSelectedSafetyCaseLevel(defaultTopLevel.id.toString());
           }
         }
       } catch (error) {
@@ -333,29 +355,34 @@ export function AddSafetyCaseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
-        <div className="flex items-center justify-between border-b pb-2">
-          <h3 className="font-bold text-sm">Add New Safety Case</h3>
-          <button
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
-          </button>
+    <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5 text-primary shrink-0" />
+          <h3 className="font-semibold text-xs truncate">Add New Safety Case</h3>
         </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+          onClick={onClose}
+          title="Close panel"
+        >
+          <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
+        </Button>
+      </div>
 
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 text-xs">
         {formError && (
           <div className="p-2 text-xs text-destructive bg-destructive/10 rounded">
             {formError}
           </div>
         )}
 
-        <div className="space-y-3 text-xs">
           <div>
             <label className="font-semibold block mb-1">Safety Case Type</label>
             <Select
-              disabled
+              disabled={hasTopGoal}
               value={selectedSafetyCaseType}
               onValueChange={(value: string) =>
                 setSelectedSafetyCaseType(value)
@@ -380,7 +407,7 @@ export function AddSafetyCaseModal({
               Safety Case Level (Pillar)
             </label>
             <Select
-              disabled={isContextual}
+              disabled={hasTopGoal && isContextual}
               value={selectedSafetyCaseLevel}
               onValueChange={(value: string) =>
                 setSelectedSafetyCaseLevel(value)
@@ -453,7 +480,7 @@ export function AddSafetyCaseModal({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t">
+      <div className="flex justify-end gap-2 p-3 border-t bg-muted/20 shrink-0">
           <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
@@ -461,7 +488,6 @@ export function AddSafetyCaseModal({
             {isSubmitting ? "Saving..." : "Add to Diagram"}
           </Button>
         </div>
-      </div>
     </div>
   );
 }

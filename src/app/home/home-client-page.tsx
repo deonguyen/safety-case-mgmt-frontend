@@ -21,6 +21,12 @@ import {
   getSafetyCaseLevels,
   getSafetyCases,
 } from "@/src/services/safety-case-service";
+import {
+  createSafetyCaseComment,
+  deleteSafetyCaseComment,
+  getSafetyCaseComments,
+} from "@/src/services/safety-case-comment-service";
+import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { AddSafetyCaseModal } from "../reactflow-diagram/add-safety-case-modal";
 import { SafetyCaseDiagram } from "../reactflow-diagram/safety-case-diagram";
@@ -49,10 +55,14 @@ export default function HomeClientPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
-  const [commentingNode, setCommentingNode] = useState<SafetyCaseModel | null>(
-    null,
-  );
-  const [commentText, setCommentText] = useState("");
+  const [viewingCommentNode, setViewingCommentNode] =
+    useState<SafetyCaseModel | null>(null);
+  const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
+  const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const [threadCommentText, setThreadCommentText] = useState("");
+  const [isPostingComment, setIsPostingComment] = useState(false);
+  const [threadError, setThreadError] = useState<string | null>(null);
+  const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const lastMousePos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -134,6 +144,39 @@ export default function HomeClientPage() {
     };
   }, [contextMenu]);
 
+  useEffect(() => {
+    if (!viewingCommentNode) {
+      setComments([]);
+      return;
+    }
+
+    let isMounted = true;
+    async function loadNodeComments() {
+      setIsLoadingComments(true);
+      setThreadError(null);
+      try {
+        const res = await getSafetyCaseComments(undefined, 100, viewingCommentNode!.id);
+        if (isMounted) {
+          if (res.safetyCaseComments) {
+            setComments(res.safetyCaseComments);
+          } else if (res.error) {
+            setThreadError(res.error);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load comments:", err);
+        if (isMounted) setThreadError("Failed to load comments.");
+      } finally {
+        if (isMounted) setIsLoadingComments(false);
+      }
+    }
+
+    loadNodeComments();
+    return () => {
+      isMounted = false;
+    };
+  }, [viewingCommentNode]);
+
   const handleAddNode = (newNode: SafetyCaseModel) => {
     setSafetyCases((prev) => [...prev, newNode]);
   };
@@ -192,6 +235,7 @@ export default function HomeClientPage() {
   }
 
   const handleContextAddNode = (node: SafetyCaseModel) => {
+    setViewingCommentNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(null);
     setIsAddFormOpen(true);
@@ -206,6 +250,7 @@ export default function HomeClientPage() {
   };
 
   const handleContextAddSupportedBy = (node: SafetyCaseModel, type: string) => {
+    setViewingCommentNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(type);
     setIsAddFormOpen(true);
@@ -232,15 +277,85 @@ export default function HomeClientPage() {
   };
 
   const handleContextAddComment = (node: SafetyCaseModel) => {
-    setCommentingNode(node);
-    setCommentText("");
     setContextMenu(null);
+    setIsAddFormOpen(false);
+    setViewingCommentNode(node);
+    setThreadCommentText("");
+    setThreadError(null);
+    setTimeout(() => commentInputRef.current?.focus(), 50);
   };
 
   const handleContextViewComment = (node: SafetyCaseModel) => {
-    setCommentingNode(node);
-    setCommentText("");
+    setIsAddFormOpen(false);
     setContextMenu(null);
+    setViewingCommentNode(node);
+    setThreadCommentText("");
+    setThreadError(null);
+  };
+
+  const handlePostThreadComment = async () => {
+    if (!viewingCommentNode || !threadCommentText.trim()) return;
+    setIsPostingComment(true);
+    setThreadError(null);
+    try {
+      const res = await createSafetyCaseComment({
+        safety_case_id: viewingCommentNode.id,
+        comment: threadCommentText.trim(),
+      });
+      if (res.success && res.safetyCaseComment) {
+        setComments((prev) => [...prev, res.safetyCaseComment!]);
+        setThreadCommentText("");
+      } else {
+        setThreadError(res.error || "Failed to post comment.");
+      }
+    } catch (err) {
+      console.error("Failed to post comment:", err);
+      setThreadError("An unexpected error occurred while posting comment.");
+    } finally {
+      setIsPostingComment(false);
+    }
+  };
+
+  const handleDeleteThreadComment = async (commentId: number) => {
+    try {
+      const res = await deleteSafetyCaseComment(commentId);
+      if (res.success) {
+        setComments((prev) => prev.filter((c) => c.id !== commentId));
+      } else {
+        alert(res.error || "Failed to delete comment.");
+      }
+    } catch (err) {
+      console.error("Failed to delete comment:", err);
+    }
+  };
+
+  const handleSaveComment = async () => {
+    if (!commentingNode || !commentText.trim()) return;
+
+    setIsSavingComment(true);
+    setCommentError(null);
+
+    try {
+      const response = await createSafetyCaseComment({
+        safety_case_id: commentingNode.id,
+        comment: commentText.trim(),
+      });
+
+      if (response.success) {
+        if (viewingCommentNode?.id === commentingNode.id && response.safetyCaseComment) {
+          setComments((prev) => [...prev, response.safetyCaseComment!]);
+        }
+        setCommentingNode(null);
+        setCommentText("");
+      } else {
+        setCommentError(response.error || "Failed to save comment.");
+      }
+    } catch (error) {
+      console.error("Failed to save comment:", error);
+      setCommentError("An unexpected error occurred while saving the comment.");
+    } finally {
+      setIsSavingComment(false);
+    }
   };
 
   const handleContextDeleteNode = (node: SafetyCaseModel) => {
@@ -318,7 +433,9 @@ export default function HomeClientPage() {
           <Button
             size="sm"
             onClick={() => {
+              setViewingCommentNode(null);
               setSelectedParentId(null);
+              setSelectedInitialType(null);
               setIsAddFormOpen(true);
             }}
             className="h-8 gap-1.5 text-xs"
@@ -329,38 +446,143 @@ export default function HomeClientPage() {
         </div>
       </div>
 
-      <div className="flex-1 w-full border rounded-lg overflow-hidden bg-background relative shadow-inner">
-        {isLoading ? (
-          <div className="flex h-full w-full items-center justify-center">
-            <div className="flex flex-col items-center gap-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="text-xs text-muted-foreground">
-                Loading safety cases...
-              </p>
+      <div className="flex-1 w-full flex min-h-0 border rounded-lg overflow-hidden bg-background relative shadow-inner">
+        <div className="flex-1 h-full min-w-0 relative">
+          {isLoading ? (
+            <div className="flex h-full w-full items-center justify-center">
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                <p className="text-xs text-muted-foreground">
+                  Loading safety cases...
+                </p>
+              </div>
             </div>
-          </div>
-        ) : (
-          <SafetyCaseDiagram
-            safetyCases={safetyCases}
-            levels={safetyCaseLevels}
-            onNodeClick={handleNodeClick}
-            {...({ onNodeContextMenu: handleNodeClick } as any)}
+          ) : (
+            <SafetyCaseDiagram
+              safetyCases={safetyCases}
+              levels={safetyCaseLevels}
+              onNodeClick={handleNodeClick}
+              storageKey={
+                projectId
+                  ? `safety_case_diagram_layout_${projectId}`
+                  : "safety_case_diagram_layout"
+              }
+              {...({ onNodeContextMenu: handleNodeClick } as any)}
+            />
+          )}
+        </div>
+
+        {isAddFormOpen && (
+          <AddSafetyCaseModal
+            isOpen={isAddFormOpen}
+            onClose={() => {
+              setIsAddFormOpen(false);
+              setSelectedParentId(null);
+              setSelectedInitialType(null);
+            }}
+            onAdd={handleAddNode}
+            existingNodes={safetyCases}
+            initialParentId={selectedParentId}
+            initialType={selectedInitialType}
           />
         )}
-      </div>
 
-      <AddSafetyCaseModal
-        isOpen={isAddFormOpen}
-        onClose={() => {
-          setIsAddFormOpen(false);
-          setSelectedParentId(null);
-          setSelectedInitialType(null);
-        }}
-        onAdd={handleAddNode}
-        existingNodes={safetyCases}
-        initialParentId={selectedParentId}
-        initialType={selectedInitialType}
-      />
+        {viewingCommentNode && (
+          <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FontAwesomeIcon icon={faComment} className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                <h3 className="font-semibold text-xs truncate">
+                  Comments - {viewingCommentNode.code ? `${viewingCommentNode.code}: ` : ""}
+                  {viewingCommentNode.name || `Node #${viewingCommentNode.id}`}
+                </h3>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                onClick={() => setViewingCommentNode(null)}
+                title="Close comments"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0 text-xs">
+              {isLoadingComments ? (
+                <div className="flex h-32 items-center justify-center">
+                  <p className="text-xs text-muted-foreground">Loading comments...</p>
+                </div>
+              ) : threadError ? (
+                <div className="p-2 text-xs text-destructive bg-destructive/10 rounded">
+                  {threadError}
+                </div>
+              ) : comments.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground gap-1.5">
+                  <FontAwesomeIcon icon={faComment} className="h-6 w-6 opacity-30" />
+                  <p>No comments yet for this node.</p>
+                  <p className="text-[11px] text-muted-foreground/80">Start the conversation below.</p>
+                </div>
+              ) : (
+                comments.map((c) => (
+                  <div key={c.id} className="p-2.5 rounded-lg border bg-background/60 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground border-b border-border/50 pb-1">
+                      <span className="font-medium text-foreground">
+                        {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span>
+                          {c.created_at
+                            ? new Date(c.created_at).toLocaleString([], {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : ""}
+                        </span>
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-destructive p-0.5 transition-colors cursor-pointer"
+                          title="Delete comment"
+                          onClick={() => handleDeleteThreadComment(c.id)}
+                        >
+                          <FontAwesomeIcon icon={faTrash} className="h-2.5 w-2.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs whitespace-pre-wrap break-words leading-relaxed text-foreground">
+                      {c.comment}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-3 border-t bg-muted/20 shrink-0 space-y-2">
+              <textarea
+                ref={commentInputRef}
+                value={threadCommentText}
+                onChange={(e) => setThreadCommentText(e.target.value)}
+                placeholder="Write a comment..."
+                rows={3}
+                disabled={isPostingComment}
+                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 resize-none"
+              />
+              <div className="flex items-center justify-end">
+                <Button
+                  size="sm"
+                  className="h-7 text-xs px-3"
+                  onClick={handlePostThreadComment}
+                  disabled={!threadCommentText.trim() || isPostingComment}
+                >
+                  {isPostingComment ? "Posting..." : "Post Comment"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {contextMenu && (
         <div
@@ -554,53 +776,6 @@ export default function HomeClientPage() {
               </Button>
               <Button size="sm" onClick={handleSaveEditNode}>
                 Save Changes
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {commentingNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
-            <div className="flex items-center justify-between border-b pb-2">
-              <h3 className="font-bold text-sm">
-                Add Comment ({commentingNode.code || commentingNode.name})
-              </h3>
-              <button
-                onClick={() => setCommentingNode(null)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-2 text-xs">
-              <label className="font-semibold block">Comment</label>
-              <textarea
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Enter comment for this node..."
-                rows={4}
-                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCommentingNode(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setCommentingNode(null);
-                  setCommentText("");
-                }}
-                disabled={!commentText.trim()}
-              >
-                Save Comment
               </Button>
             </div>
           </div>

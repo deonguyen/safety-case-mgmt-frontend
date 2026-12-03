@@ -21,6 +21,8 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
     if (lower.includes("goal")) return "goal";
     if (lower.includes("strat")) return "strategy";
     if (lower.includes("evid") || lower.includes("solut")) return "evidence";
+    if (lower.includes("assump")) return "assumption";
+    if (lower.includes("justif")) return "justification";
     if (lower.includes("cont")) return "context";
     return lower || "goal";
   }, [data.type]);
@@ -54,6 +56,26 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           typeBadge: (
             <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-400">
               {data.typeName || "Evidence"}
+            </span>
+          ),
+        };
+      case "assumption":
+        return {
+          borderColor: "border-indigo-500",
+          bgColor: "bg-indigo-50 dark:bg-indigo-950/60",
+          typeBadge: (
+            <span className="bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-indigo-400">
+              {data.typeName || "Assumption"}
+            </span>
+          ),
+        };
+      case "justification":
+        return {
+          borderColor: "border-sky-600",
+          bgColor: "bg-sky-50 dark:bg-sky-950/60",
+          typeBadge: (
+            <span className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-sky-600">
+              {data.typeName || "Justification"}
             </span>
           ),
         };
@@ -97,7 +119,9 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
     if (
       shape.includes("circle") ||
       shape.includes("oval") ||
-      normalizedType === "evidence"
+      normalizedType === "evidence" ||
+      normalizedType === "assumption" ||
+      normalizedType === "justification"
     ) {
       return {
         shapeClass: "rounded-[28px] border-2 px-4 py-3",
@@ -125,6 +149,31 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       <Handle
         type="target"
         position={Position.Top}
+        id="target-top"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="target-left"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
+      />
+      <Handle
+        type="source"
+        position={Position.Left}
+        id="source-left"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
+      />
+      <Handle
+        type="target"
+        position={Position.Right}
+        id="target-right"
+        className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="source-right"
         className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
       <div className={`flex flex-col gap-1.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}>
@@ -146,6 +195,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       <Handle
         type="source"
         position={Position.Bottom}
+        id="source-bottom"
         className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
     </div>
