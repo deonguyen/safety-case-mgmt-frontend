@@ -503,7 +503,8 @@ export function layoutSafetyCases(
         id: `e-${sourceId}-${targetId}`,
         source: sourceId,
         target: targetId,
-        type: "smoothstep",
+        // type: "smoothstep",
+        type: "bezier",
         style: {
           stroke: isContext ? "#94a3b8" : "#0284c7",
           strokeWidth: 2,
@@ -592,7 +593,8 @@ export function SafetyCaseDiagram({
   }, [safetyCases, levels, elements, setNodes, setEdges]);
 
   const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
+    (params: Connection) =>
+      setEdges((eds) => addEdge({ ...params, type: "bezier" }, eds)),
     [setEdges],
   );
 
@@ -614,6 +616,7 @@ export function SafetyCaseDiagram({
       onEdgesChange={onEdgesChange}
       onNodeClick={handleNodeClick}
       onConnect={onConnect}
+      defaultEdgeOptions={{ type: "bezier" }}
       nodeTypes={nodeTypes}
       fitView
       attributionPosition="bottom-left"
