@@ -16,16 +16,16 @@ import {
   getSafetyCases,
 } from "@/src/services/safety-case-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
-import { AddSafetyCaseModal } from "../reactflow-diagram/add-safety-case-modal";
+import { AddSafetyCaseModal } from "../safety-case/add-safety-case-modal";
 import {
   SafetyCaseDiagram,
   SafetyCaseDiagramRef,
-} from "../reactflow-diagram/safety-case-diagram";
-import { SafetyCaseCommentsPanel } from "./safety-case-comments-panel";
-import { SafetyCaseDetailsPanel } from "./safety-case-details-panel";
-import { SafetyCaseContextMenu } from "./safety-case-context-menu";
-import { SafetyCaseDeleteModal } from "./safety-case-delete-modal";
-import { SafetyCaseTopGoalWarningModal } from "./safety-case-top-goal-warning-modal";
+} from "../safety-case/safety-case-diagram";
+import { SafetyCaseCommentsPanel } from "../safety-case/safety-case-comments-panel";
+import { SafetyCaseDetailsPanel } from "../safety-case/safety-case-details-panel";
+import { SafetyCaseContextMenu } from "../safety-case/safety-case-context-menu";
+import { SafetyCaseDeleteModal } from "../safety-case/safety-case-delete-modal";
+import { SafetyCaseTopGoalWarningModal } from "../safety-case/safety-case-top-goal-warning-modal";
 
 export default function HomeClientPage() {
   const { projectId } = useUserSettingContext();
