@@ -1,10 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import ReactFlow, {
   Background,
   Controls,
-  MiniMap,
   Panel,
   useNodesState,
   useEdgesState,
@@ -711,17 +717,29 @@ interface SafetyCaseDiagramProps {
   onEdgesDelete?: (edges: Edge[]) => void;
 }
 
-export function SafetyCaseDiagram({
-  safetyCases,
-  levels: propLevels,
-  elements: propElements,
-  onNodeClick,
-  onNodeContextMenu,
-  storageKey = "safety_case_diagram_layout",
-  onSaveLayout,
-  onConnect: onConnectProp,
-  onEdgesDelete: onEdgesDeleteProp,
-}: SafetyCaseDiagramProps) {
+export interface SafetyCaseDiagramRef {
+  saveLayout: () => Promise<void>;
+  loadLayout: () => void;
+  resetAutoLayout: () => Promise<void>;
+}
+
+export const SafetyCaseDiagram = forwardRef<
+  SafetyCaseDiagramRef,
+  SafetyCaseDiagramProps
+>(function SafetyCaseDiagram(
+  {
+    safetyCases,
+    levels: propLevels,
+    elements: propElements,
+    onNodeClick,
+    onNodeContextMenu,
+    storageKey = "safety_case_diagram_layout",
+    onSaveLayout,
+    onConnect: onConnectProp,
+    onEdgesDelete: onEdgesDeleteProp,
+  },
+  ref,
+) {
   const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
   const [elements, setElements] = useState<GsnElementModel[]>(propElements || []);
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -1046,6 +1064,16 @@ export function SafetyCaseDiagram({
     setEdges,
   ]);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      saveLayout: handleSaveLayout,
+      loadLayout: handleLoadLayout,
+      resetAutoLayout: handleResetAutoLayout,
+    }),
+    [handleSaveLayout, handleLoadLayout, handleResetAutoLayout],
+  );
+
   const onConnect = useCallback(
     (params: Connection) => {
       if (!params.source || !params.target || params.source === params.target) {
@@ -1219,59 +1247,28 @@ export function SafetyCaseDiagram({
     >
       <Background gap={20} size={1} />
       <Controls />
-      <MiniMap
-        nodeStrokeColor="#0284c7"
-        nodeColor="#e0f2fe"
-        maskColor="rgba(0, 0, 0, 0.05)"
-        className="border rounded-md shadow-xs"
-      />
-      <Panel
-        position="top-right"
-        className="bg-background/90 backdrop-blur-xs p-1.5 rounded-md border text-xs shadow-xs flex items-center gap-1.5"
-      >
-        {statusMsg && (
-          <span className="text-[11px] text-muted-foreground px-1.5 font-medium animate-pulse">
-            {statusMsg}
-          </span>
-        )}
-        {selectedNodeId && (
-          <button
-            type="button"
-            onClick={() => setSelectedNodeId(null)}
-            className="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors font-medium cursor-pointer"
-            title="Clear subtree focus"
-          >
-            Clear Focus
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={handleSaveLayout}
-          disabled={isSavingLayout || isLoadingLayout}
-          className="px-2.5 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium cursor-pointer disabled:opacity-50"
-          title="Save custom node positions to database"
+      {(statusMsg || selectedNodeId) && (
+        <Panel
+          position="top-right"
+          className="bg-background/90 backdrop-blur-xs p-1.5 rounded-md border text-xs shadow-xs flex items-center gap-1.5"
         >
-          {isSavingLayout ? "Saving..." : "Save Layout"}
-        </button>
-        <button
-          type="button"
-          onClick={handleLoadLayout}
-          disabled={isSavingLayout || isLoadingLayout}
-          className="px-2.5 py-1 rounded bg-secondary text-secondary-foreground hover:bg-secondary/80 border transition-colors font-medium cursor-pointer disabled:opacity-50"
-          title="Restore saved node positions from database"
-        >
-          {isLoadingLayout ? "Loading..." : "Load Layout"}
-        </button>
-        <button
-          type="button"
-          onClick={handleResetAutoLayout}
-          disabled={isSavingLayout || isLoadingLayout}
-          className="px-2 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors font-medium cursor-pointer disabled:opacity-50"
-          title="Reset to algorithmic auto-layout"
-        >
-          Reset Auto
-        </button>
-      </Panel>
+          {statusMsg && (
+            <span className="text-[11px] text-muted-foreground px-1.5 font-medium animate-pulse">
+              {statusMsg}
+            </span>
+          )}
+          {selectedNodeId && (
+            <button
+              type="button"
+              onClick={() => setSelectedNodeId(null)}
+              className="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors font-medium cursor-pointer"
+              title="Clear subtree focus"
+            >
+              Clear Focus
+            </button>
+          )}
+        </Panel>
+      )}
       <Panel
         position="top-left"
         className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex items-center gap-4 shadow-xs"
@@ -1318,4 +1315,4 @@ export function SafetyCaseDiagram({
       </Panel>
     </ReactFlow>
   );
-}
+});

@@ -35,17 +35,19 @@ import {
   getSafetyCaseComments,
 } from "@/src/services/safety-case-comment-service";
 import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
+import ServiceProxy from "@/src/services/service-proxy";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { AddSafetyCaseModal } from "../reactflow-diagram/add-safety-case-modal";
-import { SafetyCaseDiagram } from "../reactflow-diagram/safety-case-diagram";
+import {
+  SafetyCaseDiagram,
+  SafetyCaseDiagramRef,
+} from "../reactflow-diagram/safety-case-diagram";
 
 export default function HomeClientPage() {
   const { projectId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
   const [selectedInitialType, setSelectedInitialType] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"gsn" | "tree">("gsn");
-  const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
   const [safetyCaseLevels, setSafetyCaseLevels] = useState<
     SafetyCaseLevelModel[]
@@ -65,6 +67,14 @@ export default function HomeClientPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [selectedDetailNode, setSelectedDetailNode] =
     useState<SafetyCaseModel | null>(null);
+  const [detailCode, setDetailCode] = useState("");
+  const [detailName, setDetailName] = useState("");
+  const [detailDescription, setDetailDescription] = useState("");
+  const [detailStatus, setDetailStatus] = useState("IN PROGRESS");
+  const [detailLevelId, setDetailLevelId] = useState<string>("none");
+  const [detailParentId, setDetailParentId] = useState<string>("none");
+  const [isSavingDetail, setIsSavingDetail] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
   const [viewingCommentNode, setViewingCommentNode] =
     useState<SafetyCaseModel | null>(null);
@@ -74,6 +84,7 @@ export default function HomeClientPage() {
   const [threadCommentText, setThreadCommentText] = useState("");
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
+  const diagramRef = useRef<SafetyCaseDiagramRef>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const lastMousePos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const menuRef = useRef<HTMLDivElement>(null);
@@ -201,6 +212,28 @@ export default function HomeClientPage() {
     setSelectedDetailNode(safetyCase);
   }
 
+  useEffect(() => {
+    if (selectedDetailNode) {
+      setDetailCode(selectedDetailNode.code || "");
+      setDetailName(selectedDetailNode.name || "");
+      setDetailDescription(selectedDetailNode.statement || "");
+      setDetailStatus(selectedDetailNode.status || "IN PROGRESS");
+      setDetailLevelId(
+        selectedDetailNode.level_id !== null &&
+          selectedDetailNode.level_id !== undefined
+          ? String(selectedDetailNode.level_id)
+          : "none",
+      );
+      setDetailParentId(
+        selectedDetailNode.parent_id !== null &&
+          selectedDetailNode.parent_id !== undefined
+          ? String(selectedDetailNode.parent_id)
+          : "none",
+      );
+      setDetailError(null);
+    }
+  }, [selectedDetailNode]);
+
   function handleNodeContextMenu(
     safetyCase: SafetyCaseModel,
     event: React.MouseEvent,
@@ -267,16 +300,61 @@ export default function HomeClientPage() {
     setEditingNode(null);
   };
 
-  const handleStatusChange = (newStatus: string) => {
+  const handleSaveDetailNode = async () => {
     if (!selectedDetailNode) return;
+
+    const trimmedTitle = detailName.trim();
+    if (!trimmedTitle) {
+      setDetailError("Title is required.");
+      return;
+    }
+
+    setIsSavingDetail(true);
+    setDetailError(null);
+
+    const updatedNode: SafetyCaseModel = {
+      ...selectedDetailNode,
+      code: detailCode.trim() || selectedDetailNode.code,
+      name: trimmedTitle,
+      statement: detailDescription.trim(),
+      status: detailStatus,
+      level_id:
+        detailLevelId && detailLevelId !== "none" ? Number(detailLevelId) : null,
+      parent_id:
+        detailParentId && detailParentId !== "none"
+          ? Number(detailParentId)
+          : null,
+    };
+
+    try {
+      if (
+        "updateSafetyCase" in ServiceProxy &&
+        typeof (ServiceProxy as any).updateSafetyCase === "function"
+      ) {
+        const response = await (ServiceProxy as any).updateSafetyCase(
+          selectedDetailNode.id,
+          updatedNode,
+        );
+        if (response?.error) {
+          setDetailError(response.error);
+          setIsSavingDetail(false);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Backend updateSafetyCase not available or failed:", err);
+    }
+
     setSafetyCases((prev) =>
-      prev.map((sc) =>
-        sc.id === selectedDetailNode.id ? { ...sc, status: newStatus } : sc,
-      ),
+      prev.map((sc) => (sc.id === selectedDetailNode.id ? updatedNode : sc)),
     );
-    setSelectedDetailNode((prev) =>
-      prev ? { ...prev, status: newStatus } : null,
-    );
+    setSelectedDetailNode(updatedNode);
+    setIsSavingDetail(false);
+  };
+
+  const handleCancelDetail = () => {
+    setDetailError(null);
+    setSelectedDetailNode(null);
   };
 
   const handleContextAddComment = (node: SafetyCaseModel) => {
@@ -403,19 +481,7 @@ export default function HomeClientPage() {
     }
   };
 
-  const selectedNodeParent = useMemo(() => {
-    if (!selectedDetailNode?.parent_id) return null;
-    return (
-      safetyCases.find((sc) => sc.id === selectedDetailNode.parent_id) || null
-    );
-  }, [selectedDetailNode, safetyCases]);
-
-  const selectedNodeLevel = useMemo(() => {
-    if (!selectedDetailNode?.level_id) return null;
-    return (
-      safetyCaseLevels.find((lvl) => lvl.id === selectedDetailNode.level_id) || null
-    );
-  }, [selectedDetailNode, safetyCaseLevels]);
+  const isDetailNodeTopGoal = (selectedDetailNode?.code || "").trim().toUpperCase() === "G0";
 
   return (
     <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
@@ -436,24 +502,32 @@ export default function HomeClientPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center border rounded-md p-0.5 bg-muted/40">
-            <Button
-              size="sm"
-              variant={viewMode === "gsn" ? "default" : "ghost"}
-              className="h-7 text-xs"
-              onClick={() => setViewMode("gsn")}
-            >
-              Flow Diagram
-            </Button>
-            <Button
-              size="sm"
-              variant={viewMode === "tree" ? "default" : "ghost"}
-              className="h-7 text-xs"
-              onClick={() => setViewMode("tree")}
-            >
-              Tree View
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => diagramRef.current?.saveLayout()}
+            className="h-8 gap-1.5 text-xs"
+          >
+            Save Layout
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => diagramRef.current?.loadLayout()}
+            className="h-8 gap-1.5 text-xs"
+          >
+            Load Layout
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => diagramRef.current?.resetAutoLayout()}
+            className="h-8 gap-1.5 text-xs"
+          >
+            Reset Layout
+          </Button>
 
           <Button
             size="sm"
@@ -467,7 +541,7 @@ export default function HomeClientPage() {
             className="h-8 gap-1.5 text-xs"
           >
             <FontAwesomeIcon icon={faPlus} className="h-3 w-3" />
-            Add GSN Node
+            Add Top Goal
           </Button>
         </div>
       </div>
@@ -485,6 +559,7 @@ export default function HomeClientPage() {
             </div>
           ) : (
             <SafetyCaseDiagram
+              ref={diagramRef}
               safetyCases={safetyCases}
               levels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
@@ -646,42 +721,49 @@ export default function HomeClientPage() {
         {selectedDetailNode && !isAddFormOpen && !viewingCommentNode && (
           <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
             <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
                 <FontAwesomeIcon icon={faCircleInfo} className="h-3.5 w-3.5 text-sky-500 shrink-0" />
                 <h3 className="font-semibold text-xs truncate">
                   Node Details - {selectedDetailNode.code ? `${selectedDetailNode.code}: ` : ""}
                   {selectedDetailNode.name || `Node #${selectedDetailNode.id}`}
                 </h3>
-              </div>
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                onClick={() => setSelectedDetailNode(null)}
+                onClick={handleCancelDetail}
                 title="Close panel"
               >
                 <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
               </Button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 text-xs">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 text-xs">
+              {detailError && (
+                <div className="p-2 text-xs text-destructive bg-destructive/10 rounded">
+                  {detailError}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                     Identifier
-                  </span>
-                  <div className="p-2 rounded-md bg-muted/30 border font-mono font-semibold text-xs truncate">
-                    {selectedDetailNode.code || `SC-${selectedDetailNode.id}`}
-                  </div>
+                  </label>
+                  <Input
+                    value={detailCode}
+                    onChange={(e) => setDetailCode(e.target.value)}
+                    placeholder="e.g. G1_1"
+                    className="h-[34px] text-xs font-mono font-semibold"
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                     Status
-                  </span>
+                  </label>
                   <Select
-                    value={selectedDetailNode.status || "IN PROGRESS"}
-                    onValueChange={handleStatusChange}
+                    value={detailStatus}
+                    onValueChange={setDetailStatus}
                   >
                     <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
                       <SelectValue placeholder="Select Status" />
@@ -711,81 +793,93 @@ export default function HomeClientPage() {
               </div>
 
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                   Title
-                </span>
-                <div className="p-2.5 rounded-md bg-muted/30 border font-medium text-foreground">
-                  {selectedDetailNode.name || "-"}
-                </div>
+                </label>
+                <Input
+                  value={detailName}
+                  onChange={(e) => setDetailName(e.target.value)}
+                  placeholder="Safety Case Title"
+                  className="text-xs"
+                />
               </div>
 
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                   Statement / Description
-                </span>
-                <div className="p-2.5 rounded-md bg-muted/30 border text-muted-foreground leading-relaxed whitespace-pre-wrap min-h-[70px]">
-                  {selectedDetailNode.statement || "No statement or description provided."}
-                </div>
+                </label>
+                <textarea
+                  value={detailDescription}
+                  onChange={(e) => setDetailDescription(e.target.value)}
+                  placeholder="Statement or description"
+                  rows={4}
+                  className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                     Level (Pillar)
-                  </span>
-                  <div className="p-2 rounded-md bg-muted/30 border truncate" title={selectedNodeLevel ? `${selectedNodeLevel.code} - ${selectedNodeLevel.name}` : "None / Top"}>
-                    {selectedNodeLevel ? `${selectedNodeLevel.code} - ${selectedNodeLevel.name}` : "None (Top)"}
-                  </div>
+                  </label>
+                  <Select value={detailLevelId} onValueChange={setDetailLevelId}>
+                    <SelectTrigger className="h-[34px] text-xs bg-background border">
+                      <SelectValue placeholder="Select Level" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (Top)</SelectItem>
+                      {safetyCaseLevels.map((lvl) => (
+                        <SelectItem key={lvl.id} value={String(lvl.id)}>
+                          {lvl.code} - {lvl.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
                     Parent Node
-                  </span>
-                  <div className="p-2 rounded-md bg-muted/30 border truncate" title={selectedNodeParent ? (selectedNodeParent.code ? `${selectedNodeParent.code}: ${selectedNodeParent.name}` : selectedNodeParent.name) : "None (Root)"}>
-                    {selectedNodeParent
-                      ? selectedNodeParent.code
-                        ? `${selectedNodeParent.code}: ${selectedNodeParent.name}`
-                        : selectedNodeParent.name
-                      : "None (Root)"}
-                  </div>
+                  </label>
+                  <Select
+                    value={detailParentId}
+                    onValueChange={setDetailParentId}
+                    disabled={isDetailNodeTopGoal}
+                  >
+                    <SelectTrigger className="h-[34px] text-xs bg-background border">
+                      <SelectValue placeholder="Select Parent" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (Root)</SelectItem>
+                      {safetyCases
+                        .filter((sc) => sc.id !== selectedDetailNode.id)
+                        .map((sc) => (
+                          <SelectItem key={sc.id} value={String(sc.id)}>
+                            {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
+            </div>
 
-              <div className="pt-2 border-t space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                  Quick Actions
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs justify-start gap-1.5"
-                    onClick={() => handleContextEditNode(selectedDetailNode)}
-                  >
-                    <FontAwesomeIcon icon={faEdit} className="h-3 w-3 text-blue-500" />
-                    Edit Node
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs justify-start gap-1.5"
-                    onClick={() => handleContextViewComment(selectedDetailNode)}
-                  >
-                    <FontAwesomeIcon icon={faComment} className="h-3 w-3 text-amber-500" />
-                    Comments
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs justify-start gap-1.5 col-span-2"
-                    onClick={() => handleContextAddNode(selectedDetailNode)}
-                  >
-                    <FontAwesomeIcon icon={faPlus} className="h-3 w-3 text-primary" />
-                    Add Child Node
-                  </Button>
-                </div>
-              </div>
+            <div className="flex justify-end gap-2 p-3 border-t bg-muted/20 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCancelDetail}
+                disabled={isSavingDetail}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSaveDetailNode}
+                disabled={isSavingDetail}
+              >
+                {isSavingDetail ? "Saving..." : "Save"}
+              </Button>
             </div>
           </div>
         )}
