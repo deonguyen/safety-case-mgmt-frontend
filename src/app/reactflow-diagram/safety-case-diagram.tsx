@@ -1247,28 +1247,6 @@ export const SafetyCaseDiagram = forwardRef<
     >
       <Background gap={20} size={1} />
       <Controls />
-      {(statusMsg || selectedNodeId) && (
-        <Panel
-          position="top-right"
-          className="bg-background/90 backdrop-blur-xs p-1.5 rounded-md border text-xs shadow-xs flex items-center gap-1.5"
-        >
-          {statusMsg && (
-            <span className="text-[11px] text-muted-foreground px-1.5 font-medium animate-pulse">
-              {statusMsg}
-            </span>
-          )}
-          {selectedNodeId && (
-            <button
-              type="button"
-              onClick={() => setSelectedNodeId(null)}
-              className="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors font-medium cursor-pointer"
-              title="Clear subtree focus"
-            >
-              Clear Focus
-            </button>
-          )}
-        </Panel>
-      )}
       <Panel
         position="top-left"
         className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex items-center gap-4 shadow-xs"
