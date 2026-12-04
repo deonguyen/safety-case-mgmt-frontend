@@ -54,7 +54,6 @@ export default function HomeClientPage() {
     useState<SafetyCaseModel | null>(null);
   const [isCommentAutoFocus, setIsCommentAutoFocus] = useState(false);
   const diagramRef = useRef<SafetyCaseDiagramRef>(null);
-  const lastMousePos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
     let isMounted = true;

@@ -127,7 +127,7 @@ function resolveGsnElement(
   };
 }
 
-function getPillarKey(levelId?: number | null): string {
+function getPillarKey(levelId?: number | string | null): string {
   if (levelId === null || levelId === undefined) return "";
   const str = String(levelId).trim().toUpperCase();
   if (str.startsWith("P")) {
@@ -236,10 +236,10 @@ export function layoutSafetyCases(
           const numB = parseInt(b.replace(/\D/g, ""), 10) || 0;
           return numA - numB;
         })
-        .map((key) => {
+        .map((key, index) => {
           const num = parseInt(key.replace(/\D/g, ""), 10);
           const pKey = Number.isFinite(num) && num > 0 ? `P${num}` : key.startsWith("P") ? key : `P${key}`;
-          const levelId = Number.isFinite(num) && num > 0 ? num : key;
+          const levelId = Number.isFinite(num) && num > 0 ? num : index + 1;
           return {
             id: levelId,
             code: pKey,
@@ -810,7 +810,7 @@ export const SafetyCaseDiagram = forwardRef<
     if (!edgeMenu) return;
 
     const handleClickOutside = (e: MouseEvent) => {
-      if (edgeMenuRef.current && edgeMenuRef.current.contains(e.target as Node)) {
+      if (edgeMenuRef.current && edgeMenuRef.current.contains(e.target as globalThis.Node)) {
         return;
       }
       setEdgeMenu(null);
@@ -1111,6 +1111,8 @@ export const SafetyCaseDiagram = forwardRef<
       const newEdge: Edge = {
         ...params,
         id: `e-${params.source}-${params.target}`,
+        source: params.source,
+        target: params.target,
         sourceHandle,
         targetHandle,
         type: isContext ? "smoothstep" : "bezier",
