@@ -391,6 +391,34 @@ export default function HomeClientPage() {
       if (res.success && res.safetyCaseComment) {
         setComments((prev) => [...prev, res.safetyCaseComment!]);
         setThreadCommentText("");
+
+        try {
+          if (
+            "updateSafetyCase" in ServiceProxy &&
+            typeof (ServiceProxy as any).updateSafetyCase === "function"
+          ) {
+            await (ServiceProxy as any).updateSafetyCase(viewingCommentNode.id, {
+              status: "BLOCKED",
+            });
+          }
+        } catch (err) {
+          console.warn("Backend updateSafetyCase failed:", err);
+        }
+
+        setSafetyCases((prev) =>
+          prev.map((sc) =>
+            sc.id === viewingCommentNode.id ? { ...sc, status: "BLOCKED" } : sc,
+          ),
+        );
+        setViewingCommentNode((prev) =>
+          prev ? { ...prev, status: "BLOCKED" } : null,
+        );
+        if (selectedDetailNode?.id === viewingCommentNode.id) {
+          setSelectedDetailNode((prev) =>
+            prev ? { ...prev, status: "BLOCKED" } : null,
+          );
+          setDetailStatus("BLOCKED");
+        }
       } else {
         setThreadError(res.error || "Failed to post comment.");
       }
