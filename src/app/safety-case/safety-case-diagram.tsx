@@ -239,7 +239,7 @@ function GsnDecoratedEdge({
   const choiceLabel = data?.choiceLabel as string | undefined;
   const isOptional = Boolean(data?.isOptional);
   const multiplicity = data?.multiplicity as string | undefined;
-  const connectorType = (data?.connectorType as string) || (isContext ? "smoothstep" : "bezier");
+  const connectorType = (data?.connectorType as string) || "bezier";
 
   const edgeParams = { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
   let edgePath = "";
@@ -978,7 +978,7 @@ export function layoutSafetyCases(
           choiceLabel: edgeAnnotations.choiceLabel,
           isOptional: edgeAnnotations.isOptional,
           multiplicity: edgeAnnotations.multiplicity,
-          connectorType: isContext ? "smoothstep" : "bezier",
+          connectorType: "bezier",
         },
         markerEnd: isEdgeDefeated
           ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
@@ -1443,7 +1443,7 @@ export const SafetyCaseDiagram = forwardRef<
           isDefeated: false,
           isChoice: false,
           isOptional: false,
-          connectorType: isContext ? "smoothstep" : "bezier",
+          connectorType: "bezier",
         },
         markerEnd: isContext
           ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
@@ -1624,8 +1624,7 @@ export const SafetyCaseDiagram = forwardRef<
 
   const currentEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
   const currentRouting =
-    (currentEdge?.data?.connectorType as string) ||
-    (currentEdge?.data?.isContext ? "smoothstep" : "bezier");
+    (currentEdge?.data?.connectorType as string) || "bezier";
   const currentRelationship = currentEdge?.data?.isContext ? "inContextOf" : "supportedBy";
 
   const edgeMenuTop = Math.max(
