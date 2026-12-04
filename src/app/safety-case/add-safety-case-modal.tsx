@@ -317,7 +317,7 @@ export function AddSafetyCaseModal({
       code: trimmedId,
       name: trimmedTitle,
       statement: trimmedDesc,
-      status: "IN PROGRESS",
+      status: "UNDEVELOPED",
       level_id: selectedSafetyCaseLevel ? Number(selectedSafetyCaseLevel) : null,
       type_id: selectedSafetyCaseType ? Number(selectedSafetyCaseType) : null,
       parent_id:

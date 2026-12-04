@@ -189,15 +189,15 @@ export default function HomeClientPage() {
     setViewingCommentNode(node);
   };
 
-  const handleNodeStatusBlocked = (nodeId: number) => {
+  const handleNodeStatusBlocked = (nodeId: number, newStatus: string = "BLOCKED") => {
     setSafetyCases((prev) =>
-      prev.map((sc) => (sc.id === nodeId ? { ...sc, status: "BLOCKED" } : sc)),
+      prev.map((sc) => (sc.id === nodeId ? { ...sc, status: newStatus } : sc)),
     );
     setViewingCommentNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: "BLOCKED" } : prev,
+      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
     );
     setSelectedDetailNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: "BLOCKED" } : prev,
+      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
     );
   };
 

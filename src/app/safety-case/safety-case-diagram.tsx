@@ -25,6 +25,7 @@ import ReactFlow, {
   EdgeProps,
   getBezierPath,
   getSmoothStepPath,
+  getStraightPath,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -238,10 +239,25 @@ function GsnDecoratedEdge({
   const choiceLabel = data?.choiceLabel as string | undefined;
   const isOptional = Boolean(data?.isOptional);
   const multiplicity = data?.multiplicity as string | undefined;
+  const connectorType = (data?.connectorType as string) || (isContext ? "smoothstep" : "bezier");
 
-  const [edgePath, labelX, labelY] = isContext
-    ? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
-    : getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+  const edgeParams = { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
+  let edgePath = "";
+  let labelX = 0;
+  let labelY = 0;
+
+  switch (connectorType) {
+    case "straight":
+      [edgePath, labelX, labelY] = getStraightPath(edgeParams);
+      break;
+    case "smoothstep":
+      [edgePath, labelX, labelY] = getSmoothStepPath(edgeParams);
+      break;
+    case "bezier":
+    default:
+      [edgePath, labelX, labelY] = getBezierPath(edgeParams);
+      break;
+  }
 
   const hasAnnotations = isDefeated || isChoice || isOptional || Boolean(multiplicity);
 
@@ -962,6 +978,7 @@ export function layoutSafetyCases(
           choiceLabel: edgeAnnotations.choiceLabel,
           isOptional: edgeAnnotations.isOptional,
           multiplicity: edgeAnnotations.multiplicity,
+          connectorType: isContext ? "smoothstep" : "bezier",
         },
         markerEnd: isEdgeDefeated
           ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
@@ -1166,7 +1183,28 @@ export const SafetyCaseDiagram = forwardRef<
       savedPositions,
     );
     setNodes(flowNodes);
-    setEdges(flowEdges);
+    setEdges((prevEdges) => {
+      if (prevEdges.length === 0) return flowEdges;
+      const prevEdgeMap = new Map(prevEdges.map((e) => [e.id, e]));
+      return flowEdges.map((fe) => {
+        const prev = prevEdgeMap.get(fe.id);
+        if (!prev) return fe;
+        return {
+          ...fe,
+          sourceHandle: prev.sourceHandle || fe.sourceHandle,
+          targetHandle: prev.targetHandle || fe.targetHandle,
+          style: {
+            ...fe.style,
+            ...prev.style,
+          },
+          markerEnd: prev.markerEnd || fe.markerEnd,
+          data: {
+            ...fe.data,
+            ...prev.data,
+          },
+        };
+      });
+    });
     setSelectedNodeId(null);
   }, [safetyCases, levels, elements, savedPositions, setNodes, setEdges]);
 
@@ -1405,6 +1443,7 @@ export const SafetyCaseDiagram = forwardRef<
           isDefeated: false,
           isChoice: false,
           isOptional: false,
+          connectorType: isContext ? "smoothstep" : "bezier",
         },
         markerEnd: isContext
           ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
@@ -1468,6 +1507,83 @@ export const SafetyCaseDiagram = forwardRef<
     [onEdgesDeleteProp, setEdges],
   );
 
+  const handleChangeConnectorRouting = useCallback(
+    (edgeId: string, routingType: "bezier" | "smoothstep" | "straight") => {
+      setEdges((eds) =>
+        eds.map((e) => {
+          if (e.id !== edgeId) return e;
+          return {
+            ...e,
+            data: {
+              ...e.data,
+              connectorType: routingType,
+            },
+          };
+        }),
+      );
+      setStatusMsg(`Connector path set to ${routingType}`);
+      setTimeout(() => setStatusMsg(null), 2000);
+      setEdgeMenu(null);
+    },
+    [setEdges],
+  );
+
+  const handleChangeRelationshipType = useCallback(
+    (edgeId: string, relationshipType: "supportedBy" | "inContextOf") => {
+      setEdges((eds) =>
+        eds.map((e) => {
+          if (e.id !== edgeId) return e;
+          const isContext = relationshipType === "inContextOf";
+          const isDefeated = Boolean(e.data?.isDefeated);
+          const sourceNode = nodes.find((n) => n.id === e.source);
+          const targetNode = nodes.find((n) => n.id === e.target);
+
+          let sourceHandle = e.sourceHandle;
+          let targetHandle = e.targetHandle;
+
+          if (isContext) {
+            if (sourceNode && targetNode && targetNode.position.x < sourceNode.position.x) {
+              sourceHandle = "source-left";
+              targetHandle = "target-right";
+            } else {
+              sourceHandle = "source-right";
+              targetHandle = "target-left";
+            }
+          } else {
+            sourceHandle = "source-bottom";
+            targetHandle = "target-top";
+          }
+
+          return {
+            ...e,
+            sourceHandle,
+            targetHandle,
+            style: {
+              ...e.style,
+              stroke: isDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
+              strokeWidth: isDefeated ? 2.5 : 2,
+              strokeDasharray: isDefeated ? "4 3" : isContext ? "5 5" : undefined,
+            },
+            markerEnd: isDefeated
+              ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
+              : isContext
+              ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
+              : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 },
+            data: {
+              ...e.data,
+              isContext,
+              choiceLabel: isContext ? undefined : e.data?.choiceLabel,
+            },
+          };
+        }),
+      );
+      setStatusMsg(`Relationship set to ${relationshipType === "supportedBy" ? "SupportedBy" : "InContextOf"}`);
+      setTimeout(() => setStatusMsg(null), 2000);
+      setEdgeMenu(null);
+    },
+    [nodes, setEdges],
+  );
+
   const handleEdgesDelete = useCallback(
     (deletedEdges: Edge[]) => {
       if (onEdgesDeleteProp) {
@@ -1505,6 +1621,27 @@ export const SafetyCaseDiagram = forwardRef<
   const handlePaneClick = useCallback(() => {
     setSelectedNodeId(null);
   }, []);
+
+  const currentEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
+  const currentRouting =
+    (currentEdge?.data?.connectorType as string) ||
+    (currentEdge?.data?.isContext ? "smoothstep" : "bezier");
+  const currentRelationship = currentEdge?.data?.isContext ? "inContextOf" : "supportedBy";
+
+  const edgeMenuTop = Math.max(
+    10,
+    Math.min(
+      edgeMenu?.y ?? 0,
+      (typeof window !== "undefined" ? window.innerHeight : 800) - 340,
+    ),
+  );
+  const edgeMenuLeft = Math.max(
+    10,
+    Math.min(
+      edgeMenu?.x ?? 0,
+      (typeof window !== "undefined" ? window.innerWidth : 1200) - 240,
+    ),
+  );
 
   return (
     <ReactFlow
@@ -1598,6 +1735,103 @@ export const SafetyCaseDiagram = forwardRef<
           <span className="font-mono text-[10px] px-1 rounded border border-border">0..*</span> Mult
         </span>
       </Panel>
+      {statusMsg && (
+        <Panel
+          position="bottom-center"
+          className="bg-foreground text-background text-xs px-3 py-1.5 rounded-md shadow-md select-none transition-opacity duration-200"
+        >
+          {statusMsg}
+        </Panel>
+      )}
+      {edgeMenu && (
+        <div
+          ref={edgeMenuRef}
+          style={{ top: `${edgeMenuTop}px`, left: `${edgeMenuLeft}px` }}
+          className="fixed z-50 min-w-[200px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1.5 text-xs select-none"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1.5 font-semibold text-muted-foreground border-b border-border/50 truncate max-w-[240px]">
+            {edgeMenu.sourceTitle} → {edgeMenu.targetTitle}
+          </div>
+
+          <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Relationship Type
+          </div>
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+              currentRelationship === "supportedBy" ? "font-semibold text-primary bg-primary/5" : ""
+            }`}
+            onClick={() => handleChangeRelationshipType(edgeMenu.id, "supportedBy")}
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-4 h-0.5 bg-sky-500 inline-block" />
+              <span>SupportedBy</span>
+            </div>
+            {currentRelationship === "supportedBy" && <span className="text-[10px] text-primary">✓</span>}
+          </button>
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+              currentRelationship === "inContextOf" ? "font-semibold text-primary bg-primary/5" : ""
+            }`}
+            onClick={() => handleChangeRelationshipType(edgeMenu.id, "inContextOf")}
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-4 h-0.5 border-t border-dashed border-slate-400 inline-block" />
+              <span>InContextOf</span>
+            </div>
+            {currentRelationship === "inContextOf" && <span className="text-[10px] text-primary">✓</span>}
+          </button>
+
+          <div className="border-t border-border/50 my-1" />
+
+          <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Routing Style
+          </div>
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+              currentRouting === "bezier" ? "font-semibold text-primary bg-primary/5" : ""
+            }`}
+            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "bezier")}
+          >
+            <span>Bezier (Curved)</span>
+            {currentRouting === "bezier" && <span className="text-[10px] text-primary">✓</span>}
+          </button>
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+              currentRouting === "smoothstep" ? "font-semibold text-primary bg-primary/5" : ""
+            }`}
+            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "smoothstep")}
+          >
+            <span>Smooth Step (Rounded)</span>
+            {currentRouting === "smoothstep" && <span className="text-[10px] text-primary">✓</span>}
+          </button>
+          <button
+            type="button"
+            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
+              currentRouting === "straight" ? "font-semibold text-primary bg-primary/5" : ""
+            }`}
+            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "straight")}
+          >
+            <span>Straight</span>
+            {currentRouting === "straight" && <span className="text-[10px] text-primary">✓</span>}
+          </button>
+
+          <div className="border-t border-border/50 my-1" />
+
+          <button
+            type="button"
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-destructive hover:bg-destructive/10 text-left transition-colors cursor-pointer"
+            onClick={() => handleDeleteEdge(edgeMenu.id)}
+          >
+            <FontAwesomeIcon icon={faTrash} className="h-3 w-3" />
+            <span>Delete Connector</span>
+          </button>
+        </div>
+      )}
     </ReactFlow>
   );
 });

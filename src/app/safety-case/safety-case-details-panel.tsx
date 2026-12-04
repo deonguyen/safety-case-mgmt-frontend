@@ -157,22 +157,16 @@ export function SafetyCaseDetailsPanel({
                 <SelectValue placeholder="Select Status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="IN PROGRESS">
-                  <span className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-                    IN PROGRESS
-                  </span>
-                </SelectItem>
                 <SelectItem value="BLOCKED">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
                     BLOCKED
                   </span>
                 </SelectItem>
-                <SelectItem value="VERIFIED">
+                <SelectItem value="DEFEATED">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                    VERIFIED
+                    <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+                    DEFEATED
                   </span>
                 </SelectItem>
                 <SelectItem value="UNDEVELOPED">
@@ -181,10 +175,10 @@ export function SafetyCaseDetailsPanel({
                     UNDEVELOPED
                   </span>
                 </SelectItem>
-                <SelectItem value="DEFEATED">
+                <SelectItem value="VERIFIED">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
-                    DEFEATED
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                    VERIFIED
                   </span>
                 </SelectItem>
               </SelectContent>

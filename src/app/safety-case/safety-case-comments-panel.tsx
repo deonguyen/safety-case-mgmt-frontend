@@ -23,7 +23,7 @@ import ServiceProxy from "@/src/services/service-proxy";
 interface SafetyCaseCommentsPanelProps {
   node: SafetyCaseModel;
   onClose: () => void;
-  onNodeStatusBlocked?: (nodeId: number) => void;
+  onNodeStatusBlocked?: (nodeId: number, newStatus?: string) => void;
   autoFocus?: boolean;
 }
 
@@ -35,7 +35,7 @@ export function SafetyCaseCommentsPanel({
 }: SafetyCaseCommentsPanelProps) {
   const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
-  const [threadBlockReason, setThreadBlockReason] = useState<string>("Blocker/Defect");
+  const [threadBlockReason, setThreadBlockReason] = useState<string>("Block");
   const [threadCommentText, setThreadCommentText] = useState("");
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -86,20 +86,22 @@ export function SafetyCaseCommentsPanel({
         setComments((prev) => [...prev, res.safetyCaseComment!]);
         setThreadCommentText("");
 
+        const newStatus = threadBlockReason === "Defeat" ? "DEFEATED" : "BLOCKED";
+
         try {
           if (
             "updateSafetyCase" in ServiceProxy &&
             typeof (ServiceProxy as any).updateSafetyCase === "function"
           ) {
             await (ServiceProxy as any).updateSafetyCase(node.id, {
-              status: "BLOCKED",
+              status: newStatus,
             });
           }
         } catch (err) {
           console.warn("Backend updateSafetyCase failed:", err);
         }
 
-        onNodeStatusBlocked?.(node.id);
+        onNodeStatusBlocked?.(node.id, newStatus);
       } else {
         setThreadError(res.error || "Failed to post comment.");
       }
@@ -225,7 +227,8 @@ export function SafetyCaseCommentsPanel({
               <SelectValue placeholder="Select block reason" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Blocker/Defect">Blocker/Defect</SelectItem>
+              <SelectItem value="Block">Block</SelectItem>
+              <SelectItem value="Defeat">Defeat</SelectItem>
               <SelectItem value="Question">Question</SelectItem>
               <SelectItem value="Suggestion">Suggestion</SelectItem>
             </SelectContent>
