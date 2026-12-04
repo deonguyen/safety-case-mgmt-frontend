@@ -12,6 +12,9 @@ export interface GsnCustomNodeData {
   typeName?: string;
   title: string;
   description: string;
+  isRootSelected?: boolean;
+  isHighlighted?: boolean;
+  isDimmed?: boolean;
 }
 
 export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
@@ -142,9 +145,22 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
     };
   }, [data.shape, data.type, normalizedType]);
 
+  const highlightClass = useMemo(() => {
+    if (data.isDimmed) {
+      return "opacity-25 blur-[1.5px] scale-[0.98] grayscale-[30%] hover:opacity-75 hover:blur-none hover:scale-100";
+    }
+    if (data.isRootSelected) {
+      return "opacity-100 ring-2 ring-primary ring-offset-2 ring-offset-background shadow-xl scale-[1.02]";
+    }
+    if (data.isHighlighted) {
+      return "opacity-100 ring-2 ring-sky-400 shadow-md";
+    }
+    return "opacity-100";
+  }, [data.isDimmed, data.isRootSelected, data.isHighlighted]);
+
   return (
     <div
-      className={`w-[240px] p-3 shadow-sm ${borderColor} ${bgColor} ${shapeClass} text-card-foreground transition-all duration-150 hover:shadow-md cursor-pointer`}
+      className={`w-[240px] p-3 shadow-sm ${borderColor} ${bgColor} ${shapeClass} ${highlightClass} text-card-foreground transition-all duration-200 hover:shadow-md cursor-pointer`}
     >
       <Handle
         type="target"

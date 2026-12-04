@@ -50,6 +50,30 @@ export function isContextualElement(type: string): boolean {
   );
 }
 
+function getSubtreeNodeAndEdgeIds(
+  rootId: string,
+  edgesList: Edge[],
+): { nodeIds: Set<string>; edgeIds: Set<string> } {
+  const nodeIds = new Set<string>([rootId]);
+  const edgeIds = new Set<string>();
+  const queue = [rootId];
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const edge of edgesList) {
+      if (edge.source === curr) {
+        edgeIds.add(edge.id);
+        if (!nodeIds.has(edge.target)) {
+          nodeIds.add(edge.target);
+          queue.push(edge.target);
+        }
+      }
+    }
+  }
+
+  return { nodeIds, edgeIds };
+}
+
 function resolveGsnElement(
   node: SafetyCaseModel,
   elements: GsnElementModel[] = [],
@@ -680,6 +704,7 @@ interface SafetyCaseDiagramProps {
   levels?: SafetyCaseLevelModel[];
   elements?: GsnElementModel[];
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
+  onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   storageKey?: string;
   onSaveLayout?: (layout: Record<string, { x: number; y: number }>) => void;
   onConnect?: (connection: Connection) => void;
@@ -691,6 +716,7 @@ export function SafetyCaseDiagram({
   levels: propLevels,
   elements: propElements,
   onNodeClick,
+  onNodeContextMenu,
   storageKey = "safety_case_diagram_layout",
   onSaveLayout,
   onConnect: onConnectProp,
@@ -707,6 +733,7 @@ export function SafetyCaseDiagram({
   const [layoutRecord, setLayoutRecord] = useState<SafetyCaseLayoutModel | null>(null);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(false);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const edgeMenuRef = useRef<HTMLDivElement>(null);
   const [edgeMenu, setEdgeMenu] = useState<{
@@ -843,7 +870,78 @@ export function SafetyCaseDiagram({
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
+    setSelectedNodeId(null);
   }, [safetyCases, levels, elements, savedPositions, setNodes, setEdges]);
+
+  useEffect(() => {
+    if (!selectedNodeId) {
+      setNodes((prevNodes) =>
+        prevNodes.map((node) => {
+          if (!node.data.isDimmed && !node.data.isHighlighted && !node.data.isRootSelected) {
+            return node;
+          }
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              isDimmed: false,
+              isHighlighted: false,
+              isRootSelected: false,
+            },
+          };
+        }),
+      );
+
+      setEdges((prevEdges) =>
+        prevEdges.map((edge) => {
+          if (edge.style?.opacity === undefined && edge.style?.filter === undefined) {
+            return edge;
+          }
+          const { opacity, filter, ...restStyle } = edge.style || {};
+          return {
+            ...edge,
+            style: restStyle,
+          };
+        }),
+      );
+      return;
+    }
+
+    setEdges((prevEdges) => {
+      const { nodeIds: subtreeNodeIds, edgeIds: subtreeEdgeIds } =
+        getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges);
+
+      setNodes((prevNodes) =>
+        prevNodes.map((node) => {
+          const isRoot = node.id === selectedNodeId;
+          const isChild = subtreeNodeIds.has(node.id) && !isRoot;
+          const isDimmed = !subtreeNodeIds.has(node.id);
+
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              isRootSelected: isRoot,
+              isHighlighted: isChild,
+              isDimmed,
+            },
+          };
+        }),
+      );
+
+      return prevEdges.map((edge) => {
+        const isHighlighted = subtreeEdgeIds.has(edge.id);
+        return {
+          ...edge,
+          style: {
+            ...edge.style,
+            opacity: isHighlighted ? 1 : 0.15,
+            filter: isHighlighted ? undefined : "blur(1px)",
+          },
+        };
+      });
+    });
+  }, [selectedNodeId]);
 
   const handleSaveLayout = useCallback(async () => {
     const currentPositions: Record<string, { x: number; y: number }> = {};
@@ -1067,7 +1165,8 @@ export function SafetyCaseDiagram({
   );
 
   const handleNodeClick = useCallback(
-    (_: React.MouseEvent, flowNode: Node) => {
+    (event: React.MouseEvent, flowNode: Node) => {
+      setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
       const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
       if (matched && onNodeClick) {
         onNodeClick(matched);
@@ -1076,6 +1175,22 @@ export function SafetyCaseDiagram({
     [safetyCases, onNodeClick],
   );
 
+  const handleNodeContextMenu = useCallback(
+    (event: React.MouseEvent, flowNode: Node) => {
+      event.preventDefault();
+      setSelectedNodeId(flowNode.id);
+      const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
+      if (matched && onNodeContextMenu) {
+        onNodeContextMenu(matched, event);
+      }
+    },
+    [safetyCases, onNodeContextMenu],
+  );
+
+  const handlePaneClick = useCallback(() => {
+    setSelectedNodeId(null);
+  }, []);
+
   return (
     <ReactFlow
       nodes={nodes}
@@ -1083,6 +1198,8 @@ export function SafetyCaseDiagram({
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       onNodeClick={handleNodeClick}
+      onNodeContextMenu={handleNodeContextMenu}
+      onPaneClick={handlePaneClick}
       onEdgeClick={handleEdgeClickOrContextMenu}
       onEdgeContextMenu={handleEdgeClickOrContextMenu}
       onEdgesDelete={handleEdgesDelete}
@@ -1116,6 +1233,16 @@ export function SafetyCaseDiagram({
           <span className="text-[11px] text-muted-foreground px-1.5 font-medium animate-pulse">
             {statusMsg}
           </span>
+        )}
+        {selectedNodeId && (
+          <button
+            type="button"
+            onClick={() => setSelectedNodeId(null)}
+            className="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors font-medium cursor-pointer"
+            title="Clear subtree focus"
+          >
+            Clear Focus
+          </button>
         )}
         <button
           type="button"

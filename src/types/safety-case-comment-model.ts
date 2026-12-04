@@ -10,6 +10,9 @@ export interface SafetyCaseCommentModel {
   /** Optional nested or ID reference depending on serializer representation */
   safety_case?: SafetyCaseModel | number;
 
+  /** Reason or classification for the comment (Blocker/Defect, Question, Suggestion) */
+  block_reason?: string;
+
   /** Comment body text */
   comment: string;
 

@@ -3,6 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -13,6 +20,7 @@ import {
   faXmark,
   faChevronRight,
   faTriangleExclamation,
+  faCircleInfo,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -51,14 +59,18 @@ export default function HomeClientPage() {
   const [editingNode, setEditingNode] = useState<SafetyCaseModel | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editStatus, setEditStatus] = useState<string>("IN PROGRESS");
   const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selectedDetailNode, setSelectedDetailNode] =
+    useState<SafetyCaseModel | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
   const [viewingCommentNode, setViewingCommentNode] =
     useState<SafetyCaseModel | null>(null);
   const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const [threadBlockReason, setThreadBlockReason] = useState<string>("Blocker/Defect");
   const [threadCommentText, setThreadCommentText] = useState("");
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -181,61 +193,31 @@ export default function HomeClientPage() {
     setSafetyCases((prev) => [...prev, newNode]);
   };
 
-  function handleNodeClick(
-    arg1: SafetyCaseModel | React.MouseEvent | unknown,
-    arg2?: SafetyCaseModel | React.MouseEvent | unknown,
+  function handleNodeClick(safetyCase: SafetyCaseModel): void {
+    setContextMenu(null);
+    setSelectedParentId(safetyCase.id);
+    setIsAddFormOpen(false);
+    setViewingCommentNode(null);
+    setSelectedDetailNode(safetyCase);
+  }
+
+  function handleNodeContextMenu(
+    safetyCase: SafetyCaseModel,
+    event: React.MouseEvent,
   ): void {
-    let event: React.MouseEvent | MouseEvent | null = null;
-    let rawNode: unknown = null;
-
-    if (arg1 && typeof arg1 === "object" && "clientX" in arg1) {
-      event = arg1 as React.MouseEvent;
-      rawNode = arg2;
-    } else {
-      rawNode = arg1;
-      if (arg2 && typeof arg2 === "object" && "clientX" in arg2) {
-        event = arg2 as React.MouseEvent;
-      }
-    }
-
-    event?.stopPropagation?.();
-    event?.preventDefault?.();
-
-    const raw = rawNode as any;
-    if (!raw) return;
-
-    let safetyCase: SafetyCaseModel | undefined;
-    if (
-      raw.statement !== undefined ||
-      raw.level_id !== undefined ||
-      raw.code !== undefined
-    ) {
-      safetyCase = raw as SafetyCaseModel;
-    } else if (raw.data?.safetyCase) {
-      safetyCase = raw.data.safetyCase;
-    } else if (
-      raw.data?.statement !== undefined ||
-      raw.data?.name !== undefined
-    ) {
-      safetyCase = raw.data as SafetyCaseModel;
-    } else if (raw.id !== undefined) {
-      safetyCase =
-        safetyCases.find((sc) => String(sc.id) === String(raw.id)) || raw;
-    } else {
-      safetyCase = raw as SafetyCaseModel;
-    }
-
-    const x =
-      event?.clientX ??
-      (lastMousePos.current.x > 0 ? lastMousePos.current.x : 200);
-    const y =
-      event?.clientY ??
-      (lastMousePos.current.y > 0 ? lastMousePos.current.y : 200);
-    setContextMenu({ x, y, node: safetyCase });
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectedParentId(safetyCase.id);
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      node: safetyCase,
+    });
   }
 
   const handleContextAddNode = (node: SafetyCaseModel) => {
     setViewingCommentNode(null);
+    setSelectedDetailNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(null);
     setIsAddFormOpen(true);
@@ -244,6 +226,7 @@ export default function HomeClientPage() {
 
   const handleContextAddInContextOf = (node: SafetyCaseModel, type: string = "context") => {
     setSelectedParentId(node.id);
+    setSelectedDetailNode(null);
     setSelectedInitialType(type);
     setIsAddFormOpen(true);
     setContextMenu(null);
@@ -251,6 +234,7 @@ export default function HomeClientPage() {
 
   const handleContextAddSupportedBy = (node: SafetyCaseModel, type: string) => {
     setViewingCommentNode(null);
+    setSelectedDetailNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(type);
     setIsAddFormOpen(true);
@@ -261,25 +245,46 @@ export default function HomeClientPage() {
     setEditingNode(node);
     setEditName(node.name || "");
     setEditDescription(node.statement || "");
+    setEditStatus(node.status || "IN PROGRESS");
     setContextMenu(null);
   };
 
   const handleSaveEditNode = () => {
     if (!editingNode) return;
+    setSafetyCases((prev) => {
+      const updatedList = prev.map((sc) =>
+        sc.id === editingNode.id
+          ? { ...sc, name: editName, statement: editDescription, status: editStatus }
+          : sc,
+      );
+      return updatedList;
+    });
+    if (selectedDetailNode?.id === editingNode.id) {
+      setSelectedDetailNode((prev) =>
+        prev ? { ...prev, name: editName, statement: editDescription, status: editStatus } : null,
+      );
+    }
+    setEditingNode(null);
+  };
+
+  const handleStatusChange = (newStatus: string) => {
+    if (!selectedDetailNode) return;
     setSafetyCases((prev) =>
       prev.map((sc) =>
-        sc.id === editingNode.id
-          ? { ...sc, name: editName, statement: editDescription }
-          : sc,
+        sc.id === selectedDetailNode.id ? { ...sc, status: newStatus } : sc,
       ),
     );
-    setEditingNode(null);
+    setSelectedDetailNode((prev) =>
+      prev ? { ...prev, status: newStatus } : null,
+    );
   };
 
   const handleContextAddComment = (node: SafetyCaseModel) => {
     setContextMenu(null);
     setIsAddFormOpen(false);
+    setSelectedDetailNode(null);
     setViewingCommentNode(node);
+    setThreadBlockReason("Blocker/Defect");
     setThreadCommentText("");
     setThreadError(null);
     setTimeout(() => commentInputRef.current?.focus(), 50);
@@ -287,8 +292,10 @@ export default function HomeClientPage() {
 
   const handleContextViewComment = (node: SafetyCaseModel) => {
     setIsAddFormOpen(false);
+    setSelectedDetailNode(null);
     setContextMenu(null);
     setViewingCommentNode(node);
+    setThreadBlockReason("Blocker/Defect");
     setThreadCommentText("");
     setThreadError(null);
   };
@@ -300,6 +307,7 @@ export default function HomeClientPage() {
     try {
       const res = await createSafetyCaseComment({
         safety_case_id: viewingCommentNode.id,
+        block_reason: threadBlockReason,
         comment: threadCommentText.trim(),
       });
       if (res.success && res.safetyCaseComment) {
@@ -380,6 +388,9 @@ export default function HomeClientPage() {
       const response = await deleteSafetyCase(nodeToDelete.id);
       if (response.success) {
         setSafetyCases((prev) => prev.filter((sc) => sc.id !== nodeToDelete.id));
+        if (selectedDetailNode?.id === nodeToDelete.id) {
+          setSelectedDetailNode(null);
+        }
         setNodeToDelete(null);
       } else {
         setDeleteError(response.error || "Failed to delete safety case.");
@@ -391,6 +402,20 @@ export default function HomeClientPage() {
       setIsDeleting(false);
     }
   };
+
+  const selectedNodeParent = useMemo(() => {
+    if (!selectedDetailNode?.parent_id) return null;
+    return (
+      safetyCases.find((sc) => sc.id === selectedDetailNode.parent_id) || null
+    );
+  }, [selectedDetailNode, safetyCases]);
+
+  const selectedNodeLevel = useMemo(() => {
+    if (!selectedDetailNode?.level_id) return null;
+    return (
+      safetyCaseLevels.find((lvl) => lvl.id === selectedDetailNode.level_id) || null
+    );
+  }, [selectedDetailNode, safetyCaseLevels]);
 
   return (
     <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
@@ -433,6 +458,7 @@ export default function HomeClientPage() {
           <Button
             size="sm"
             onClick={() => {
+              setSelectedDetailNode(null);
               setViewingCommentNode(null);
               setSelectedParentId(null);
               setSelectedInitialType(null);
@@ -462,12 +488,12 @@ export default function HomeClientPage() {
               safetyCases={safetyCases}
               levels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
+              onNodeContextMenu={handleNodeContextMenu}
               storageKey={
                 projectId
                   ? `safety_case_diagram_layout_${projectId}`
                   : "safety_case_diagram_layout"
               }
-              {...({ onNodeContextMenu: handleNodeClick } as any)}
             />
           )}
         </div>
@@ -527,9 +553,24 @@ export default function HomeClientPage() {
                 comments.map((c) => (
                   <div key={c.id} className="p-2.5 rounded-lg border bg-background/60 space-y-1.5">
                     <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground border-b border-border/50 pb-1">
-                      <span className="font-medium text-foreground">
-                        {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
-                      </span>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="font-medium text-foreground">
+                          {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                        </span>
+                        {c.block_reason && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                              c.block_reason === "Blocker/Defect"
+                                ? "bg-destructive/10 text-destructive border-destructive/30"
+                                : c.block_reason === "Question"
+                                ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
+                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                            }`}
+                          >
+                            {c.block_reason}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-1.5">
                         <span>
                           {c.created_at
@@ -560,6 +601,25 @@ export default function HomeClientPage() {
             </div>
 
             <div className="p-3 border-t bg-muted/20 shrink-0 space-y-2">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-muted-foreground block">
+                  Block Reason
+                </label>
+                <Select
+                  value={threadBlockReason}
+                  onValueChange={(val) => setThreadBlockReason(val)}
+                  disabled={isPostingComment}
+                >
+                  <SelectTrigger className="h-8 text-xs bg-background">
+                    <SelectValue placeholder="Select block reason" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Blocker/Defect">Blocker/Defect</SelectItem>
+                    <SelectItem value="Question">Question</SelectItem>
+                    <SelectItem value="Suggestion">Suggestion</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <textarea
                 ref={commentInputRef}
                 value={threadCommentText}
@@ -578,6 +638,153 @@ export default function HomeClientPage() {
                 >
                   {isPostingComment ? "Posting..." : "Post Comment"}
                 </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedDetailNode && !isAddFormOpen && !viewingCommentNode && (
+          <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FontAwesomeIcon icon={faCircleInfo} className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                <h3 className="font-semibold text-xs truncate">
+                  Node Details - {selectedDetailNode.code ? `${selectedDetailNode.code}: ` : ""}
+                  {selectedDetailNode.name || `Node #${selectedDetailNode.id}`}
+                </h3>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                onClick={() => setSelectedDetailNode(null)}
+                title="Close panel"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Identifier
+                  </span>
+                  <div className="p-2 rounded-md bg-muted/30 border font-mono font-semibold text-xs truncate">
+                    {selectedDetailNode.code || `SC-${selectedDetailNode.id}`}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Status
+                  </span>
+                  <Select
+                    value={selectedDetailNode.status || "IN PROGRESS"}
+                    onValueChange={handleStatusChange}
+                  >
+                    <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
+                      <SelectValue placeholder="Select Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="IN PROGRESS">
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
+                          IN PROGRESS
+                        </span>
+                      </SelectItem>
+                      <SelectItem value="BLOCKED">
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                          BLOCKED
+                        </span>
+                      </SelectItem>
+                      <SelectItem value="VERIFIED">
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                          VERIFIED
+                        </span>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Title
+                </span>
+                <div className="p-2.5 rounded-md bg-muted/30 border font-medium text-foreground">
+                  {selectedDetailNode.name || "-"}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Statement / Description
+                </span>
+                <div className="p-2.5 rounded-md bg-muted/30 border text-muted-foreground leading-relaxed whitespace-pre-wrap min-h-[70px]">
+                  {selectedDetailNode.statement || "No statement or description provided."}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Level (Pillar)
+                  </span>
+                  <div className="p-2 rounded-md bg-muted/30 border truncate" title={selectedNodeLevel ? `${selectedNodeLevel.code} - ${selectedNodeLevel.name}` : "None / Top"}>
+                    {selectedNodeLevel ? `${selectedNodeLevel.code} - ${selectedNodeLevel.name}` : "None (Top)"}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Parent Node
+                  </span>
+                  <div className="p-2 rounded-md bg-muted/30 border truncate" title={selectedNodeParent ? (selectedNodeParent.code ? `${selectedNodeParent.code}: ${selectedNodeParent.name}` : selectedNodeParent.name) : "None (Root)"}>
+                    {selectedNodeParent
+                      ? selectedNodeParent.code
+                        ? `${selectedNodeParent.code}: ${selectedNodeParent.name}`
+                        : selectedNodeParent.name
+                      : "None (Root)"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  Quick Actions
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs justify-start gap-1.5"
+                    onClick={() => handleContextEditNode(selectedDetailNode)}
+                  >
+                    <FontAwesomeIcon icon={faEdit} className="h-3 w-3 text-blue-500" />
+                    Edit Node
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs justify-start gap-1.5"
+                    onClick={() => handleContextViewComment(selectedDetailNode)}
+                  >
+                    <FontAwesomeIcon icon={faComment} className="h-3 w-3 text-amber-500" />
+                    Comments
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs justify-start gap-1.5 col-span-2"
+                    onClick={() => handleContextAddNode(selectedDetailNode)}
+                  >
+                    <FontAwesomeIcon icon={faPlus} className="h-3 w-3 text-primary" />
+                    Add Child Node
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
