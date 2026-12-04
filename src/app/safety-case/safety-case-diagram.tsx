@@ -20,6 +20,11 @@ import ReactFlow, {
   Node,
   MarkerType,
   ConnectionMode,
+  BaseEdge,
+  EdgeLabelRenderer,
+  EdgeProps,
+  getBezierPath,
+  getSmoothStepPath,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -55,6 +60,263 @@ export function isContextualElement(type: string): boolean {
     typeLower.includes("justif")
   );
 }
+
+export function resolveNodeDecorators(node: SafetyCaseModel): {
+  isUndeveloped: boolean;
+  isUninstantiated: boolean;
+  isDefeated: boolean;
+} {
+  const name = node.name || "";
+  const statement = node.statement || "";
+  const combinedText = `${name} ${statement}`;
+  const statusUpper = (node.status || "").trim().toUpperCase();
+
+  const isDefeated =
+    Boolean((node as any).is_defeated) ||
+    Boolean((node as any).defeated) ||
+    statusUpper === "DEFEATED" ||
+    /\[defeated\]/i.test(combinedText);
+
+  const isUndeveloped =
+    Boolean((node as any).is_undeveloped) ||
+    Boolean((node as any).undeveloped) ||
+    statusUpper === "UNDEVELOPED" ||
+    /\[undeveloped\]/i.test(combinedText);
+
+  // Detect abstract placeholders such as {...} (e.g. {hazard_rate}, {sensor_id}) or explicit tag/flag
+  const hasPlaceholders = /\{[^{}]+\}/.test(combinedText);
+  const isUninstantiated =
+    Boolean((node as any).is_uninstantiated) ||
+    Boolean((node as any).uninstantiated) ||
+    statusUpper === "UNINSTANTIATED" ||
+    /\[uninstantiated\]/i.test(combinedText) ||
+    hasPlaceholders;
+
+  return {
+    isUndeveloped,
+    isUninstantiated,
+    isDefeated,
+  };
+}
+
+export function resolveEdgeAnnotations(targetNode: SafetyCaseModel): {
+  isChoice: boolean;
+  choiceLabel?: string;
+  isOptional: boolean;
+  multiplicity?: string;
+  isDefeated: boolean;
+} {
+  const combinedText = `${targetNode.name || ""} ${targetNode.statement || ""}`;
+
+  const choiceMatch = combinedText.match(/\[choice(?::\s*([^\]]+))?\]/i);
+  const isChoice =
+    Boolean((targetNode as any).is_choice) ||
+    Boolean((targetNode as any).choice) ||
+    (targetNode as any).branch_type === "choice" ||
+    Boolean(choiceMatch);
+  const choiceLabel =
+    choiceMatch?.[1]?.trim() ||
+    (typeof (targetNode as any).choice === "string" ? (targetNode as any).choice : undefined) ||
+    (targetNode as any).cardinality ||
+    undefined;
+
+  const isOptional =
+    Boolean((targetNode as any).is_optional) ||
+    Boolean((targetNode as any).optional) ||
+    /\[optional\]/i.test(combinedText);
+
+  const multMatch = combinedText.match(/\[(?:mult|multiplicity):\s*([0-9\.\*a-zA-Z]+)\]/i);
+  const multiplicity =
+    multMatch?.[1]?.trim() ||
+    (targetNode as any).multiplicity ||
+    undefined;
+
+  const isDefeated =
+    Boolean((targetNode as any).is_edge_defeated) ||
+    Boolean((targetNode as any).relation_defeated) ||
+    /\[(?:defeated-edge|edge-defeated|defeated-rel)\]/i.test(combinedText);
+
+  return {
+    isChoice,
+    choiceLabel,
+    isOptional,
+    multiplicity,
+    isDefeated,
+  };
+}
+
+const OriginalGsnNode = nodeTypes.gsnNode;
+
+function DecoratedGsnNode(props: any) {
+  const { data } = props;
+  const isUndeveloped = Boolean(data?.isUndeveloped);
+  const isUninstantiated = Boolean(data?.isUninstantiated);
+  const isDefeated = Boolean(data?.isDefeated);
+
+  return (
+    <div className="relative group">
+      <OriginalGsnNode {...props} />
+
+      {/* Defeated (v3 addition): Cross ('X') overlaid on the element */}
+      {isDefeated && (
+        <div
+          className="absolute inset-0 pointer-events-none z-30 flex items-center justify-center overflow-hidden"
+          title="Defeated: Dialectic challenge successfully refuted"
+        >
+          <svg className="w-full h-full p-1.5" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <line x1="2" y1="2" x2="98" y2="98" stroke="#ef4444" strokeWidth="3.5" strokeLinecap="round" />
+            <line x1="98" y1="2" x2="2" y2="98" stroke="#ef4444" strokeWidth="3.5" strokeLinecap="round" />
+          </svg>
+        </div>
+      )}
+
+      {/* Bottom Centered Decorators: Undeveloped, Uninstantiated, or Combined */}
+      {(isUndeveloped || isUninstantiated) && (
+        <div className="absolute left-1/2 -bottom-4.5 -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none drop-shadow-xs">
+          {isUndeveloped && isUninstantiated ? (
+            /* Combined Diamond & Triangle */
+            <svg width="24" height="22" viewBox="0 0 24 22" title="Undeveloped & Uninstantiated">
+              <polygon
+                points="12,1 23,11 12,21 1,11"
+                fill="var(--background, #ffffff)"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                className="text-foreground"
+              />
+              <polygon
+                points="12,5 18,17 6,17"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                className="text-foreground"
+              />
+            </svg>
+          ) : isUndeveloped ? (
+            /* Hollow Diamond */
+            <svg width="18" height="18" viewBox="0 0 18 18" title="Undeveloped: Argument branch is intentionally incomplete">
+              <polygon
+                points="9,1 17,9 9,17 1,9"
+                fill="var(--background, #ffffff)"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="text-foreground"
+              />
+            </svg>
+          ) : (
+            /* Hollow Triangle */
+            <svg width="18" height="16" viewBox="0 0 18 16" title="Uninstantiated: Contains abstract placeholders {...}">
+              <polygon
+                points="9,1 17,15 1,15"
+                fill="var(--background, #ffffff)"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="text-foreground"
+              />
+            </svg>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GsnDecoratedEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  style = {},
+  markerEnd,
+  data,
+}: EdgeProps) {
+  const isContext = Boolean(data?.isContext);
+  const isDefeated = Boolean(data?.isDefeated);
+  const isChoice = Boolean(data?.isChoice);
+  const choiceLabel = data?.choiceLabel as string | undefined;
+  const isOptional = Boolean(data?.isOptional);
+  const multiplicity = data?.multiplicity as string | undefined;
+
+  const [edgePath, labelX, labelY] = isContext
+    ? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+    : getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+
+  const hasAnnotations = isDefeated || isChoice || isOptional || Boolean(multiplicity);
+
+  return (
+    <>
+      <BaseEdge path={edgePath} markerEnd={markerEnd} style={style} />
+      {hasAnnotations && (
+        <EdgeLabelRenderer>
+          <div
+            style={{
+              position: "absolute",
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              pointerEvents: "all",
+            }}
+            className="nodrag nopan flex items-center gap-1.5 select-none"
+          >
+            {/* Defeated Relationship Cross */}
+            {isDefeated && (
+              <div
+                className="flex items-center justify-center w-5 h-5 rounded-full bg-destructive/10 border border-destructive text-destructive font-black text-xs shadow-xs"
+                title="Defeated Relationship: Dialectic challenge refuted this link"
+              >
+                ✕
+              </div>
+            )}
+
+            {/* Choice: Solid filled diamond on SupportedBy branch */}
+            {isChoice && (
+              <div
+                className="flex items-center gap-1 bg-background/95 px-1.5 py-0.5 rounded border border-border shadow-xs"
+                title={`Choice Branch${choiceLabel ? `: ${choiceLabel}` : ""}`}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" className="shrink-0">
+                  <polygon points="6,1 11,6 6,11 1,6" fill="currentColor" className="text-foreground" />
+                </svg>
+                {choiceLabel && (
+                  <span className="text-[10px] font-semibold text-primary">
+                    {choiceLabel}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Optionality: Solid Circle */}
+            {isOptional && !isChoice && (
+              <div
+                className="w-2.5 h-2.5 rounded-full bg-foreground border border-background shadow-xs shrink-0"
+                title="Optional Relationship (0..1)"
+              />
+            )}
+
+            {/* Multiplicity: Range Annotation (e.g. 0..*, 1..n) */}
+            {multiplicity && (
+              <span
+                className="text-[10px] font-mono font-bold bg-background/95 text-foreground px-1.5 py-0.5 rounded border border-border shadow-xs"
+                title={`Multiplicity: ${multiplicity}`}
+              >
+                {multiplicity}
+              </span>
+            )}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+const customNodeTypes = {
+  ...nodeTypes,
+  gsnNode: DecoratedGsnNode,
+};
+
+const customEdgeTypes = {
+  gsnEdge: GsnDecoratedEdge,
+};
 
 function getSubtreeNodeAndEdgeIds(
   rootId: string,
@@ -588,6 +850,7 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
+    const { isUndeveloped, isUninstantiated, isDefeated } = resolveNodeDecorators(node);
     const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -627,6 +890,9 @@ export function layoutSafetyCases(
         typeName: elementInfo.typeName,
         title,
         description: node.statement || "",
+        isUndeveloped,
+        isUninstantiated,
+        isDefeated,
       },
     };
   });
@@ -643,6 +909,9 @@ export function layoutSafetyCases(
     .map((n) => {
       const elementInfo = resolveGsnElement(n, elements);
       const isContext = isContextualElement(elementInfo.type);
+      const edgeAnnotations = resolveEdgeAnnotations(n);
+      const isEdgeDefeated = edgeAnnotations.isDefeated;
+      const isChoice = !isContext && edgeAnnotations.isChoice;
       const sourceId = String(n.parent_id);
       const targetId = String(n.id);
       const sourcePos = positionMap.get(sourceId);
@@ -680,13 +949,23 @@ export function layoutSafetyCases(
         target: targetId,
         sourceHandle,
         targetHandle,
-        type: isContext ? "smoothstep" : "bezier",
+        type: "gsnEdge",
         style: {
-          stroke: isContext ? "#94a3b8" : "#0284c7",
-          strokeWidth: 2,
-          strokeDasharray: isContext ? "5 5" : undefined,
+          stroke: isEdgeDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
+          strokeWidth: isEdgeDefeated ? 2.5 : 2,
+          strokeDasharray: isEdgeDefeated ? "4 3" : isContext ? "5 5" : undefined,
         },
-        markerEnd: isContext
+        data: {
+          isContext,
+          isDefeated: isEdgeDefeated,
+          isChoice,
+          choiceLabel: edgeAnnotations.choiceLabel,
+          isOptional: edgeAnnotations.isOptional,
+          multiplicity: edgeAnnotations.multiplicity,
+        },
+        markerEnd: isEdgeDefeated
+          ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
+          : isContext
           ? {
               type: MarkerType.Arrow,
               color: "#94a3b8",
@@ -1115,11 +1394,17 @@ export const SafetyCaseDiagram = forwardRef<
         target: params.target,
         sourceHandle,
         targetHandle,
-        type: isContext ? "smoothstep" : "bezier",
+        type: "gsnEdge",
         style: {
           stroke: isContext ? "#94a3b8" : "#0284c7",
           strokeWidth: 2,
           strokeDasharray: isContext ? "5 5" : undefined,
+        },
+        data: {
+          isContext,
+          isDefeated: false,
+          isChoice: false,
+          isOptional: false,
         },
         markerEnd: isContext
           ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
@@ -1238,10 +1523,11 @@ export const SafetyCaseDiagram = forwardRef<
       connectionMode={ConnectionMode.Loose}
       deleteKeyCode={["Backspace", "Delete"]}
       defaultEdgeOptions={{
-        type: "bezier",
+        type: "gsnEdge",
         interactionWidth: 25,
       }}
-      nodeTypes={nodeTypes}
+      nodeTypes={customNodeTypes}
+      edgeTypes={customEdgeTypes}
       fitView
       fitViewOptions={{ padding: 0.15 }}
       attributionPosition="bottom-left"
@@ -1251,7 +1537,7 @@ export const SafetyCaseDiagram = forwardRef<
       <Controls />
       <Panel
         position="top-left"
-        className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex items-center gap-4 shadow-xs"
+        className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 shadow-xs max-w-4xl"
       >
         {elements.length > 0 ? (
           elements.map((el) => {
@@ -1292,6 +1578,25 @@ export const SafetyCaseDiagram = forwardRef<
             </span>
           </>
         )}
+        <span className="h-3 w-px bg-border inline-block" />
+        <span className="flex items-center gap-1" title="Branch is incomplete">
+          <svg width="10" height="10" viewBox="0 0 18 18"><polygon points="9,1 17,9 9,17 1,9" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Undeveloped
+        </span>
+        <span className="flex items-center gap-1" title="Contains abstract placeholders {...}">
+          <svg width="10" height="9" viewBox="0 0 18 16"><polygon points="9,1 17,15 1,15" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Uninstantiated
+        </span>
+        <span className="flex items-center gap-1" title="Dialectic challenge refuted">
+          <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
+        </span>
+        <span className="flex items-center gap-1" title="Choice branch selection">
+          <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice
+        </span>
+        <span className="flex items-center gap-1" title="Optional relationship">
+          <span className="w-2 h-2 rounded-full bg-foreground inline-block" /> Optional
+        </span>
+        <span className="flex items-center gap-1" title="Cardinality / multiplicity range">
+          <span className="font-mono text-[10px] px-1 rounded border border-border">0..*</span> Mult
+        </span>
       </Panel>
     </ReactFlow>
   );

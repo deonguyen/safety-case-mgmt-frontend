@@ -175,6 +175,18 @@ export function SafetyCaseDetailsPanel({
                     VERIFIED
                   </span>
                 </SelectItem>
+                <SelectItem value="UNDEVELOPED">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-slate-400 inline-block" />
+                    UNDEVELOPED
+                  </span>
+                </SelectItem>
+                <SelectItem value="DEFEATED">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+                    DEFEATED
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>

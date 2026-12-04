@@ -23,7 +23,8 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
     const lower = raw.toLowerCase();
     if (lower.includes("goal")) return "goal";
     if (lower.includes("strat")) return "strategy";
-    if (lower.includes("evid") || lower.includes("solut")) return "evidence";
+    if (lower.includes("solut")) return "solution";
+    if (lower.includes("evid")) return "evidence";
     if (lower.includes("assump")) return "assumption";
     if (lower.includes("justif")) return "justification";
     if (lower.includes("cont")) return "context";
@@ -49,6 +50,16 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
           typeBadge: (
             <span className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200 text-[10px] font-semibold px-2 py-0.5 rounded skew-x-[-6deg] border border-amber-400">
               {data.typeName || "Strategy"}
+            </span>
+          ),
+        };
+      case "solution":
+        return {
+          borderColor: "border-emerald-500",
+          bgColor: "bg-emerald-50 dark:bg-emerald-950/60",
+          typeBadge: (
+            <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-400">
+              {data.typeName || "Solution"}
             </span>
           ),
         };
@@ -105,7 +116,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
     }
   }, [normalizedType, data.typeName]);
 
-  const { shapeClass, isParallelogram } = useMemo(() => {
+  const { shapeClass, isParallelogram, isCircle } = useMemo(() => {
     const shape = (
       data.shape ||
       (typeof data.type !== "string" ? data.type?.shape : "") ||
@@ -116,11 +127,23 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       return {
         shapeClass: "skew-x-[-10deg] rounded-none border-2",
         isParallelogram: true,
+        isCircle: false,
       };
     }
 
     if (
       shape.includes("circle") ||
+      normalizedType === "solution" ||
+      (normalizedType === "evidence" && shape.includes("circle"))
+    ) {
+      return {
+        shapeClass: "aspect-square rounded-full border-2 flex flex-col justify-center items-center text-center",
+        isParallelogram: false,
+        isCircle: true,
+      };
+    }
+
+    if (
       shape.includes("oval") ||
       normalizedType === "evidence" ||
       normalizedType === "assumption" ||
@@ -129,6 +152,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       return {
         shapeClass: "rounded-[28px] border-2 px-4 py-3",
         isParallelogram: false,
+        isCircle: false,
       };
     }
 
@@ -136,12 +160,14 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
       return {
         shapeClass: "rounded-2xl border-2",
         isParallelogram: false,
+        isCircle: false,
       };
     }
 
     return {
       shapeClass: "rounded-none border-2",
       isParallelogram: false,
+        isCircle: false,
     };
   }, [data.shape, data.type, normalizedType]);
 
@@ -160,7 +186,7 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
 
   return (
     <div
-      className={`w-[240px] p-3 shadow-sm ${borderColor} ${bgColor} ${shapeClass} ${highlightClass} text-card-foreground transition-all duration-200 hover:shadow-md cursor-pointer`}
+      className={`relative w-[240px] ${isCircle ? "p-5" : "p-3"} shadow-sm ${borderColor} ${bgColor} ${shapeClass} ${highlightClass} text-card-foreground transition-all duration-200 hover:shadow-md cursor-pointer`}
     >
       <Handle
         type="target"
@@ -192,8 +218,8 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
         id="source-right"
         className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
-      <div className={`flex flex-col gap-1.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}>
-        <div className="flex items-center justify-between gap-1">
+      <div className={`flex flex-col gap-1.5 w-full ${isCircle ? "items-center text-center" : ""} ${isParallelogram ? "skew-x-[10deg]" : ""}`}>
+        <div className={`flex items-center ${isCircle ? "justify-center gap-1.5" : "justify-between gap-1"} w-full`}>
           {typeBadge}
           <span className="text-[10px] bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded border font-mono">
             {data.pillarId === "top" ? "Top" : data.pillarId}
@@ -214,6 +240,18 @@ export function GsnNodeComponent({ data }: { data: GsnCustomNodeData }) {
         id="source-bottom"
         className={`!bg-slate-400 !w-2.5 !h-2.5 ${isParallelogram ? "skew-x-[10deg]" : ""}`}
       />
+      {(normalizedType === "assumption" || normalizedType === "justification") && (
+        <span
+          className={`absolute bottom-1.5 right-3.5 w-5 h-5 rounded-full bg-background/95 ${borderColor} border flex items-center justify-center font-bold text-[11px] leading-none text-foreground shadow-xs pointer-events-none select-none`}
+          title={
+            normalizedType === "assumption"
+              ? "Assumption: States an unsubstantiated condition taken as given for the argument to hold."
+              : "Justification: Provides the rationale explaining why a goal or strategy is appropriate."
+          }
+        >
+          {normalizedType === "assumption" ? "A" : "J"}
+        </span>
+      )}
     </div>
   );
 }
