@@ -11,8 +11,10 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleInfo, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faCircleInfo, faComment, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
+import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
+import { getSafetyCaseComments } from "@/src/services/safety-case-comment-service";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import ServiceProxy from "@/src/services/service-proxy";
 
@@ -39,6 +41,9 @@ export function SafetyCaseDetailsPanel({
   const [detailParentId, setDetailParentId] = useState<string>("none");
   const [isSavingDetail, setIsSavingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
+  const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
 
   useEffect(() => {
     setDetailCode(node.code || "");
@@ -57,6 +62,33 @@ export function SafetyCaseDetailsPanel({
     );
     setDetailError(null);
   }, [node]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadComments() {
+      setIsLoadingComments(true);
+      setCommentsError(null);
+      try {
+        const res = await getSafetyCaseComments(undefined, 100, node.id);
+        if (isMounted) {
+          if (res.safetyCaseComments) {
+            setComments(res.safetyCaseComments);
+          } else if (res.error) {
+            setCommentsError(res.error);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load comments:", err);
+        if (isMounted) setCommentsError("Failed to load comments.");
+      } finally {
+        if (isMounted) setIsLoadingComments(false);
+      }
+    }
+    loadComments();
+    return () => {
+      isMounted = false;
+    };
+  }, [node.id]);
 
   const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
 
@@ -103,6 +135,54 @@ export function SafetyCaseDetailsPanel({
       console.warn("Backend updateSafetyCase not available or failed:", err);
     }
 
+    onSave(updatedNode);
+    setIsSavingDetail(false);
+  };
+
+  const handleSubmitForReview = async () => {
+    const trimmedTitle = detailName.trim();
+    if (!trimmedTitle) {
+      setDetailError("Title is required.");
+      return;
+    }
+
+    setIsSavingDetail(true);
+    setDetailError(null);
+
+    const updatedNode: SafetyCaseModel = {
+      ...node,
+      code: detailCode.trim() || node.code,
+      name: trimmedTitle,
+      statement: detailDescription.trim(),
+      status: "READY_FOR_VERIFICATION",
+      level_id:
+        detailLevelId && detailLevelId !== "none" ? Number(detailLevelId) : null,
+      parent_id:
+        detailParentId && detailParentId !== "none"
+          ? Number(detailParentId)
+          : null,
+    };
+
+    try {
+      if (
+        "updateSafetyCase" in ServiceProxy &&
+        typeof (ServiceProxy as any).updateSafetyCase === "function"
+      ) {
+        const response = await (ServiceProxy as any).updateSafetyCase(
+          node.id,
+          updatedNode,
+        );
+        if (response?.error) {
+          setDetailError(response.error);
+          setIsSavingDetail(false);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Backend updateSafetyCase not available or failed:", err);
+    }
+
+    setDetailStatus("READY_FOR_VERIFICATION");
     onSave(updatedNode);
     setIsSavingDetail(false);
   };
@@ -181,6 +261,12 @@ export function SafetyCaseDetailsPanel({
                     VERIFIED
                   </span>
                 </SelectItem>
+                <SelectItem value="READY_FOR_VERIFICATION">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                    Ready for Verification
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -256,24 +342,85 @@ export function SafetyCaseDetailsPanel({
             </Select>
           </div>
         </div>
+
+        {/* Comments Section */}
+        <div className="pt-2 border-t space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <FontAwesomeIcon icon={faComment} className="h-3 w-3 text-amber-500" />
+              Comments ({comments.length})
+            </label>
+          </div>
+
+          {isLoadingComments ? (
+            <p className="text-[11px] text-muted-foreground py-2 text-center">Loading comments...</p>
+          ) : commentsError ? (
+            <p className="text-[11px] text-destructive py-1">{commentsError}</p>
+          ) : comments.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground italic py-1">No comments for this node.</p>
+          ) : (
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {comments.map((c) => (
+                <div key={c.id} className="p-2 rounded border bg-muted/30 space-y-1 text-xs">
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span className="font-semibold text-foreground">
+                      {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {c.block_reason && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-medium border bg-background">
+                          {c.block_reason}
+                        </span>
+                      )}
+                      {c.created_at && (
+                        <span>
+                          {new Date(c.created_at).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[11px] whitespace-pre-wrap break-words text-foreground">
+                    {c.comment}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="flex justify-end gap-2 p-3 border-t bg-muted/20 shrink-0">
+      <div className="flex items-center justify-between gap-2 p-3 border-t bg-muted/20 shrink-0">
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
-          onClick={onClose}
-          disabled={isSavingDetail}
+          onClick={handleSubmitForReview}
+          disabled={isSavingDetail || detailStatus === "READY_FOR_VERIFICATION"}
+          title="Submit this node for verification review"
         >
-          Cancel
+          Submit for Review
         </Button>
-        <Button
-          size="sm"
-          onClick={handleSave}
-          disabled={isSavingDetail}
-        >
-          {isSavingDetail ? "Saving..." : "Save"}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={isSavingDetail}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={isSavingDetail}
+          >
+            {isSavingDetail ? "Saving..." : "Save"}
+          </Button>
+        </div>
       </div>
     </div>
   );
