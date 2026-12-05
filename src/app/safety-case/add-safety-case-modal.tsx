@@ -19,6 +19,8 @@ import {
   getSafetyCaseLevels,
   getSafetyCases,
 } from "@/src/services/safety-case-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 
@@ -98,6 +100,9 @@ export function AddSafetyCaseModal({
     useState<string>();
   const [selectedParentSafetyCase, setSelectedParentSafetyCase] =
     useState<string>();
+  const [selectedSafetyCaseStatus, setSelectedSafetyCaseStatus] =
+    useState<number>();
+  const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [safetyCaseTypes, setSafetyCaseTypes] = useState<GsnElementModel[]>([]);
   const [safetyCaseLevels, setSafetyCaseLevels] = useState<
     SafetyCaseLevelModel[]
@@ -106,7 +111,7 @@ export function AddSafetyCaseModal({
   const [safetyCaseCode, setSafetyCaseCode] = useState<string>("");
   const [safetyCaseName, setSafetyCaseName] = useState<string>("");
   const [safetyCaseDescription, setSafetyCaseDescription] = useState<string>("");
-    
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -163,16 +168,19 @@ export function AddSafetyCaseModal({
 
     async function fetchData() {
       try {
-        const [elements, levels, cases] = await Promise.all([
+        const [elements, levels, cases, statuses] = await Promise.all([
           getGsnElements(),
           getSafetyCaseLevels(),
           getSafetyCases(),
+          getSafetyCaseStatuses(),
         ]);
         const fetchedElements = elements.gsnElements || [];
         const fetchedLevels = levels.safetyCaseLevels || [];
+        const fetchedStatuses = statuses.safetyCaseStatuses || [];
         setSafetyCaseTypes(fetchedElements);
         setSafetyCaseLevels(fetchedLevels);
         setSafetyCases(cases.safetyCases || []);
+        setSafetyCaseStatuses(fetchedStatuses);
 
         const targetType = isFirstNode ? "goal" : initialType;
         if (targetType) {
@@ -193,6 +201,16 @@ export function AddSafetyCaseModal({
           if (defaultTopLevel) {
             setSelectedSafetyCaseLevel(defaultTopLevel.id.toString());
           }
+        }
+
+        const defaultStatus =
+          fetchedStatuses.find(
+            (s) =>
+              (s.code || "").trim().toUpperCase() === "UNDEVELOPED" ||
+              (s.name || "").trim().toUpperCase() === "UNDEVELOPED",
+          ) || fetchedStatuses[0];
+        if (defaultStatus) {
+          setSelectedSafetyCaseStatus(defaultStatus.id);
         }
       } catch (error) {
         console.error("Error fetching data:", error);
@@ -313,11 +331,11 @@ export function AddSafetyCaseModal({
     setIsSubmitting(true);
     setFormError("");
 
-    const payload: Partial<SafetyCaseModel> = {
+    const payload: Partial<SafetyCaseModel> & { status_id?: number | null } = {
       code: trimmedId,
       name: trimmedTitle,
       statement: trimmedDesc,
-      status: "UNDEVELOPED",
+      status_id: selectedSafetyCaseStatus,
       level_id: selectedSafetyCaseLevel ? Number(selectedSafetyCaseLevel) : null,
       type_id: selectedSafetyCaseType ? Number(selectedSafetyCaseType) : null,
       parent_id:
@@ -344,6 +362,7 @@ export function AddSafetyCaseModal({
       setSelectedSafetyCaseType(undefined);
       setSelectedSafetyCaseLevel(undefined);
       setSelectedParentSafetyCase(undefined);
+      setSelectedSafetyCaseStatus(undefined);
       setFormError("");
       onClose();
     } catch (error) {
@@ -379,115 +398,115 @@ export function AddSafetyCaseModal({
           </div>
         )}
 
-          <div>
-            <label className="font-semibold block mb-1">Safety Case Type</label>
-            <Select
-              disabled={hasTopGoal}
-              value={selectedSafetyCaseType}
-              onValueChange={(value: string) =>
-                setSelectedSafetyCaseType(value)
-              }
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select Safety Case Type" />
-              </SelectTrigger>
-              <SelectContent>
-                {safetyCaseTypes.map((element) => (
-                  <SelectItem key={element.id} value={element.id.toString()}>
-                    {element.type.charAt(0).toUpperCase() +
-                      element.type.slice(1)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <label className="font-semibold block mb-1">
-              Safety Case Level (Pillar)
-            </label>
-            <Select
-              disabled={hasTopGoal && isContextual}
-              value={selectedSafetyCaseLevel}
-              onValueChange={(value: string) =>
-                setSelectedSafetyCaseLevel(value)
-              }
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select Level (Optional for Top Node)" />
-              </SelectTrigger>
-              <SelectContent>
-                {filteredSafetyCaseLevels.map((lvl) => (
-                  <SelectItem key={lvl.id} value={lvl.id.toString()}>
-                    {lvl.code} - {lvl.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <label className="font-semibold block mb-1">
-              Parent Safety Case
-            </label>
-            <Select
-              value={selectedParentSafetyCase}
-              onValueChange={(value: string) =>
-                setSelectedParentSafetyCase(value)
-              }
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select Safety Case (Optional)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="null">None</SelectItem>
-                {availableParentCases.map((sc) => (
-                  <SelectItem key={sc.id} value={sc.id.toString()}>
-                    {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <label className="font-semibold block mb-1">
-              Safety Case Identifier (ID)
-            </label>
-            <Input
-              placeholder="e.g. G1_2, Sn2_1"
-              value={safetyCaseCode}
-              onChange={(e) => setSafetyCaseCode(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="font-semibold block mb-1">Title</label>
-            <Input
-              placeholder="e.g. G1.2: Safety Metric Assurance"
-              value={safetyCaseName}
-              onChange={(e) => setSafetyCaseName(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="font-semibold block mb-1">Statement</label>
-            <Input
-              placeholder="Brief explanation of the goal or evidence"
-              value={safetyCaseDescription}
-              onChange={(e) => setSafetyCaseDescription(e.target.value)}
-            />
-          </div>
+        <div>
+          <label className="font-semibold block mb-1">Safety Case Type</label>
+          <Select
+            disabled={hasTopGoal}
+            value={selectedSafetyCaseType}
+            onValueChange={(value: string) =>
+              setSelectedSafetyCaseType(value)
+            }
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select Safety Case Type" />
+            </SelectTrigger>
+            <SelectContent>
+              {safetyCaseTypes.map((element) => (
+                <SelectItem key={element.id} value={element.id.toString()}>
+                  {element.type.charAt(0).toUpperCase() +
+                    element.type.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
+
+        <div>
+          <label className="font-semibold block mb-1">
+            Safety Case Level (Pillar)
+          </label>
+          <Select
+            disabled={hasTopGoal && isContextual}
+            value={selectedSafetyCaseLevel}
+            onValueChange={(value: string) =>
+              setSelectedSafetyCaseLevel(value)
+            }
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select Level (Optional for Top Node)" />
+            </SelectTrigger>
+            <SelectContent>
+              {filteredSafetyCaseLevels.map((lvl) => (
+                <SelectItem key={lvl.id} value={lvl.id.toString()}>
+                  {lvl.code} - {lvl.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">
+            Parent Safety Case
+          </label>
+          <Select
+            value={selectedParentSafetyCase}
+            onValueChange={(value: string) =>
+              setSelectedParentSafetyCase(value)
+            }
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select Safety Case (Optional)" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="null">None</SelectItem>
+              {availableParentCases.map((sc) => (
+                <SelectItem key={sc.id} value={sc.id.toString()}>
+                  {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">
+            Safety Case Identifier (ID)
+          </label>
+          <Input
+            placeholder="e.g. G1_2, Sn2_1"
+            value={safetyCaseCode}
+            onChange={(e) => setSafetyCaseCode(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">Title</label>
+          <Input
+            placeholder="e.g. G1.2: Safety Metric Assurance"
+            value={safetyCaseName}
+            onChange={(e) => setSafetyCaseName(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">Statement</label>
+          <Input
+            placeholder="Brief explanation of the goal or evidence"
+            value={safetyCaseDescription}
+            onChange={(e) => setSafetyCaseDescription(e.target.value)}
+          />
+        </div>
+      </div>
 
       <div className="flex justify-end gap-2 p-3 border-t bg-muted/20 shrink-0">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={isSubmitting}>
-            {isSubmitting ? "Saving..." : "Add to Diagram"}
-          </Button>
-        </div>
+        <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+          Cancel
+        </Button>
+        <Button size="sm" onClick={handleSubmit} disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : "Add to Diagram"}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -12,7 +12,8 @@ export interface SafetyCaseModel {
   statement: string;
 
   /** Lifecycle status of the safety case (e.g., 'Draft', 'Under Review', 'Approved') */
-  status?: string | null;
+  status_id?: number | null;
+  status_code: string;
 
   /** Foreign key reference to SafetyCaseLevelModel */
   level_id?: number | null;

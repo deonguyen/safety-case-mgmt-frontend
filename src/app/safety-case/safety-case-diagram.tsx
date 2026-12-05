@@ -34,8 +34,10 @@ import { nodeTypes } from "./gsn-node";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getGsnElements } from "@/src/services/gsn-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import {
   getSafetyCaseLayouts,
   createSafetyCaseLayout,
@@ -62,7 +64,10 @@ export function isContextualElement(type: string): boolean {
   );
 }
 
-export function resolveNodeDecorators(node: SafetyCaseModel): {
+export function resolveNodeDecorators(
+  node: SafetyCaseModel,
+  statuses: SafetyCaseStatusModel[] = [],
+): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
@@ -70,7 +75,16 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = (node.status || "").trim().toUpperCase();
+
+  let statusUpper = ((node as SafetyCaseModel).status_code || "").trim().toUpperCase();
+  if (node.status_id !== null && node.status_id !== undefined && statuses.length > 0) {
+    const matched = statuses.find(
+      (s) => s.id === node.status_id || String(s.id) === String(node.status_id),
+    );
+    if (matched) {
+      statusUpper = (matched.code || matched.name || "").trim().toUpperCase();
+    }
+  }
 
   const isDefeated =
     Boolean((node as any).is_defeated) ||
@@ -486,6 +500,7 @@ export function layoutSafetyCases(
   levels: SafetyCaseLevelModel[] = [],
   elements: GsnElementModel[] = [],
   savedPositions?: Record<string, { x: number; y: number }> | null,
+  statuses: SafetyCaseStatusModel[] = [],
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -866,7 +881,11 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated } = resolveNodeDecorators(node);
+    const { isUndeveloped, isUninstantiated, isDefeated } = resolveNodeDecorators(node, statuses);
+    const matchedStatus = statuses.find(
+      (s) => s.id === node.status_id || String(s.id) === String(node.status_id),
+    );
+    const statusLabel = matchedStatus?.name || (node as any).status || "";
     const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -905,6 +924,8 @@ export function layoutSafetyCases(
         shape: elementInfo.shape,
         typeName: elementInfo.typeName,
         title,
+        status: statusLabel,
+        statusCode: matchedStatus?.code,
         description: node.statement || "",
         isUndeveloped,
         isUninstantiated,
@@ -1005,6 +1026,7 @@ interface SafetyCaseDiagramProps {
   safetyCases: SafetyCaseModel[];
   levels?: SafetyCaseLevelModel[];
   elements?: GsnElementModel[];
+  statuses?: SafetyCaseStatusModel[];
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
   onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   storageKey?: string;
@@ -1027,6 +1049,7 @@ export const SafetyCaseDiagram = forwardRef<
     safetyCases,
     levels: propLevels,
     elements: propElements,
+    statuses: propStatuses,
     onNodeClick,
     onNodeContextMenu,
     storageKey = "safety_case_diagram_layout",
@@ -1038,6 +1061,7 @@ export const SafetyCaseDiagram = forwardRef<
 ) {
   const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
   const [elements, setElements] = useState<GsnElementModel[]>(propElements || []);
+  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>(propStatuses || []);
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [savedPositions, setSavedPositions] = useState<Record<
@@ -1101,6 +1125,28 @@ export const SafetyCaseDiagram = forwardRef<
       isMounted = false;
     };
   }, [propElements]);
+
+  useEffect(() => {
+    if (propStatuses && propStatuses.length > 0) {
+      setStatuses(propStatuses);
+      return;
+    }
+
+    let isMounted = true;
+    getSafetyCaseStatuses()
+      .then((res) => {
+        if (isMounted && res.safetyCaseStatuses && res.safetyCaseStatuses.length > 0) {
+          setStatuses(res.safetyCaseStatuses);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch safety case statuses:", err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [propStatuses]);
 
   useEffect(() => {
     if (!edgeMenu) return;
@@ -1181,6 +1227,7 @@ export const SafetyCaseDiagram = forwardRef<
       levels,
       elements,
       savedPositions,
+      statuses,
     );
     setNodes(flowNodes);
     setEdges((prevEdges) => {
@@ -1206,7 +1253,7 @@ export const SafetyCaseDiagram = forwardRef<
       });
     });
     setSelectedNodeId(null);
-  }, [safetyCases, levels, elements, savedPositions, setNodes, setEdges]);
+  }, [safetyCases, levels, elements, statuses, savedPositions, setNodes, setEdges]);
 
   useEffect(() => {
     if (!selectedNodeId) {
@@ -1364,6 +1411,7 @@ export const SafetyCaseDiagram = forwardRef<
         levels,
         elements,
         null,
+        statuses,
       );
       setNodes(flowNodes);
       setEdges(flowEdges);
@@ -1376,6 +1424,7 @@ export const SafetyCaseDiagram = forwardRef<
     storageKey,
     safetyCases,
     levels,
+    statuses,
     elements,
     setNodes,
     setEdges,
