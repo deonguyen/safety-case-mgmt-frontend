@@ -29,6 +29,7 @@ import {
   Network,
   Plus,
   Route,
+  ShieldCheck,
   TestTube,
 } from "lucide-react";
 import Link from "next/link";
@@ -51,15 +52,21 @@ export default function Header() {
   const [selectedLanguage, setSelectedLanguage] = useState<string>("en");
 
   useEffect(() => {
-    getProjects().then((res) => {
-      setProjects(res.projects ?? []);
-      setSelectedProject(projectId?.toString() ?? "");
-    });
+    getProjects()
+      .then((res) => {
+        setProjects(res.projects ?? []);
+      })
+      .catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    setSelectedProject(projectId?.toString() ?? "");
   }, [projectId]);
 
   const handleProjectChange = (value: string) => {
-    setSelectedProject(value);
-    setUserSettingProjectId(Number(value));
+    if (value) {
+      setUserSettingProjectId(Number(value));
+    }
   };
 
   return (
@@ -75,7 +82,7 @@ export default function Header() {
         </h1>
       </div>
       <div className="flex items-center gap-2">
-        {/* <nav className="flex flex-row gap-1">
+        <nav className="flex flex-row gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" >
@@ -97,75 +104,16 @@ export default function Header() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost">
-                Specification <ChevronDown className="ml-1 size-4" />
+                Safety Case Report <ChevronDown className="ml-1 size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-[200px]">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="flex items-center gap-2">
-                  <ClipboardList className="size-4" /> Specification Setup
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="min-w-[200px]">
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href="/specification-setup"
-                      className="flex items-center gap-2 whitespace-nowrap"
-                    >
-                      <ClipboardList className="size-4" />
-                      Specification Setup
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href="/specification-setup?action=import"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("spec-action", {
-                            detail: "import",
-                          }),
-                        )
-                      }
-                      className="flex items-center gap-2 whitespace-nowrap"
-                    >
-                      <FileUp className="size-4" /> Import Specification
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href="/specification-setup?action=add"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("spec-action", { detail: "add" }),
-                        )
-                      }
-                      className="flex items-center gap-2 whitespace-nowrap"
-                    >
-                      <Plus className="size-4" /> Add Specification
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href="/specification-setup?action=milestone-baseline"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("spec-action", {
-                            detail: "milestone-baseline",
-                          }),
-                        )
-                      }
-                      className="flex items-center gap-2 whitespace-nowrap"
-                    >
-                      <Milestone className="size-4" /> Milestone Baseline
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
               <DropdownMenuItem asChild>
                 <Link
-                  href="/specification-milestones"
+                  href="/create-safety-case-review-report"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  <Milestone className="size-4" /> Specification Milestones
+                  <FileText className="size-4" /> Create Review Report
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -174,71 +122,21 @@ export default function Header() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost">
-                Traceability <ChevronDown className="ml-1 size-4" />
+                Safety Case Release <ChevronDown className="ml-1 size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-[200px]">
               <DropdownMenuItem asChild>
                 <Link
-                  href="/traceability"
+                  href="/safety-case-release/released-safety-case"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  <Route className="size-4" /> Traceability Matrix
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/traceability/code-implementation"
-                  className="flex items-center gap-2 whitespace-nowrap"
-                >
-                  <Code className="size-4" /> Code Implementation
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/traceability/code-dependency"
-                  className="flex items-center gap-2 whitespace-nowrap"
-                >
-                  <Network className="size-4" /> Code Dependency
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/traceability/test-execution"
-                  className="flex items-center gap-2 whitespace-nowrap"
-                >
-                  <TestTube className="size-4" /> Test Execution
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/reports"
-                  className="flex items-center gap-2 whitespace-nowrap"
-                >
-                  <FileText className="size-4" /> Reports
+                  <ShieldCheck className="size-4" /> Released Safety Case
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost">
-                Build Snapshot <ChevronDown className="ml-1 size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[200px]">
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/build-snapshot"
-                  className="flex items-center gap-2 whitespace-nowrap"
-                >
-                  <Boxes className="size-4" /> Build
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </nav> */}
+        </nav>
       </div>
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-2 pr-4">

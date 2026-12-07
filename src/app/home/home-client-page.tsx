@@ -59,13 +59,21 @@ export default function HomeClientPage() {
     let isMounted = true;
 
     async function loadSafetyCasesAndLevels() {
+      if (!projectId) {
+        if (isMounted) {
+          setSafetyCases([]);
+          setIsLoading(false);
+        }
+        return;
+      }
+
       setIsLoading(true);
       try {
         const [casesResponse, levelsResponse] = await Promise.all([
           getSafetyCases(
             undefined,
             undefined,
-            projectId ? Number(projectId) : undefined,
+            Number(projectId),
           ),
           getSafetyCaseLevels(),
         ]);
@@ -278,6 +286,7 @@ export default function HomeClientPage() {
               setSelectedInitialType(null);
               setIsAddFormOpen(true);
             }}
+            disabled={isLoading || !projectId || safetyCases.length > 0}
             className="h-8 gap-1.5 text-xs"
           >
             <FontAwesomeIcon icon={faPlus} className="h-3 w-3" />
@@ -288,7 +297,16 @@ export default function HomeClientPage() {
 
       <div className="flex-1 w-full flex min-h-0 border rounded-lg overflow-hidden bg-background relative shadow-inner">
         <div className="flex-1 h-full min-w-0 relative">
-          {isLoading ? (
+          {!projectId ? (
+            <div className="flex h-full w-full items-center justify-center">
+              <div className="text-center space-y-1">
+                <p className="text-sm font-semibold text-foreground">No Project Selected</p>
+                <p className="text-xs text-muted-foreground">
+                  Please select a project from the top menu to view or create safety cases.
+                </p>
+              </div>
+            </div>
+          ) : isLoading ? (
             <div className="flex h-full w-full items-center justify-center">
               <div className="flex flex-col items-center gap-2">
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -304,16 +322,13 @@ export default function HomeClientPage() {
               levels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
               onNodeContextMenu={handleNodeContextMenu}
-              storageKey={
-                projectId
-                  ? `safety_case_diagram_layout_${projectId}`
-                  : "safety_case_diagram_layout"
-              }
+              projectId={Number(projectId)}
+              storageKey={`safety_case_diagram_layout_${projectId}`}
             />
           )}
         </div>
 
-        {isAddFormOpen && (
+        {isAddFormOpen && projectId && (
           <AddSafetyCaseModal
             isOpen={isAddFormOpen}
             onClose={() => {
@@ -323,6 +338,7 @@ export default function HomeClientPage() {
             }}
             onAdd={handleAddNode}
             existingNodes={safetyCases}
+            projectId={Number(projectId)}
             initialParentId={selectedParentId}
             initialType={selectedInitialType}
           />

@@ -5,11 +5,11 @@ export interface SafetyCaseLevelModel {
   /** Unique safety case level code */
   code: string;
 
+  /** Description of the safety case level */
+  description?: string | null;
+
   /** Display name of the safety case level */
   name: string;
-
-  /** Optional description explaining the scope or criteria for this level */
-  description?: string | null;
 
   /** Audit trail timestamps and user references inherited from AuditBaseModel */
   created_at?: Date | string;

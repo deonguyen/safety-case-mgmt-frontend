@@ -13,6 +13,9 @@ export interface SafetyCaseLayoutModel {
   /** Saved diagram layout mapping node IDs to coordinates or layout properties */
   layout: Record<string, NodePosition> | Record<string, unknown>;
 
+  /** Foreign key reference to Project */
+  project_id: number;
+  
   /** Foreign key referencing the user who owns this layout (db_column="user_id") */
   user_id?: number | null;
 

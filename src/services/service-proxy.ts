@@ -1,20 +1,28 @@
 import * as authService from "./auth-service";
 import * as projectService from "./project-service";
 import * as userService from "./user-service";
+import * as userSettingsService from "./user-settings-service";
 import * as safetyCaseService from "./safety-case-service";
 import * as safetyCaseLayoutService from "./safety-case-layout-service";
 import * as safetyCaseCommentService from "./safety-case-comment-service";
 import * as gsnService from "./gsn-service";
+import * as safetyCaseStatusService from "./safety-case-status-service";
+import * as safetyCaseReportService from "./safety-case-report-service";
+import * as safetyCaseReportNodeService from "./safety-case-report-node-service";
 
 // Combine all known service modules into a single object
 const allServices = {
   ...authService,
   ...projectService,
   ...userService,
+  ...userSettingsService,
   ...safetyCaseService,
   ...safetyCaseLayoutService,
   ...safetyCaseCommentService,
   ...gsnService,
+  ...safetyCaseStatusService,
+  ...safetyCaseReportService,
+  ...safetyCaseReportNodeService,
 };
 
 /**

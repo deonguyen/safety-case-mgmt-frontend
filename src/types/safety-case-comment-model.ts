@@ -16,6 +16,9 @@ export interface SafetyCaseCommentModel {
   /** Comment body text */
   comment: string;
 
+  /** Foreign key reference to Project */
+  project_id: number;
+
   /** Optional author username or name if populated by serializer */
   user_name?: string;
 

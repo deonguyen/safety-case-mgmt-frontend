@@ -44,6 +44,12 @@ export default function ProjectSettingsClientPage() {
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   useEffect(() => {
+    if (projectId !== undefined) {
+      setSelectedProjectId(projectId ? projectId.toString() : "");
+    }
+  }, [projectId]);
+
+  useEffect(() => {
     async function fetchInitialData() {
       setIsLoading(true);
       try {
@@ -80,8 +86,9 @@ export default function ProjectSettingsClientPage() {
   }, [selectedProjectId]);
 
   const handleProjectChange = (projectId: string) => {
-    setSelectedProjectId(projectId);
-    setUserSettingProjectId(Number(projectId));
+    if (projectId) {
+      setUserSettingProjectId(Number(projectId));
+    }
   };
 
   const handleSave = async () => {
@@ -134,7 +141,7 @@ export default function ProjectSettingsClientPage() {
             <Select
               value={selectedProjectId}
               onValueChange={handleProjectChange}
-              disabled={true}
+              disabled={isLoading || projects.length === 0}
             >
               <SelectTrigger
                 className="w-full sm:w-[200px]"

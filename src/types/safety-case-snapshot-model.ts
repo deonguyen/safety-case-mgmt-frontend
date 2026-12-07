@@ -14,6 +14,12 @@ export interface SafetyCaseSnapshotModel {
   /** Lifecycle status of the safety case (e.g., 'Draft', 'Under Review', 'Approved') */
   status?: string | null;
 
+  /** Foreign key reference to SafetyCaseStatusModel */
+  status_id?: number | null;
+
+  /** Foreign key reference to Project */
+  project_id: number;
+
   /** Foreign key reference to SafetyCaseLevelModel */
   level_id?: number | null;
 

@@ -10,19 +10,22 @@ export interface SafetyCaseModel {
 
   /** Primary argument statement / claim of the safety case */
   statement: string;
-
-  /** Lifecycle status of the safety case (e.g., 'Draft', 'Under Review', 'Approved') */
-  status_id?: number | null;
+  
+  /** Foreign key reference to SafetyCaseStatusModel */
+  status_id: number;
   status_code: string;
 
+  /** Foreign key reference to Project */
+  project_id: number;
+
   /** Foreign key reference to SafetyCaseLevelModel */
-  level_id?: number | null;
+  level_id: number;
 
   /** Foreign key reference to User (owner) */
-  owner_id?: number | null;
+  owner_id: number;
 
   /** Foreign key reference to SafetyCaseTypeModel */
-  type_id?: number | null;
+  type_id: number;
 
   parent_id?: number | null;
 
