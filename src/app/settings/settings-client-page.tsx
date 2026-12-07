@@ -86,7 +86,9 @@ export default function ProjectSettingsClientPage() {
   }, [selectedProjectId]);
 
   const handleProjectChange = (projectId: string) => {
-    setUserSettingProjectId(projectId ? Number(projectId) : undefined);
+    if (projectId) {
+      setUserSettingProjectId(Number(projectId));
+    }
   };
 
   const handleSave = async () => {

@@ -64,7 +64,9 @@ export default function Header() {
   }, [projectId]);
 
   const handleProjectChange = (value: string) => {
-    setUserSettingProjectId(value ? Number(value) : undefined);
+    if (value) {
+      setUserSettingProjectId(Number(value));
+    }
   };
 
   return (
@@ -102,7 +104,7 @@ export default function Header() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost">
-                Safety Case Report <ChevronDown className="ml-1 size-4" />
+                Safety Case Review <ChevronDown className="ml-1 size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-[200px]">
@@ -111,7 +113,7 @@ export default function Header() {
                   href="/safety-case-report/create-review-report"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  <FileText className="size-4" /> Create Review Report
+                  <FileText className="size-4" /> Safety Case Review
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>

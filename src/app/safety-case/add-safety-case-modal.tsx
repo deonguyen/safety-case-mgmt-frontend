@@ -84,6 +84,7 @@ interface AddSafetyCaseProps {
   onClose: () => void;
   onAdd: (newNode: SafetyCaseModel) => void | Promise<void>;
   existingNodes: SafetyCaseModel[];
+  projectId?: number;
   initialParentId?: number | null;
   initialType?: string | null;
 }
@@ -93,10 +94,12 @@ export function AddSafetyCaseModal({
   onClose,
   onAdd,
   existingNodes,
+  projectId: propProjectId,
   initialParentId,
   initialType,
 }: AddSafetyCaseProps) {
-  const { projectId } = useUserSettingContext();
+  const { projectId: contextProjectId } = useUserSettingContext();
+  const effectiveProjectId = propProjectId ?? contextProjectId;
   const [formError, setFormError] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -166,11 +169,9 @@ export function AddSafetyCaseModal({
         const [elements, levels, cases, statuses] = await Promise.all([
           getGsnElements(),
           getSafetyCaseLevels(),
-          getSafetyCases(
-            undefined,
-            undefined,
-            projectId ? Number(projectId) : undefined,
-          ),
+          effectiveProjectId
+            ? getSafetyCases(undefined, undefined, Number(effectiveProjectId))
+            : Promise.resolve({ safetyCases: [] }),
           getSafetyCaseStatuses(),
         ]);
         const fetchedElements = elements.gsnElements || [];
@@ -218,7 +219,7 @@ export function AddSafetyCaseModal({
     }
 
     fetchData();
-  }, [isOpen, initialParentId, existingNodes, initialType, projectId]);
+  }, [isOpen, initialParentId, existingNodes, initialType, effectiveProjectId]);
 
   const availableParentCases = useMemo(() => {
     return existingNodes.length > 0 ? existingNodes : safetyCases;
@@ -361,10 +362,10 @@ export function AddSafetyCaseModal({
 
     const targetProjectId =
       selectedParentNode?.project_id ??
-      (projectId ? Number(projectId) : undefined);
+      (effectiveProjectId ? Number(effectiveProjectId) : undefined);
 
     if (!targetProjectId) {
-      setFormError("Please select a project before creating a safety case.");
+      setFormError("Project ID is required. Please select a project before creating a safety case.");
       return;
     }
 

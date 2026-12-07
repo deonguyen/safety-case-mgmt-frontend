@@ -35,6 +35,7 @@ import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
+import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { getGsnElements } from "@/src/services/gsn-service";
 import {
   getSafetyCaseLayouts,
@@ -1008,6 +1009,7 @@ interface SafetyCaseDiagramProps {
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
   onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   storageKey?: string;
+  projectId: number;
   onSaveLayout?: (layout: Record<string, { x: number; y: number }>) => void;
   onConnect?: (connection: Connection) => void;
   onEdgesDelete?: (edges: Edge[]) => void;
@@ -1030,12 +1032,15 @@ export const SafetyCaseDiagram = forwardRef<
     onNodeClick,
     onNodeContextMenu,
     storageKey = "safety_case_diagram_layout",
+    projectId: propProjectId,
     onSaveLayout,
     onConnect: onConnectProp,
     onEdgesDelete: onEdgesDeleteProp,
   },
   ref,
 ) {
+  const { projectId: contextProjectId } = useUserSettingContext();
+  const effectiveProjectId = propProjectId ?? contextProjectId;
   const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
   const [elements, setElements] = useState<GsnElementModel[]>(propElements || []);
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -1133,13 +1138,25 @@ export const SafetyCaseDiagram = forwardRef<
 
   // Load saved layout from database
   const loadLayoutFromBackend = useCallback(async (showFeedback = false) => {
-    if (!storageKey) return;
+    if (!storageKey || !effectiveProjectId) return;
     setIsLoadingLayout(true);
     try {
-      const res = await getSafetyCaseLayouts(undefined, 50, storageKey);
-      const matched = res.safetyCaseLayouts?.find(
-        (l) => l.name === storageKey,
+      const res = await getSafetyCaseLayouts(
+        effectiveProjectId,
+        undefined,
+        undefined,
+        null,
       );
+      const matched =
+        res.safetyCaseLayouts?.find(
+          (l) =>
+            l.name === storageKey &&
+            (effectiveProjectId !== undefined
+              ? (l as any).project_id === effectiveProjectId ||
+                Number((l as any).project_id) === effectiveProjectId
+              : true),
+        ) ||
+        res.safetyCaseLayouts?.find((l) => l.name === storageKey);
 
       if (matched && matched.layout && typeof matched.layout === "object") {
         const positions = matched.layout as Record<string, { x: number; y: number }>;
@@ -1169,7 +1186,7 @@ export const SafetyCaseDiagram = forwardRef<
     } finally {
       setIsLoadingLayout(false);
     }
-  }, [storageKey]);
+  }, [storageKey, effectiveProjectId]);
 
   useEffect(() => {
     loadLayoutFromBackend(false);
@@ -1284,6 +1301,11 @@ export const SafetyCaseDiagram = forwardRef<
       currentPositions[n.id] = { ...n.position };
     });
 
+    if (!effectiveProjectId) {
+      setStatusMsg("Project ID is required to save layout");
+      return;
+    }
+
     setIsSavingLayout(true);
     setStatusMsg("Saving layout...");
 
@@ -1296,15 +1318,30 @@ export const SafetyCaseDiagram = forwardRef<
       // Check if layout record exists on backend to update or create
       let activeRecord = layoutRecord;
       if (!activeRecord) {
-        const checkRes = await getSafetyCaseLayouts(undefined, 20, storageKey);
+        const checkRes = await getSafetyCaseLayouts(
+          effectiveProjectId,
+          undefined,
+          undefined,
+          null,
+        );
         activeRecord =
-          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) || null;
+          checkRes.safetyCaseLayouts?.find(
+            (l) =>
+              l.name === storageKey &&
+              (effectiveProjectId !== undefined
+                ? (l as any).project_id === effectiveProjectId ||
+                  Number((l as any).project_id) === effectiveProjectId
+                : true),
+          ) ||
+          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) ||
+          null;
       }
 
       if (activeRecord && activeRecord.id) {
         const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
           layout: currentPositions,
-        });
+          project_id: effectiveProjectId,
+        } as any);
         if (updateRes.success && updateRes.safetyCaseLayout) {
           setLayoutRecord(updateRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
@@ -1315,7 +1352,8 @@ export const SafetyCaseDiagram = forwardRef<
         const createRes = await createSafetyCaseLayout({
           name: storageKey,
           layout: currentPositions,
-        });
+          project_id: effectiveProjectId,
+        } as any);
         if (createRes.success && createRes.safetyCaseLayout) {
           setLayoutRecord(createRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
@@ -1330,22 +1368,38 @@ export const SafetyCaseDiagram = forwardRef<
       setIsSavingLayout(false);
       setTimeout(() => setStatusMsg(null), 2500);
     }
-  }, [nodes, storageKey, onSaveLayout, layoutRecord]);
+  }, [nodes, storageKey, onSaveLayout, layoutRecord, effectiveProjectId]);
 
   const handleLoadLayout = useCallback(() => {
     loadLayoutFromBackend(true);
   }, [loadLayoutFromBackend]);
 
   const handleResetAutoLayout = useCallback(async () => {
+    if (!effectiveProjectId) return;
+
     setIsSavingLayout(true);
     setStatusMsg("Resetting layout...");
 
     try {
       let recordToDelete = layoutRecord;
       if (!recordToDelete && storageKey) {
-        const checkRes = await getSafetyCaseLayouts(undefined, 20, storageKey);
+        const checkRes = await getSafetyCaseLayouts(
+          effectiveProjectId,
+          undefined,
+          undefined,
+          null,
+        );
         recordToDelete =
-          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) || null;
+          checkRes.safetyCaseLayouts?.find(
+            (l) =>
+              l.name === storageKey &&
+              (effectiveProjectId !== undefined
+                ? (l as any).project_id === effectiveProjectId ||
+                  Number((l as any).project_id) === effectiveProjectId
+                : true),
+          ) ||
+          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) ||
+          null;
       }
 
       if (recordToDelete && recordToDelete.id) {
@@ -1374,6 +1428,7 @@ export const SafetyCaseDiagram = forwardRef<
   }, [
     layoutRecord,
     storageKey,
+    effectiveProjectId,
     safetyCases,
     levels,
     elements,

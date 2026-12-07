@@ -72,7 +72,11 @@ export default function UserSettingsClientPage() {
 
   const handleSave = async () => {
     const previousTheme = userSetting?.theme;
-    const parsedProjectId = defaultProject ? Number(defaultProject) : undefined;
+    if (!defaultProject) {
+      toast.error("Please select a default project before saving.");
+      return;
+    }
+    const parsedProjectId = Number(defaultProject);
 
     try {
       await updateUserSettings({

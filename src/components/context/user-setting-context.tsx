@@ -13,7 +13,7 @@ interface UserSettingContextType {
   theme: string;
   userSetting: UserSettingModel | undefined;
   setUserSettingPageSize: (pageSize: number) => void;
-  setUserSettingProjectId: (projectId: number | undefined) => void;
+  setUserSettingProjectId: (projectId: number) => void;
   setUserSettingTheme: (theme: string) => void;
   updateUserSettings: (settings: Partial<UserSettingModel>) => Promise<void>;
 }
@@ -74,8 +74,9 @@ export function UserSettingProvider({
     });
   };
 
-  const setUserSettingProjectId = (projectId: number | undefined) => {
-    setProjectId(projectId);
+  const setUserSettingProjectId = (projectId: number) => {
+    if (!projectId) return;
+    setProjectId(Number(projectId));
     updateUserSettings({ project_id: projectId }).catch((error) => {
       console.error("Failed to save user setting:", error);
     });
