@@ -70,7 +70,7 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = (node.status || "").trim().toUpperCase();
+  const statusUpper = (node.status_code || "").trim().toUpperCase();
 
   const isDefeated =
     Boolean((node as any).is_defeated) ||

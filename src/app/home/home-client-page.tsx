@@ -278,6 +278,7 @@ export default function HomeClientPage() {
               setSelectedInitialType(null);
               setIsAddFormOpen(true);
             }}
+            disabled={isLoading || safetyCases.length > 0}
             className="h-8 gap-1.5 text-xs"
           >
             <FontAwesomeIcon icon={faPlus} className="h-3 w-3" />

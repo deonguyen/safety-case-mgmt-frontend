@@ -29,14 +29,11 @@ import { UserAvatar } from "@/src/components/user-avatar";
 import { ProjectModel } from "@/src/types/project-model";
 
 export default function UserSettingsClientPage() {
-  const { userSetting } = useUserSettingContext();
-  const { setTheme: setNextTheme } = useTheme();
+  const { userSetting, updateUserSettings } = useUserSettingContext();
+  const { theme, setTheme } = useTheme();
 
-  const [theme, setTheme] = useState<string>("system");
   const [pageSize, setPageSize] = useState<number>(25);
-  const [defaultProject, setDefaultProject] = useState<string | undefined>(
-    undefined,
-  );
+  const [defaultProject, setDefaultProject] = useState<string>("");
   const [projects, setProjects] = useState<ProjectModel[]>([]);
   const [userProfile, setUserProfile] = useState<UserModel | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -64,33 +61,34 @@ export default function UserSettingsClientPage() {
 
   useEffect(() => {
     if (userSetting) {
-      setTheme(userSetting.theme);
+      // When user settings load, apply the theme if it's different
+      if (userSetting.theme && userSetting.theme !== theme) {
+        setTheme(userSetting.theme);
+      }
       setPageSize(userSetting.page_size || 25);
-      setDefaultProject(userSetting.project_id?.toString());
+      setDefaultProject(userSetting.project_id?.toString() ?? "");
     }
-  }, [userSetting]);
+  }, [userSetting, theme, setTheme]);
 
   const handleSave = async () => {
-    const newSettings = {
-      theme,
-      pageSize,
-      project_id: defaultProject ? Number(defaultProject) : undefined,
-    };
+    const previousTheme = userSetting?.theme;
+    const parsedProjectId = defaultProject ? Number(defaultProject) : undefined;
 
-    // Optimistic UI update for theme
-    setNextTheme(theme);
-
-    // try {
-    //   await setUserSetting(newSettings);
-    //   toast.success("Settings saved successfully!");
-    // } catch (error) {
-    //   console.error("Failed to save settings", error);
-    //   toast.error("Failed to save settings. Please try again.");
-    //   // Rollback theme if saving fails
-    //   if (userSetting) {
-    //     setNextTheme(userSetting.theme);
-    //   }
-    // }
+    try {
+      await updateUserSettings({
+        theme: theme,
+        page_size: pageSize,
+        project_id: parsedProjectId,
+      });
+      toast.success("Settings saved successfully!");
+    } catch (error) {
+      console.error("Failed to save settings", error);
+      toast.error("Failed to save settings. Please try again.");
+      // Rollback theme if saving fails
+      if (previousTheme) {
+        setTheme(previousTheme);
+      }
+    }
   };
 
   return (
@@ -140,7 +138,7 @@ export default function UserSettingsClientPage() {
         <CardContent className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-4">
             <Label htmlFor="theme">Theme</Label>
-            <Select value={theme} onValueChange={setTheme}>
+            <Select value={theme || "system"} onValueChange={setTheme}>
               <SelectTrigger className="w-full sm:w-[200px]" id="theme">
                 <SelectValue placeholder="Select theme" />
               </SelectTrigger>

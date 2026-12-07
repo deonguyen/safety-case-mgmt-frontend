@@ -1,7 +1,10 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { getUserSetting, saveUserSetting } from "@/src/services/user-service";
+import {
+  getUserSetting,
+  saveUserSetting,
+} from "@/src/services/user-settings-service";
 import { UserSettingModel } from "@/src/types/user-setting-model";
 
 interface UserSettingContextType {
@@ -10,8 +13,9 @@ interface UserSettingContextType {
   theme: string;
   userSetting: UserSettingModel | undefined;
   setUserSettingPageSize: (pageSize: number) => void;
-  setUserSettingProjectId: (projectId: number) => void;
+  setUserSettingProjectId: (projectId: number | undefined) => void;
   setUserSettingTheme: (theme: string) => void;
+  updateUserSettings: (settings: Partial<UserSettingModel>) => Promise<void>;
 }
 
 const UserSettingContext = createContext<UserSettingContextType | undefined>(
@@ -46,47 +50,39 @@ export function UserSettingProvider({
     });
   }, []);
 
-  const setUserSettingPageSize = (pageSize: number) => {
-    setPageSize(pageSize);
-
-    const updatedSetting = {
-      ...userSetting,
-      page_size: pageSize,
+  const updateUserSettings = async (newSettings: Partial<UserSettingModel>) => {
+    const updatedSetting: UserSettingModel = {
+      ...(userSetting ?? {
+        page_size: pageSize,
+        project_id: projectId,
+        theme: theme,
+      }),
+      ...newSettings,
     } as UserSettingModel;
 
+    if (newSettings.page_size !== undefined) setPageSize(newSettings.page_size);
+    if ("project_id" in newSettings) setProjectId(newSettings.project_id);
+    if (newSettings.theme !== undefined) setTheme(newSettings.theme);
     setUserSetting(updatedSetting);
 
-    saveUserSetting(updatedSetting).catch((error) => {
+    await saveUserSetting(updatedSetting);
+  };
+
+  const setUserSettingPageSize = (pageSize: number) => {
+    updateUserSettings({ page_size: pageSize }).catch((error) => {
       console.error("Failed to save user setting:", error);
     });
   };
 
-  const setUserSettingProjectId = (projectId: number) => {
+  const setUserSettingProjectId = (projectId: number | undefined) => {
     setProjectId(projectId);
-
-    const updatedSetting = {
-      ...userSetting,
-      project_id: projectId,
-    } as UserSettingModel;
-
-    setUserSetting(updatedSetting);
-
-    saveUserSetting(updatedSetting).catch((error) => {
+    updateUserSettings({ project_id: projectId }).catch((error) => {
       console.error("Failed to save user setting:", error);
     });
   };
 
   const setUserSettingTheme = (theme: string) => {
-    setTheme(theme);
-
-    const updatedSetting = {
-      ...userSetting,
-      theme: theme,
-    } as UserSettingModel;
-
-    setUserSetting(updatedSetting);
-
-    saveUserSetting(updatedSetting).catch((error) => {
+    updateUserSettings({ theme }).catch((error) => {
       console.error("Failed to save user setting:", error);
     });
   };
@@ -101,6 +97,7 @@ export function UserSettingProvider({
         setUserSettingPageSize,
         setUserSettingProjectId,
         setUserSettingTheme,
+        updateUserSettings,
       }}
     >
       {children}
