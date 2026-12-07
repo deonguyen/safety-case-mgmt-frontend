@@ -1,8 +1,8 @@
 "use server";
 
+import { auth } from "@/auth";
 import { ProjectSettingsModel } from "@/src/types/project-settings-model";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -11,8 +11,8 @@ export async function getProjectSettings(projectId: number): Promise<{
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -24,7 +24,7 @@ export async function getProjectSettings(projectId: number): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/spec/project-settings/?project_id=${projectId}`,
+      `${DJANGO_API_HOST}/project-settings/?project_id=${projectId}`,
       {
         method: "GET",
         headers: {
@@ -59,8 +59,8 @@ export async function createOrUpdateProjectSettings(
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -73,7 +73,7 @@ export async function createOrUpdateProjectSettings(
     if (id && projectSettingsData.project_id) {
       // Update existing settings
       response = await fetch(
-        `${DJANGO_API_HOST}/spec/project-settings/${id}/`,
+        `${DJANGO_API_HOST}/project-settings/${id}/`,
         {
           method: "PATCH", // Using PATCH to partially update
           headers: {
@@ -85,7 +85,7 @@ export async function createOrUpdateProjectSettings(
       );
     } else {
       // Create new settings
-      response = await fetch(`${DJANGO_API_HOST}/spec/project-settings/`, {
+      response = await fetch(`${DJANGO_API_HOST}/project-settings/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

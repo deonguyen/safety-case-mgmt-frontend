@@ -18,7 +18,6 @@ import { useEffect, useState } from "react";
 import ServiceProxy from "@/src/services/service-proxy";
 import { UserModel } from "@/src/types/user-model";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
-import { getNotifications } from "@/src/services/notification-service";
 import { UserAvatar } from "@/src/components/user-avatar";
 
 export function UserProfile() {
@@ -40,9 +39,9 @@ export function UserProfile() {
   };
   
   useEffect(() => {
-    if (userSetting) {
-      updateSettings({ theme: userSetting.theme });
-    }
+    // if (userSetting) {
+    //   updateSettings({ theme: userSetting.theme });
+    // }
   }, [userSetting, updateSettings]);
 
   useEffect(() => {
@@ -50,12 +49,12 @@ export function UserProfile() {
       setUserProfile(res.user ?? null);
     });
 
-    getNotifications().then((res) => {
-      if (res.notifications) {
-        const unreadCount = res.notifications.filter((n) => !n.is_read).length;
-        setUnreadNotificationsCount(unreadCount);
-      }
-    });
+    // getNotifications().then((res) => {
+    //   if (res.notifications) {
+    //     const unreadCount = res.notifications.filter((n) => !n.is_read).length;
+    //     setUnreadNotificationsCount(unreadCount);
+    //   }
+    // });
   }, []);
 
   return (

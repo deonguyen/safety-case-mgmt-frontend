@@ -4,6 +4,7 @@
  */
 "use server";
 
+import { auth } from "@/auth";
 import { ProjectModel } from "@/src/types/project-model";
 import { cookies } from "next/headers";
 
@@ -15,14 +16,17 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
  * @param pageSize The number of projects per page.
  * @returns A promise that resolves to a list of projects, the total count, or an error.
  */
-export async function getProjects(page?: number, pageSize?: number): Promise<{
+export async function getProjects(
+  page?: number,
+  pageSize?: number,
+): Promise<{
   projects?: ProjectModel[];
   count?: number;
   error?: string;
   status?: number;
 }> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -39,8 +43,8 @@ export async function getProjects(page?: number, pageSize?: number): Promise<{
     }
     const queryString = params.toString();
     const url = queryString
-      ? `${DJANGO_API_HOST}/spec/projects/?${queryString}`
-      : `${DJANGO_API_HOST}/spec/projects/`;
+      ? `${DJANGO_API_HOST}/projects/?${queryString}`
+      : `${DJANGO_API_HOST}/projects/`;
 
     // 2. Fetch the projects from the API.
     const response = await fetch(url, {
@@ -78,8 +82,8 @@ export async function createProject(formData: FormData) {
   const code = formData.get("code");
   const description = formData.get("description");
 
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
@@ -87,7 +91,7 @@ export async function createProject(formData: FormData) {
 
   try {
     // 1. Send a POST request to create the project.
-    const response = await fetch(`${DJANGO_API_HOST}/spec/projects/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/projects/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -106,15 +110,25 @@ export async function createProject(formData: FormData) {
     // 2. Handle API errors during creation.
     if (!response.ok) {
       const errorData = await response.json();
-      return { error: errorData.detail || "Failed to create project", status: response.status };
+      return {
+        error: errorData.detail || "Failed to create project",
+        status: response.status,
+      };
     }
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { error: "An unexpected error occurred. Please try again.", status: 500 };
+    return {
+      error: "An unexpected error occurred. Please try again.",
+      status: 500,
+    };
   }
 
   // 3. Return a successful response.
-  return { success: true, message: "Project created successfully.", status: 201 };
+  return {
+    success: true,
+    message: "Project created successfully.",
+    status: 201,
+  };
 }
 
 /**
@@ -124,15 +138,15 @@ export async function createProject(formData: FormData) {
  * @returns An object containing an error message if the update fails.
  */
 export async function updateProject(projectId: number, formData: FormData) {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("accessToken")?.value;
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
   }
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/spec/projects/${projectId}/`, {
+    const response = await fetch(`${DJANGO_API_HOST}/projects/${projectId}/`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -143,13 +157,19 @@ export async function updateProject(projectId: number, formData: FormData) {
     if (!response.ok) {
       const errorData = await response.json();
       console.error("Failed to update project:", errorData);
-      return { error: errorData.detail || "Failed to update project", status: response.status };
+      return {
+        error: errorData.detail || "Failed to update project",
+        status: response.status,
+      };
     }
 
     const data = await response.json();
     return { success: true, project: data, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { error: "An unexpected error occurred. Please try again.", status: 500 };
+    return {
+      error: "An unexpected error occurred. Please try again.",
+      status: 500,
+    };
   }
 }

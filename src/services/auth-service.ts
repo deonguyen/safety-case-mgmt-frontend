@@ -3,6 +3,7 @@
  * including login and logout. It communicates with a Django backend for token-based auth.
  */
 "use server";
+import { signOut } from "@/auth";
 import { cookies } from "next/headers";
 
 // The base URL for the Django API backend.
@@ -146,11 +147,40 @@ export async function logout(): Promise<{
 }> {
   try {
     const cookieStore = await cookies();
-    const allCookies = cookieStore.getAll();
+    const refreshToken = cookieStore.get("refreshToken")?.value;
 
-    // Clear all application cookies iteratively
+    // 1. Notify Django backend to blacklist the refresh token if available
+    if (DJANGO_API_HOST && refreshToken) {
+      try {
+        await fetch(`${DJANGO_API_HOST}/auth/token/blacklist/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh: refreshToken }),
+        });
+      } catch (err) {
+        console.warn("Backend token revocation failed or not supported:", err);
+      }
+    }
+
+    // 2. Clear NextAuth / Auth.js session cookies and state
+    try {
+      await signOut({ redirect: false });
+    } catch (err) {
+      console.warn("NextAuth signOut notification:", err);
+    }
+
+    // 3. Explicitly expire application authentication cookies
+    const authCookieNames = ["accessToken", "refreshToken", "username", "user_id"];
+    authCookieNames.forEach((name) => {
+      cookieStore.set(name, "", { path: "/", maxAge: 0, expires: new Date(0) });
+      cookieStore.delete({ name, path: "/" });
+    });
+
+    // 4. Delete any remaining cookies in the store
+    const allCookies = cookieStore.getAll();
     allCookies.forEach((cookie) => {
-      cookieStore.delete(cookie.name);
+      cookieStore.set(cookie.name, "", { path: "/", maxAge: 0, expires: new Date(0) });
+      cookieStore.delete({ name: cookie.name, path: "/" });
     });
 
     return { success: true, message: "Logout successful", status: 200 };

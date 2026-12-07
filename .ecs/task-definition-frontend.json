@@ -19,11 +19,11 @@
           "value": "http://backend-alb-stage-1388285832.us-east-1.elb.amazonaws.com"
         },
         {
-          "name": "SPEC_API_HOST",
+          "name": "DJANGO_API_HOST",
           "value": "http://backend-alb-stage-1388285832.us-east-1.elb.amazonaws.com"
         },
         {
-          "name": "SNAPSHOT_API_HOST",
+          "name": "DJANGO_API_HOST",
           "value": "http://backend-alb-stage-1388285832.us-east-1.elb.amazonaws.com"
         },
         {

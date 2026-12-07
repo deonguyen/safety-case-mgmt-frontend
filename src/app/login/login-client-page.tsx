@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { signIn } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/src/components/ui/button";
-import { Input } from "@/src/components/ui/input";
-import { Label } from "@/src/components/ui/label";
 import {
   Card,
   CardContent,
@@ -12,76 +12,73 @@ import {
   CardHeader,
   CardTitle,
 } from "@/src/components/ui/card";
-import { login } from "../../services/auth-service";
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  OAuthSignin: "Could not start Microsoft sign-in. Please try again.",
+  OAuthCallback: "Microsoft sign-in was cancelled or failed.",
+  OAuthCreateAccount: "Unable to create your account from Microsoft.",
+  AccessDenied: "Your Microsoft account is not authorized to access this app.",
+  Configuration: "Authentication is misconfigured. Contact an administrator.",
+  Verification: "The sign-in link is no longer valid.",
+  SessionExpired: "Your session has expired. Please sign in again.",
+  RefreshAccessTokenError: "Your session has expired. Please sign in again.",
+  Default: "Something went wrong signing you in. Please try again.",
+};
 
 export default function LoginClientPage() {
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("admin");
-  const [error, setError] = useState("");
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") || "/";
+  const authError = searchParams.get("error");
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsLoading(true);
+  const errorMessage = authError
+    ? AUTH_ERROR_MESSAGES[authError] ?? AUTH_ERROR_MESSAGES.Default
+    : "";
 
-    const result = await login(username, password);
-    if(result.success){
-      window.location.href = "/";
-      return;
-    }
-    // If login() returns an object with a message, it means an error occurred.
-    // Otherwise, the Server Action redirects the user.
-    if (result && typeof result === 'object' && 'message' in result) {
-      setError(result.message);
-      setIsLoading(false);
-    }
+  const handleMicrosoftLogin = async () => {
+    setIsLoading(true);
+    await signIn("microsoft-entra-id", { callbackUrl });
   };
 
   return (
-    <div className="flex flex-col items-center justify-center h-full w-full p-4" suppressHydrationWarning>
+    <div
+      className="flex flex-col items-center justify-center h-full w-full p-4"
+      suppressHydrationWarning
+    >
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader>
-          <CardTitle className="text-2xl">Login</CardTitle>
+          <CardTitle className="text-2xl">Sign in</CardTitle>
           <CardDescription>
-            Enter your credentials below to access your account.
+            Use your Microsoft work or school account to continue.
           </CardDescription>
         </CardHeader>
-        <form onSubmit={handleLogin}>
-          <CardContent className="grid gap-4 pb-4">
-            {error && (
-              <div className="text-sm font-medium text-red-500 dark:text-red-400 text-center">
-                {error}
-              </div>
-            )}
-            <div className="grid gap-2">
-              <Label htmlFor="username">Username</Label>
-              <Input
-                id="username"
-                type="text"
-                placeholder="admin"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-              />
+        <CardContent className="grid gap-4 pb-4">
+          {errorMessage && (
+            <div className="text-sm font-medium text-red-500 dark:text-red-400 text-center">
+              {errorMessage}
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-          </CardContent>
-          <CardFooter>
-            <Button className="w-full" type="submit" disabled={isLoading}>
-              {isLoading ? "Signing in..." : "Sign in"}
-            </Button>
-          </CardFooter>
-        </form>
+          )}
+        </CardContent>
+        <CardFooter>
+          <Button
+            className="w-full"
+            type="button"
+            onClick={handleMicrosoftLogin}
+            disabled={isLoading}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 21 21"
+              className="mr-2 h-4 w-4"
+            >
+              <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+              <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+              <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+              <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+            </svg>
+            {isLoading ? "Redirecting to Microsoft..." : "Sign in with Microsoft"}
+          </Button>
+        </CardFooter>
       </Card>
     </div>
   );
