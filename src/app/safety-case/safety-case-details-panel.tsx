@@ -11,7 +11,11 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleInfo, faComment, faXmark } from "@fortawesome/free-solid-svg-icons";
+import {
+  faCircleInfo,
+  faComment,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
 import { getSafetyCaseComments } from "@/src/services/safety-case-comment-service";
@@ -33,7 +37,8 @@ function getStatusColorClass(statusCodeOrName?: string | null): string {
   if (upper.includes("BLOCK")) return "bg-amber-500";
   if (upper.includes("DEFEAT")) return "bg-red-500";
   if (upper.includes("UNDEVELOP")) return "bg-slate-400";
-  if (upper.includes("VERIF") || upper.includes("APPROV")) return "bg-emerald-500";
+  if (upper.includes("VERIF") || upper.includes("APPROV"))
+    return "bg-emerald-500";
   if (upper.includes("PROGRESS")) return "bg-blue-500";
   return "bg-slate-400";
 }
@@ -48,17 +53,28 @@ export function SafetyCaseDetailsPanel({
   const [detailCode, setDetailCode] = useState("");
   const [detailName, setDetailName] = useState("");
   const [detailDescription, setDetailDescription] = useState("");
-  const [detailStatus, setDetailStatus] = useState("IN PROGRESS");
-  const [detailStatusId, setDetailStatusId] = useState<number | null>(node.status_id ?? null);
+  const [detailStatusId, setDetailStatusId] = useState<number>(node.status_id);
   const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
-  const [detailLevelId, setDetailLevelId] = useState<string>("none");
-  const [detailParentId, setDetailParentId] = useState<string>("none");
+  const [detailLevelId, setDetailLevelId] = useState<number>(node.level_id);
+  const [detailParentId, setDetailParentId] = useState<number | null>(
+    node.parent_id ?? null,
+  );
   const [isSavingDetail, setIsSavingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
-
+  const readyForVerificationStatus = statuses.find((s) => {
+    const code = (s.code || "").toUpperCase();
+    const name = (s.name || "").toUpperCase();
+    return (
+      code === "READY_FOR_VERIFICATION" ||
+      name === "READY_FOR_VERIFICATION" ||
+      name === "READY FOR VERIFICATION" ||
+      code.includes("READY") ||
+      name.includes("READY")
+    );
+  });
   useEffect(() => {
     let isMounted = true;
     getSafetyCaseStatuses()
@@ -79,28 +95,9 @@ export function SafetyCaseDetailsPanel({
     setDetailCode(node.code || "");
     setDetailName(node.name || "");
     setDetailDescription(node.statement || "");
-
-    const currentStatusStr = (node as any).status || node.status_code || "";
-    const matched =
-      statuses.find((s) => s.id === node.status_id) ||
-      statuses.find(
-        (s) =>
-          (s.code && s.code.toUpperCase() === currentStatusStr.toUpperCase()) ||
-          (s.name && s.name.toUpperCase() === currentStatusStr.toUpperCase()),
-      );
-
-    setDetailStatusId(matched ? matched.id : node.status_id ?? null);
-    setDetailStatus(matched ? matched.name || matched.code || currentStatusStr : currentStatusStr || "IN PROGRESS");
-    setDetailLevelId(
-      node.level_id !== null && node.level_id !== undefined
-        ? String(node.level_id)
-        : "none",
-    );
-    setDetailParentId(
-      node.parent_id !== null && node.parent_id !== undefined
-        ? String(node.parent_id)
-        : "none",
-    );
+    setDetailStatusId(node.status_id);
+    setDetailLevelId(node.level_id);
+    setDetailParentId(node.parent_id ?? null);
     setDetailError(null);
   }, [node, statuses]);
 
@@ -148,15 +145,9 @@ export function SafetyCaseDetailsPanel({
       code: detailCode.trim() || node.code,
       name: trimmedTitle,
       statement: detailDescription.trim(),
-      status: detailStatus,
-      status_id: (detailStatusId !== null ? detailStatusId : node.status_id) as number,
-      status_code: detailStatus,
-      level_id:
-        detailLevelId && detailLevelId !== "none" ? Number(detailLevelId) : null,
-      parent_id:
-        detailParentId && detailParentId !== "none"
-          ? Number(detailParentId)
-          : null,
+      status_id: detailStatusId,
+      level_id: detailLevelId,
+      parent_id: detailParentId,
     };
 
     try {
@@ -182,7 +173,7 @@ export function SafetyCaseDetailsPanel({
     setIsSavingDetail(false);
   };
 
-  const handleSubmitForReview = async () => {
+  const handleReadyForVerification = async () => {
     const trimmedTitle = detailName.trim();
     if (!trimmedTitle) {
       setDetailError("Title is required.");
@@ -198,26 +189,19 @@ export function SafetyCaseDetailsPanel({
       return (
         code === "READY_FOR_VERIFICATION" ||
         name === "READY_FOR_VERIFICATION" ||
+        name === "READY FOR VERIFICATION" ||
         code.includes("READY") ||
         name.includes("READY")
       );
     });
-    const resolvedStatusName = readyStatus?.name || readyStatus?.code || "READY_FOR_VERIFICATION";
-
     const updatedNode: SafetyCaseModel = {
       ...node,
       code: detailCode.trim() || node.code,
       name: trimmedTitle,
       statement: detailDescription.trim(),
-      status: resolvedStatusName,
       status_id: (readyStatus ? readyStatus.id : node.status_id) as number,
-      status_code: readyStatus?.code || resolvedStatusName,
-      level_id:
-        detailLevelId && detailLevelId !== "none" ? Number(detailLevelId) : null,
-      parent_id:
-        detailParentId && detailParentId !== "none"
-          ? Number(detailParentId)
-          : null,
+      level_id: detailLevelId,
+      parent_id: detailParentId,
     };
 
     try {
@@ -242,7 +226,6 @@ export function SafetyCaseDetailsPanel({
     if (readyStatus) {
       setDetailStatusId(readyStatus.id);
     }
-    setDetailStatus(resolvedStatusName);
     onSave(updatedNode);
     setIsSavingDetail(false);
   };
@@ -251,7 +234,10 @@ export function SafetyCaseDetailsPanel({
     <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
       <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <FontAwesomeIcon icon={faCircleInfo} className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+          <FontAwesomeIcon
+            icon={faCircleInfo}
+            className="h-3.5 w-3.5 text-sky-500 shrink-0"
+          />
           <h3 className="font-semibold text-xs truncate">
             Node Details - {node.code ? `${node.code}: ` : ""}
             {node.name || `Node #${node.id}`}
@@ -293,15 +279,8 @@ export function SafetyCaseDetailsPanel({
               Status
             </label>
             <Select
-              value={detailStatusId !== null && detailStatusId !== undefined ? String(detailStatusId) : ""}
-              onValueChange={(val) => {
-                const selectedId = Number(val);
-                setDetailStatusId(selectedId);
-                const matched = statuses.find((s) => s.id === selectedId);
-                if (matched) {
-                  setDetailStatus(matched.name || matched.code || "");
-                }
-              }}
+              value={detailStatusId?.toString()}
+              onValueChange={(val) => setDetailStatusId(Number(val))}
             >
               <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
                 <SelectValue placeholder="Select Status" />
@@ -310,7 +289,9 @@ export function SafetyCaseDetailsPanel({
                 {statuses.map((status) => (
                   <SelectItem key={status.id} value={String(status.id)}>
                     <span className="flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full inline-block ${getStatusColorClass(status.code || status.name)}`} />
+                      <span
+                        className={`w-2 h-2 rounded-full inline-block ${getStatusColorClass(status.code || status.name)}`}
+                      />
                       {status.name || status.code}
                     </span>
                   </SelectItem>
@@ -350,7 +331,7 @@ export function SafetyCaseDetailsPanel({
             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
               Level (Pillar)
             </label>
-            <Select value={detailLevelId} onValueChange={setDetailLevelId}>
+            <Select value={detailLevelId?.toString()} onValueChange={(val) => setDetailLevelId(Number(val))}>
               <SelectTrigger className="h-[34px] text-xs bg-background border">
                 <SelectValue placeholder="Select Level" />
               </SelectTrigger>
@@ -370,8 +351,8 @@ export function SafetyCaseDetailsPanel({
               Parent Node
             </label>
             <Select
-              value={detailParentId}
-              onValueChange={setDetailParentId}
+              value={detailParentId?.toString() || "none"}
+              onValueChange={(val) => setDetailParentId(Number(val))}
               disabled={isTopGoal}
             >
               <SelectTrigger className="h-[34px] text-xs bg-background border">
@@ -395,24 +376,35 @@ export function SafetyCaseDetailsPanel({
         <div className="pt-2 border-t space-y-2">
           <div className="flex items-center justify-between">
             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <FontAwesomeIcon icon={faComment} className="h-3 w-3 text-amber-500" />
+              <FontAwesomeIcon
+                icon={faComment}
+                className="h-3 w-3 text-amber-500"
+              />
               Comments ({comments.length})
             </label>
           </div>
 
           {isLoadingComments ? (
-            <p className="text-[11px] text-muted-foreground py-2 text-center">Loading comments...</p>
+            <p className="text-[11px] text-muted-foreground py-2 text-center">
+              Loading comments...
+            </p>
           ) : commentsError ? (
             <p className="text-[11px] text-destructive py-1">{commentsError}</p>
           ) : comments.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground italic py-1">No comments for this node.</p>
+            <p className="text-[11px] text-muted-foreground italic py-1">
+              No comments for this node.
+            </p>
           ) : (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {comments.map((c) => (
-                <div key={c.id} className="p-2 rounded border bg-muted/30 space-y-1 text-xs">
+                <div
+                  key={c.id}
+                  className="p-2 rounded border bg-muted/30 space-y-1 text-xs"
+                >
                   <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                     <span className="font-semibold text-foreground">
-                      {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                      {c.user_name ||
+                        (c.created_by ? `User #${c.created_by}` : "Commenter")}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {c.block_reason && (
@@ -446,11 +438,11 @@ export function SafetyCaseDetailsPanel({
         <Button
           variant="secondary"
           size="sm"
-          onClick={handleSubmitForReview}
-          disabled={isSavingDetail || detailStatus === "READY_FOR_VERIFICATION"}
+          onClick={handleReadyForVerification}
+          disabled={detailStatusId === readyForVerificationStatus?.id || isSavingDetail}
           title="Submit this node for verification review"
         >
-          Submit for Review
+          Ready for Verification
         </Button>
         <div className="flex gap-2">
           <Button
@@ -461,11 +453,7 @@ export function SafetyCaseDetailsPanel({
           >
             Cancel
           </Button>
-          <Button
-            size="sm"
-            onClick={handleSave}
-            disabled={isSavingDetail}
-          >
+          <Button size="sm" onClick={handleSave} disabled={isSavingDetail}>
             {isSavingDetail ? "Saving..." : "Save"}
           </Button>
         </div>

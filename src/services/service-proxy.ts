@@ -7,6 +7,8 @@ import * as safetyCaseLayoutService from "./safety-case-layout-service";
 import * as safetyCaseCommentService from "./safety-case-comment-service";
 import * as gsnService from "./gsn-service";
 import * as safetyCaseStatusService from "./safety-case-status-service";
+import * as safetyCaseReportService from "./safety-case-report-service";
+import * as safetyCaseReportNodeService from "./safety-case-report-node-service";
 
 // Combine all known service modules into a single object
 const allServices = {
@@ -19,6 +21,8 @@ const allServices = {
   ...safetyCaseCommentService,
   ...gsnService,
   ...safetyCaseStatusService,
+  ...safetyCaseReportService,
+  ...safetyCaseReportNodeService,
 };
 
 /**
