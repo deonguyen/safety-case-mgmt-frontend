@@ -6,7 +6,6 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import ReactFlow, {
@@ -29,8 +28,6 @@ import ReactFlow, {
   getStraightPath,
 } from "reactflow";
 import "reactflow/dist/style.css";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTrash } from "@fortawesome/free-solid-svg-icons";
 import { nodeTypes } from "./gsn-node";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -266,13 +263,7 @@ function DecoratedGsnNode(props: any) {
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
 
   return (
-    <div
-      className={`relative group ${
-        isReadyForVerification && !data?.isDimmed
-          ? "ring-2 ring-emerald-500 ring-offset-2 ring-offset-background rounded-md shadow-emerald-500/30 shadow-lg scale-[1.02] z-10"
-          : ""
-      }`}
-    >
+    <div className="relative group">
       <OriginalGsnNode {...props} />
 
       {/* Ready for Verification Badge */}
@@ -622,8 +613,8 @@ export function layoutSafetyCases(
   elements: GsnElementModel[] = [],
   savedPositions?: Record<string, { x: number; y: number }> | null,
   savedEdges?: Edge[] | null,
-  readyStatusIds?: Set<number>,
-  filterReadyOnly: boolean = true,
+  readyStatusIds: Set<number> = new Set(),
+  filterReadyOnly: boolean = false,
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -701,7 +692,6 @@ export function layoutSafetyCases(
       }),
   );
 
-  // Helper to inherit level_id from parent if not set
   const getEffectiveLevelId = (node: SafetyCaseModel): number | string | null | undefined => {
     if (node.level_id !== null && node.level_id !== undefined) {
       return node.level_id;
@@ -726,7 +716,6 @@ export function layoutSafetyCases(
     return null;
   };
 
-  // Calculate hierarchical nested depth for each node
   const depthMap = new Map<string, number>();
   const calculateDepth = (nodeId: string, visited = new Set<string>()): number => {
     if (depthMap.has(nodeId)) return depthMap.get(nodeId)!;
@@ -823,8 +812,6 @@ export function layoutSafetyCases(
 
   const NODE_Y_STEP = 180;
   const ROW_GAP = 60;
-
-  // Group non-top nodes by depth
   const depthGroups = new Map<number, SafetyCaseModel[]>();
   const minPillarDepth = hasTopStructure ? 2 : 0;
   let maxDepth = minPillarDepth;
@@ -840,9 +827,7 @@ export function layoutSafetyCases(
       codeUpper === "C0" ||
       codeUpper === "A0" ||
       codeUpper === "J0" ||
-      (Boolean(topGoal) &&
-        String(node.parent_id) === String(topGoal?.id) &&
-        isContextual);
+      (Boolean(topGoal) && String(node.parent_id) === String(topGoal?.id) && isContextual);
     const isTopStrategy =
       codeUpper === "S0" ||
       (Boolean(topGoal) &&
@@ -850,39 +835,30 @@ export function layoutSafetyCases(
         elementInfo.type === "strategy" &&
         !effectiveLevelId);
 
-    if (isTopGoal || isTopContext || isTopStrategy) {
-      return;
-    }
+    if (isTopGoal || isTopContext || isTopStrategy) return;
 
     const d = depthMap.get(String(node.id)) ?? minPillarDepth;
     if (d > maxDepth) maxDepth = d;
-    if (!depthGroups.has(d)) {
-      depthGroups.set(d, []);
-    }
+    if (!depthGroups.has(d)) depthGroups.set(d, []);
     depthGroups.get(d)!.push(node);
   });
 
-  // Calculate base Y for each row (nested depth)
   const rowBaseY = new Map<number, number>();
   let currentY = hasTopStructure ? 380 : 60;
 
   for (let d = minPillarDepth; d <= maxDepth; d++) {
     rowBaseY.set(d, currentY);
     const nodesAtDepth = depthGroups.get(d) || [];
-
     const colCounts = new Map<string, number>();
     nodesAtDepth.forEach((n) => {
       const effLevel = getEffectiveLevelId(n);
       const { colKey } = getNodeColumn(n, effLevel);
       colCounts.set(colKey, (colCounts.get(colKey) || 0) + 1);
     });
-
-    const maxColCount =
-      colCounts.size > 0 ? Math.max(...Array.from(colCounts.values())) : 1;
+    const maxColCount = colCounts.size > 0 ? Math.max(...Array.from(colCounts.values())) : 1;
     currentY += maxColCount * NODE_Y_STEP + ROW_GAP;
   }
 
-  // Position top goal, context, and strategy with balanced left/right distribution
   let topContextLeftCount = 0;
   let topContextRightCount = 0;
   const leftContextX = centerX - PILLAR_COLUMN_WIDTH;
@@ -899,9 +875,7 @@ export function layoutSafetyCases(
       codeUpper === "C0" ||
       codeUpper === "A0" ||
       codeUpper === "J0" ||
-      (Boolean(topGoal) &&
-        String(node.parent_id) === String(topGoal?.id) &&
-        isContextual);
+      (Boolean(topGoal) && String(node.parent_id) === String(topGoal?.id) && isContextual);
     const isTopStrategy =
       codeUpper === "S0" ||
       (Boolean(topGoal) &&
@@ -912,11 +886,8 @@ export function layoutSafetyCases(
     if (isTopGoal) {
       positionMap.set(String(node.id), { x: centerX, y: 40 });
     } else if (isTopContext) {
-      // Distribute top contexts symmetrically on left and right of G0/S0
       const canPlaceLeft = leftContextX >= 40;
-      const placeOnLeft =
-        canPlaceLeft && topContextLeftCount <= topContextRightCount;
-
+      const placeOnLeft = canPlaceLeft && topContextLeftCount <= topContextRightCount;
       if (placeOnLeft) {
         positionMap.set(String(node.id), {
           x: leftContextX,
@@ -935,18 +906,14 @@ export function layoutSafetyCases(
     }
   });
 
-  // Position nested nodes level by level (rows) and pillar by pillar (columns)
   for (let d = minPillarDepth; d <= maxDepth; d++) {
     const nodesAtDepth = depthGroups.get(d) || [];
     const baseY = rowBaseY.get(d) ?? (hasTopStructure ? 380 : 60);
-
     const colMapInDepth = new Map<string, SafetyCaseModel[]>();
     nodesAtDepth.forEach((n) => {
       const effLevel = getEffectiveLevelId(n);
       const { colKey } = getNodeColumn(n, effLevel);
-      if (!colMapInDepth.has(colKey)) {
-        colMapInDepth.set(colKey, []);
-      }
+      if (!colMapInDepth.has(colKey)) colMapInDepth.set(colKey, []);
       colMapInDepth.get(colKey)!.push(n);
     });
 
@@ -954,7 +921,6 @@ export function layoutSafetyCases(
       colNodes.sort((a, b) => {
         const parentPosA = a.parent_id ? positionMap.get(String(a.parent_id)) : undefined;
         const parentPosB = b.parent_id ? positionMap.get(String(b.parent_id)) : undefined;
-
         if (parentPosA && parentPosB) {
           if (parentPosA.y !== parentPosB.y) return parentPosA.y - parentPosB.y;
           if (parentPosA.x !== parentPosB.x) return parentPosA.x - parentPosB.x;
@@ -963,7 +929,6 @@ export function layoutSafetyCases(
         } else if (!parentPosA && parentPosB) {
           return 1;
         }
-
         return String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, {
           numeric: true,
         });
@@ -978,8 +943,7 @@ export function layoutSafetyCases(
     });
   }
 
-  // Apply custom saved positions only if they exist and match current diagram nodes.
-  // Otherwise, retain the default algorithmic layout generated above.
+  // Apply custom saved positions from database layout
   const hasMatchingPositions = Boolean(
     savedPositions &&
       Object.keys(savedPositions).length > 0 &&
@@ -991,6 +955,21 @@ export function layoutSafetyCases(
   );
 
   if (hasMatchingPositions && savedPositions) {
+    nodes.forEach((n) => {
+      const pos =
+        savedPositions[String(n.id)] ||
+        (n.code ? savedPositions[n.code] : undefined);
+      if (
+        pos &&
+        typeof pos.x === "number" &&
+        !isNaN(pos.x) &&
+        typeof pos.y === "number" &&
+        !isNaN(pos.y)
+      ) {
+        positionMap.set(String(n.id), pos);
+      }
+    });
+
     Object.entries(savedPositions).forEach(([id, pos]) => {
       if (
         pos &&
@@ -999,26 +978,19 @@ export function layoutSafetyCases(
         typeof pos.y === "number" &&
         !isNaN(pos.y)
       ) {
-        positionMap.set(id, pos);
-        const matchedByCode = nodes.find((n) => n.code === id);
-        if (matchedByCode) {
-          positionMap.set(String(matchedByCode.id), pos);
+        if (!positionMap.has(id)) {
+          positionMap.set(id, pos);
         }
       }
     });
   }
 
-  const hasReadyNodes =
-    filterReadyOnly &&
-    nodes.some(
-      (n) => resolveNodeDecorators(n, readyStatusIds).isReadyForVerification,
-    );
-
   const flowNodes: Node[] = nodes.map((node) => {
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification } = resolveNodeDecorators(node, readyStatusIds);
+    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification } =
+      resolveNodeDecorators(node, readyStatusIds);
     const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -1046,8 +1018,6 @@ export function layoutSafetyCases(
         : node.name
       : node.code || `SC-${node.id}`;
 
-    const isDimmed = hasReadyNodes ? !isReadyForVerification : false;
-
     return {
       id: String(node.id),
       type: "gsnNode",
@@ -1064,7 +1034,6 @@ export function layoutSafetyCases(
         isUninstantiated,
         isDefeated,
         isReadyForVerification,
-        isDimmed,
       },
     };
   });
@@ -1093,7 +1062,6 @@ export function layoutSafetyCases(
       let targetHandle: string;
 
       if (isContext) {
-        // Context, Assumption, Justification: use side connectors
         if (sourcePos && targetPos) {
           if (targetPos.x < sourcePos.x) {
             sourceHandle = "source-left";
@@ -1110,18 +1078,9 @@ export function layoutSafetyCases(
           targetHandle = "target-right";
         }
       } else {
-        // Goal, Strategy, Solution: use bottom/top connectors
         sourceHandle = "source-bottom";
         targetHandle = "target-top";
       }
-
-      const sourceNode = nodeById.get(sourceId);
-      const isSourceReady = sourceNode
-        ? resolveNodeDecorators(sourceNode, readyStatusIds).isReadyForVerification
-        : false;
-      const isTargetReady = resolveNodeDecorators(n, readyStatusIds).isReadyForVerification;
-      const isConnectedToReady = isSourceReady || isTargetReady;
-      const edgeDimmed = hasReadyNodes && !isConnectedToReady;
 
       return {
         id: `e-${sourceId}-${targetId}`,
@@ -1134,8 +1093,6 @@ export function layoutSafetyCases(
           stroke: isEdgeDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
           strokeWidth: isEdgeDefeated ? 2.5 : 2,
           strokeDasharray: isEdgeDefeated ? "4 3" : isContext ? "5 5" : undefined,
-          opacity: edgeDimmed ? 0.15 : 1,
-          filter: edgeDimmed ? "blur(1px)" : undefined,
         },
         data: {
           isContext,
@@ -1169,27 +1126,7 @@ export function layoutSafetyCases(
   if (savedEdges && Array.isArray(savedEdges)) {
     const validSavedEdges = savedEdges.filter(
       (e) => validNodeIds.has(String(e.source)) && validNodeIds.has(String(e.target)),
-    ).map((e) => {
-      if (!hasReadyNodes) return e;
-      const sourceNode = nodeById.get(String(e.source));
-      const targetNode = nodeById.get(String(e.target));
-      const isSourceReady = sourceNode
-        ? resolveNodeDecorators(sourceNode, readyStatusIds).isReadyForVerification
-        : false;
-      const isTargetReady = targetNode
-        ? resolveNodeDecorators(targetNode, readyStatusIds).isReadyForVerification
-        : false;
-      const isConnectedToReady = isSourceReady || isTargetReady;
-      return {
-        ...e,
-        style: {
-          ...e.style,
-          opacity: isConnectedToReady ? 1 : 0.15,
-          filter: isConnectedToReady ? undefined : "blur(1px)",
-        },
-      };
-    });
-
+    );
     const savedEndpointSet = new Set(
       validSavedEdges.map((e) => `${e.source}->${e.target}`),
     );
@@ -1210,43 +1147,32 @@ export function layoutSafetyCases(
   return { flowNodes, flowEdges: resolvedEdges };
 }
 
-interface SafetyCaseDiagramProps {
+interface SafetyCaseReportDiagramProps {
   safetyCases: SafetyCaseModel[];
   levels?: SafetyCaseLevelModel[];
   elements?: GsnElementModel[];
-  onNodeClick?: (safetyCase: SafetyCaseModel) => void;
-  onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   storageKey?: string;
   projectId: number;
-  onSaveLayout?: (
-    positions: Record<string, { x: number; y: number }>,
-    edges?: Edge[],
-  ) => void;
-  onConnect?: (connection: Connection) => void;
-  onEdgesDelete?: (edges: Edge[]) => void;
+  onNodeClick?: (safetyCase: SafetyCaseModel) => void;
 }
 
-export interface SafetyCaseDiagramRef {
+export interface SafetyCaseReportDiagramRef {
   saveLayout: () => Promise<void>;
   loadLayout: () => void;
   resetAutoLayout: () => Promise<void>;
 }
 
-export const SafetyCaseDiagram = forwardRef<
-  SafetyCaseDiagramRef,
-  SafetyCaseDiagramProps
+export const SafetyCaseReportDiagram = forwardRef<
+  SafetyCaseReportDiagramRef,
+  SafetyCaseReportDiagramProps
 >(function SafetyCaseDiagram(
   {
     safetyCases,
     levels: propLevels,
     elements: propElements,
-    onNodeClick,
-    onNodeContextMenu,
     storageKey = "safety_case_diagram_layout",
     projectId: propProjectId,
-    onSaveLayout,
-    onConnect: onConnectProp,
-    onEdgesDelete: onEdgesDeleteProp,
+    onNodeClick,
   },
   ref,
 ) {
@@ -1268,14 +1194,6 @@ export const SafetyCaseDiagram = forwardRef<
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [filterReadyOnly, setFilterReadyOnly] = useState<boolean>(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const edgeMenuRef = useRef<HTMLDivElement>(null);
-  const [edgeMenu, setEdgeMenu] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    sourceTitle: string;
-    targetTitle: string;
-  } | null>(null);
 
   useEffect(() => {
     if (propLevels && propLevels.length > 0) {
@@ -1356,77 +1274,68 @@ export const SafetyCaseDiagram = forwardRef<
     return ids;
   }, [statuses]);
 
-  useEffect(() => {
-    if (!edgeMenu) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (edgeMenuRef.current && edgeMenuRef.current.contains(e.target as globalThis.Node)) {
-        return;
-      }
-      setEdgeMenu(null);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEdgeMenu(null);
-    };
-
-    const timer = setTimeout(() => {
-      window.addEventListener("click", handleClickOutside);
-      window.addEventListener("contextmenu", handleClickOutside);
-    }, 0);
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("click", handleClickOutside);
-      window.removeEventListener("contextmenu", handleClickOutside);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [edgeMenu]);
-
   // Load saved layout from database
   const loadLayoutFromBackend = useCallback(async (showFeedback = false) => {
     if (!effectiveProjectId) return;
     setIsLoadingLayout(true);
     try {
-      const res = await getSafetyCaseLayouts(
-        effectiveProjectId,
-        undefined,
-        100,
-        undefined,
-      );
-      const layouts = res.safetyCaseLayouts || [];
+      let layouts: SafetyCaseLayoutModel[] = [];
 
-      // Match by exact storageKey or fall back to standard safety case diagram layouts for this project
+      // Query layouts from database: check both report-specific layouts and base safety case layouts
+      try {
+        const resNull = await getSafetyCaseLayouts(
+          effectiveProjectId,
+          undefined,
+          100,
+          null,
+        );
+        if (resNull?.safetyCaseLayouts && resNull.safetyCaseLayouts.length > 0) {
+          layouts = [...resNull.safetyCaseLayouts];
+        }
+      } catch (err) {
+        console.warn("getSafetyCaseLayouts with null filter failed:", err);
+      }
+
+      try {
+        const resAll = await getSafetyCaseLayouts(
+          effectiveProjectId,
+          undefined,
+          100,
+          undefined,
+        );
+        if (resAll?.safetyCaseLayouts && resAll.safetyCaseLayouts.length > 0) {
+          const existingIds = new Set(layouts.map((l) => l.id));
+          resAll.safetyCaseLayouts.forEach((l) => {
+            if (!existingIds.has(l.id)) {
+              layouts.push(l);
+            }
+          });
+        }
+      } catch (err) {
+        console.warn("getSafetyCaseLayouts general fetch failed:", err);
+      }
+
+      const projectMatches = (l: SafetyCaseLayoutModel) =>
+        effectiveProjectId !== undefined
+          ? (l as any).project_id === effectiveProjectId ||
+            Number((l as any).project_id) === Number(effectiveProjectId)
+          : true;
+
+      // Match by exact storageKey or fall back to project's saved safety case diagram layout
       const matched =
-        (storageKey
-          ? layouts.find(
-              (l) =>
-                l.name === storageKey &&
-                (effectiveProjectId !== undefined
-                  ? (l as any).project_id === effectiveProjectId ||
-                    Number((l as any).project_id) === effectiveProjectId
-                  : true),
-            ) || layouts.find((l) => l.name === storageKey)
-          : null) ||
+        (storageKey ? layouts.find((l) => l.name === storageKey && projectMatches(l)) : null) ||
+        (storageKey ? layouts.find((l) => l.name === storageKey) : null) ||
         layouts.find(
-          (l) =>
-            l.name === "safety_case_diagram_layout" &&
-            (effectiveProjectId !== undefined
-              ? (l as any).project_id === effectiveProjectId ||
-                Number((l as any).project_id) === effectiveProjectId
-              : true),
+          (l) => l.name === `safety_case_diagram_layout_${effectiveProjectId}` && projectMatches(l),
         ) ||
-        layouts.find((l) => l.name === "safety_case_diagram_layout") ||
         layouts.find(
           (l) => l.name === `safety_case_diagram_layout_${effectiveProjectId}`,
         ) ||
         layouts.find(
-          (l) =>
-            (l as any).project_id === effectiveProjectId ||
-            Number((l as any).project_id) === effectiveProjectId,
+          (l) => l.name === "safety_case_diagram_layout" && projectMatches(l),
         ) ||
+        layouts.find((l) => l.name === "safety_case_diagram_layout") ||
+        layouts.find(projectMatches) ||
         layouts[0] ||
         null;
 
@@ -1448,8 +1357,8 @@ export const SafetyCaseDiagram = forwardRef<
       if (typeof window !== "undefined" && window.localStorage) {
         const localKeys = [
           storageKey,
-          "safety_case_diagram_layout",
           `safety_case_diagram_layout_${effectiveProjectId}`,
+          "safety_case_diagram_layout",
         ].filter(Boolean) as string[];
 
         for (const key of localKeys) {
@@ -1490,6 +1399,32 @@ export const SafetyCaseDiagram = forwardRef<
   useEffect(() => {
     loadLayoutFromBackend(false);
   }, [loadLayoutFromBackend]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      saveLayout: async () => {},
+      loadLayout: () => {
+        loadLayoutFromBackend(true);
+      },
+      resetAutoLayout: async () => {
+        setSavedPositions(null);
+        setSavedEdges(null);
+      },
+    }),
+    [loadLayoutFromBackend],
+  );
+
+  const handleNodeClick = useCallback(
+    (_event: React.MouseEvent, flowNode: Node) => {
+      setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
+      const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
+      if (matched && onNodeClick) {
+        onNodeClick(matched);
+      }
+    },
+    [safetyCases, onNodeClick],
+  );
 
   useEffect(() => {
     const { flowNodes, flowEdges } = layoutSafetyCases(
@@ -1576,445 +1511,6 @@ export const SafetyCaseDiagram = forwardRef<
     });
   }, [selectedNodeId, filterReadyOnly]);
 
-  const handleSaveLayout = useCallback(async () => {
-    const currentPositions: Record<string, { x: number; y: number }> = {};
-    nodes.forEach((n) => {
-      currentPositions[n.id] = { ...n.position };
-    });
-
-    const currentEdges: Edge[] = edges.map((e) => {
-      const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
-      return {
-        id: e.id,
-        source: String(e.source),
-        target: String(e.target),
-        sourceHandle: e.sourceHandle || undefined,
-        targetHandle: e.targetHandle || undefined,
-        type: e.type || "gsnEdge",
-        style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : undefined,
-        markerEnd: e.markerEnd,
-        data: {
-          isContext: Boolean(e.data?.isContext),
-          isDefeated: Boolean(e.data?.isDefeated),
-          isChoice: Boolean(e.data?.isChoice),
-          choiceLabel: e.data?.choiceLabel,
-          isOptional: Boolean(e.data?.isOptional),
-          multiplicity: e.data?.multiplicity,
-          connectorType: e.data?.connectorType || "bezier",
-        },
-      };
-    });
-
-    if (!effectiveProjectId) {
-      setStatusMsg("Project ID is required to save layout");
-      return;
-    }
-
-    setIsSavingLayout(true);
-    setStatusMsg("Saving layout...");
-
-    const layoutDataToSave = {
-      ...currentPositions,
-      positions: currentPositions,
-      nodes: currentPositions,
-      edges: currentEdges,
-    };
-
-    try {
-      setSavedPositions(currentPositions);
-      setSavedEdges(currentEdges);
-      if (onSaveLayout) {
-        onSaveLayout(currentPositions, currentEdges);
-      }
-
-      // Check if layout record exists on backend to update or create
-      let activeRecord = layoutRecord;
-      if (!activeRecord) {
-        const checkRes = await getSafetyCaseLayouts(
-          effectiveProjectId,
-          undefined,
-          undefined,
-          null,
-        );
-        activeRecord =
-          checkRes.safetyCaseLayouts?.find(
-            (l) =>
-              l.name === storageKey &&
-              (effectiveProjectId !== undefined
-                ? (l as any).project_id === effectiveProjectId ||
-                  Number((l as any).project_id) === effectiveProjectId
-                : true),
-          ) ||
-          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) ||
-          null;
-      }
-
-      if (activeRecord && activeRecord.id) {
-        const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
-          layout: layoutDataToSave as any,
-          project_id: effectiveProjectId,
-        } as any);
-        if (updateRes.success && updateRes.safetyCaseLayout) {
-          setLayoutRecord(updateRes.safetyCaseLayout);
-          setStatusMsg("Layout saved to database!");
-        } else {
-          setStatusMsg(updateRes.error || "Failed to update layout");
-        }
-      } else {
-        const createRes = await createSafetyCaseLayout({
-          name: storageKey,
-          layout: layoutDataToSave as any,
-          project_id: effectiveProjectId,
-        } as any);
-        if (createRes.success && createRes.safetyCaseLayout) {
-          setLayoutRecord(createRes.safetyCaseLayout);
-          setStatusMsg("Layout saved to database!");
-        } else {
-          setStatusMsg(createRes.error || "Failed to create layout");
-        }
-      }
-    } catch (e) {
-      console.error("Failed to save layout to backend:", e);
-      setStatusMsg("Failed to save to database");
-    } finally {
-      setIsSavingLayout(false);
-      setTimeout(() => setStatusMsg(null), 2500);
-    }
-  }, [nodes, edges, storageKey, onSaveLayout, layoutRecord, effectiveProjectId]);
-
-  const handleLoadLayout = useCallback(() => {
-    loadLayoutFromBackend(true);
-  }, [loadLayoutFromBackend]);
-
-  const handleResetAutoLayout = useCallback(async () => {
-    if (!effectiveProjectId) return;
-
-    setIsSavingLayout(true);
-    setStatusMsg("Resetting layout...");
-
-    try {
-      let recordToDelete = layoutRecord;
-      if (!recordToDelete && storageKey) {
-        const checkRes = await getSafetyCaseLayouts(
-          effectiveProjectId,
-          undefined,
-          undefined,
-          null,
-        );
-        recordToDelete =
-          checkRes.safetyCaseLayouts?.find(
-            (l) =>
-              l.name === storageKey &&
-              (effectiveProjectId !== undefined
-                ? (l as any).project_id === effectiveProjectId ||
-                  Number((l as any).project_id) === effectiveProjectId
-                : true),
-          ) ||
-          checkRes.safetyCaseLayouts?.find((l) => l.name === storageKey) ||
-          null;
-      }
-
-      if (recordToDelete && recordToDelete.id) {
-        const deleteRes = await deleteSafetyCaseLayout(recordToDelete.id);
-        if (!deleteRes.success) {
-          console.error("Failed to delete layout on backend:", deleteRes.error);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to delete layout on backend:", err);
-    } finally {
-      setLayoutRecord(null);
-      setSavedPositions(null);
-      setSavedEdges(null);
-      const { flowNodes, flowEdges } = layoutSafetyCases(
-        safetyCases,
-        levels,
-        elements,
-        null,
-        null,
-        readyStatusIds,
-        filterReadyOnly,
-      );
-      setNodes(flowNodes);
-      setEdges(flowEdges);
-      setIsSavingLayout(false);
-      setStatusMsg("Auto layout reset");
-      setTimeout(() => setStatusMsg(null), 2500);
-    }
-  }, [
-    layoutRecord,
-    storageKey,
-    effectiveProjectId,
-    safetyCases,
-    levels,
-    elements,
-    readyStatusIds,
-    filterReadyOnly,
-    setNodes,
-    setEdges,
-  ]);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      saveLayout: handleSaveLayout,
-      loadLayout: handleLoadLayout,
-      resetAutoLayout: handleResetAutoLayout,
-    }),
-    [handleSaveLayout, handleLoadLayout, handleResetAutoLayout],
-  );
-
-  const onConnect = useCallback(
-    (params: Connection) => {
-      if (!params.source || !params.target || params.source === params.target) {
-        return;
-      }
-
-      const targetNode = safetyCases.find((sc) => String(sc.id) === params.target);
-      const targetElement = targetNode ? resolveGsnElement(targetNode, elements) : null;
-      const isContext = targetElement ? isContextualElement(targetElement.type) : false;
-
-      const sourceFlowNode = nodes.find((n) => n.id === params.source);
-      const targetFlowNode = nodes.find((n) => n.id === params.target);
-
-      let sourceHandle: string;
-      let targetHandle: string;
-
-      if (isContext) {
-        if (sourceFlowNode && targetFlowNode) {
-          if (targetFlowNode.position.x < sourceFlowNode.position.x) {
-            sourceHandle = params.sourceHandle || "source-left";
-            targetHandle = params.targetHandle || "target-right";
-          } else {
-            sourceHandle = params.sourceHandle || "source-right";
-            targetHandle = params.targetHandle || "target-left";
-          }
-        } else {
-          sourceHandle = params.sourceHandle || "source-left";
-          targetHandle = params.targetHandle || "target-right";
-        }
-      } else {
-        sourceHandle = params.sourceHandle || "source-bottom";
-        targetHandle = params.targetHandle || "target-top";
-      }
-
-      const newEdge: Edge = {
-        ...params,
-        id: `e-${params.source}-${params.target}`,
-        source: params.source,
-        target: params.target,
-        sourceHandle,
-        targetHandle,
-        type: "gsnEdge",
-        style: {
-          stroke: isContext ? "#94a3b8" : "#0284c7",
-          strokeWidth: 2,
-          strokeDasharray: isContext ? "5 5" : undefined,
-        },
-        data: {
-          isContext,
-          isDefeated: false,
-          isChoice: false,
-          isOptional: false,
-          connectorType: "bezier",
-        },
-        markerEnd: isContext
-          ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
-          : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 },
-      };
-
-      setEdges((eds) => addEdge(newEdge, eds));
-      if (onConnectProp) {
-        onConnectProp(params);
-      }
-      setStatusMsg("Connector created");
-      setTimeout(() => setStatusMsg(null), 2500);
-    },
-    [safetyCases, elements, nodes, onConnectProp, setEdges],
-  );
-
-  const isValidConnection = useCallback((connection: Connection) => {
-    if (!connection.source || !connection.target) return false;
-    return connection.source !== connection.target;
-  }, []);
-
-  const handleEdgeClickOrContextMenu = useCallback(
-    (event: React.MouseEvent, edge: Edge) => {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const sourceNode = safetyCases.find((sc) => String(sc.id) === edge.source);
-      const targetNode = safetyCases.find((sc) => String(sc.id) === edge.target);
-
-      const sourceTitle = sourceNode
-        ? sourceNode.code || sourceNode.name || `Node #${sourceNode.id}`
-        : `Node #${edge.source}`;
-      const targetTitle = targetNode
-        ? targetNode.code || targetNode.name || `Node #${targetNode.id}`
-        : `Node #${edge.target}`;
-
-      setEdgeMenu({
-        id: edge.id,
-        x: event.clientX,
-        y: event.clientY,
-        sourceTitle,
-        targetTitle,
-      });
-    },
-    [safetyCases],
-  );
-
-  const handleDeleteEdge = useCallback(
-    (edgeId: string) => {
-      setEdges((eds) => {
-        const edgeToDelete = eds.find((e) => e.id === edgeId);
-        if (edgeToDelete && onEdgesDeleteProp) {
-          onEdgesDeleteProp([edgeToDelete]);
-        }
-        return eds.filter((e) => e.id !== edgeId);
-      });
-      setEdgeMenu(null);
-      setStatusMsg("Connector deleted");
-      setTimeout(() => setStatusMsg(null), 2500);
-    },
-    [onEdgesDeleteProp, setEdges],
-  );
-
-  const handleChangeConnectorRouting = useCallback(
-    (edgeId: string, routingType: "bezier" | "smoothstep" | "straight") => {
-      setEdges((eds) =>
-        eds.map((e) => {
-          if (e.id !== edgeId) return e;
-          return {
-            ...e,
-            data: {
-              ...e.data,
-              connectorType: routingType,
-            },
-          };
-        }),
-      );
-      setStatusMsg(`Connector path set to ${routingType}`);
-      setTimeout(() => setStatusMsg(null), 2000);
-      setEdgeMenu(null);
-    },
-    [setEdges],
-  );
-
-  const handleChangeRelationshipType = useCallback(
-    (edgeId: string, relationshipType: "supportedBy" | "inContextOf") => {
-      setEdges((eds) =>
-        eds.map((e) => {
-          if (e.id !== edgeId) return e;
-          const isContext = relationshipType === "inContextOf";
-          const isDefeated = Boolean(e.data?.isDefeated);
-          const sourceNode = nodes.find((n) => n.id === e.source);
-          const targetNode = nodes.find((n) => n.id === e.target);
-
-          let sourceHandle = e.sourceHandle;
-          let targetHandle = e.targetHandle;
-
-          if (isContext) {
-            if (sourceNode && targetNode && targetNode.position.x < sourceNode.position.x) {
-              sourceHandle = "source-left";
-              targetHandle = "target-right";
-            } else {
-              sourceHandle = "source-right";
-              targetHandle = "target-left";
-            }
-          } else {
-            sourceHandle = "source-bottom";
-            targetHandle = "target-top";
-          }
-
-          return {
-            ...e,
-            sourceHandle,
-            targetHandle,
-            style: {
-              ...e.style,
-              stroke: isDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
-              strokeWidth: isDefeated ? 2.5 : 2,
-              strokeDasharray: isDefeated ? "4 3" : isContext ? "5 5" : undefined,
-            },
-            markerEnd: isDefeated
-              ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
-              : isContext
-              ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
-              : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 },
-            data: {
-              ...e.data,
-              isContext,
-              choiceLabel: isContext ? undefined : e.data?.choiceLabel,
-            },
-          };
-        }),
-      );
-      setStatusMsg(`Relationship set to ${relationshipType === "supportedBy" ? "SupportedBy" : "InContextOf"}`);
-      setTimeout(() => setStatusMsg(null), 2000);
-      setEdgeMenu(null);
-    },
-    [nodes, setEdges],
-  );
-
-  const handleEdgesDelete = useCallback(
-    (deletedEdges: Edge[]) => {
-      if (onEdgesDeleteProp) {
-        onEdgesDeleteProp(deletedEdges);
-      }
-      setStatusMsg("Connector deleted");
-      setTimeout(() => setStatusMsg(null), 2500);
-    },
-    [onEdgesDeleteProp],
-  );
-
-  const handleNodeClick = useCallback(
-    (event: React.MouseEvent, flowNode: Node) => {
-      setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
-      const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
-      if (matched && onNodeClick) {
-        onNodeClick(matched);
-      }
-    },
-    [safetyCases, onNodeClick],
-  );
-
-  const handleNodeContextMenu = useCallback(
-    (event: React.MouseEvent, flowNode: Node) => {
-      event.preventDefault();
-      setSelectedNodeId(flowNode.id);
-      const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
-      if (matched && onNodeContextMenu) {
-        onNodeContextMenu(matched, event);
-      }
-    },
-    [safetyCases, onNodeContextMenu],
-  );
-
-  const handlePaneClick = useCallback(() => {
-    setSelectedNodeId(null);
-  }, []);
-
-  const currentEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
-  const currentRouting =
-    (currentEdge?.data?.connectorType as string) || "bezier";
-  const currentRelationship = currentEdge?.data?.isContext ? "inContextOf" : "supportedBy";
-
-  const edgeMenuTop = Math.max(
-    10,
-    Math.min(
-      edgeMenu?.y ?? 0,
-      (typeof window !== "undefined" ? window.innerHeight : 800) - 340,
-    ),
-  );
-  const edgeMenuLeft = Math.max(
-    10,
-    Math.min(
-      edgeMenu?.x ?? 0,
-      (typeof window !== "undefined" ? window.innerWidth : 1200) - 240,
-    ),
-  );
-
   return (
     <ReactFlow
       nodes={nodes}
@@ -2022,13 +1518,6 @@ export const SafetyCaseDiagram = forwardRef<
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       onNodeClick={handleNodeClick}
-      onNodeContextMenu={handleNodeContextMenu}
-      onPaneClick={handlePaneClick}
-      onEdgeClick={handleEdgeClickOrContextMenu}
-      onEdgeContextMenu={handleEdgeClickOrContextMenu}
-      onEdgesDelete={handleEdgesDelete}
-      onConnect={onConnect}
-      isValidConnection={isValidConnection}
       connectionMode={ConnectionMode.Loose}
       deleteKeyCode={["Backspace", "Delete"]}
       defaultEdgeOptions={{
@@ -2106,23 +1595,6 @@ export const SafetyCaseDiagram = forwardRef<
         <span className="flex items-center gap-1" title="Cardinality / multiplicity range">
           <span className="font-mono text-[10px] px-1 rounded border border-border">0..*</span> Mult
         </span>
-        <span className="h-3 w-px bg-border inline-block" />
-        <button
-          type="button"
-          onClick={() => setFilterReadyOnly((prev) => !prev)}
-          className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-            filterReadyOnly
-              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 shadow-xs"
-              : "bg-muted/50 text-muted-foreground border-transparent hover:bg-muted"
-          }`}
-          title="Toggle spotlight: highlight Ready for Verification nodes and blur others"
-        >
-          <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-300 animate-pulse inline-block" />
-          <span>Ready for Verification</span>
-          <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-background border">
-            {filterReadyOnly ? "Spotlight ON" : "ALL"}
-          </span>
-        </button>
       </Panel>
       {statusMsg && (
         <Panel
@@ -2132,95 +1604,8 @@ export const SafetyCaseDiagram = forwardRef<
           {statusMsg}
         </Panel>
       )}
-      {edgeMenu && (
-        <div
-          ref={edgeMenuRef}
-          style={{ top: `${edgeMenuTop}px`, left: `${edgeMenuLeft}px` }}
-          className="fixed z-50 min-w-[200px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1.5 text-xs select-none"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="px-3 py-1.5 font-semibold text-muted-foreground border-b border-border/50 truncate max-w-[240px]">
-            {edgeMenu.sourceTitle} → {edgeMenu.targetTitle}
-          </div>
-
-          <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            Relationship Type
-          </div>
-          <button
-            type="button"
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
-              currentRelationship === "supportedBy" ? "font-semibold text-primary bg-primary/5" : ""
-            }`}
-            onClick={() => handleChangeRelationshipType(edgeMenu.id, "supportedBy")}
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-0.5 bg-sky-500 inline-block" />
-              <span>SupportedBy</span>
-            </div>
-            {currentRelationship === "supportedBy" && <span className="text-[10px] text-primary">✓</span>}
-          </button>
-          <button
-            type="button"
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
-              currentRelationship === "inContextOf" ? "font-semibold text-primary bg-primary/5" : ""
-            }`}
-            onClick={() => handleChangeRelationshipType(edgeMenu.id, "inContextOf")}
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-0.5 border-t border-dashed border-slate-400 inline-block" />
-              <span>InContextOf</span>
-            </div>
-            {currentRelationship === "inContextOf" && <span className="text-[10px] text-primary">✓</span>}
-          </button>
-
-          <div className="border-t border-border/50 my-1" />
-
-          <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            Routing Style
-          </div>
-          <button
-            type="button"
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
-              currentRouting === "bezier" ? "font-semibold text-primary bg-primary/5" : ""
-            }`}
-            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "bezier")}
-          >
-            <span>Bezier (Curved)</span>
-            {currentRouting === "bezier" && <span className="text-[10px] text-primary">✓</span>}
-          </button>
-          <button
-            type="button"
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
-              currentRouting === "smoothstep" ? "font-semibold text-primary bg-primary/5" : ""
-            }`}
-            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "smoothstep")}
-          >
-            <span>Smooth Step (Rounded)</span>
-            {currentRouting === "smoothstep" && <span className="text-[10px] text-primary">✓</span>}
-          </button>
-          <button
-            type="button"
-            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer hover:bg-accent hover:text-accent-foreground ${
-              currentRouting === "straight" ? "font-semibold text-primary bg-primary/5" : ""
-            }`}
-            onClick={() => handleChangeConnectorRouting(edgeMenu.id, "straight")}
-          >
-            <span>Straight</span>
-            {currentRouting === "straight" && <span className="text-[10px] text-primary">✓</span>}
-          </button>
-
-          <div className="border-t border-border/50 my-1" />
-
-          <button
-            type="button"
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-destructive hover:bg-destructive/10 text-left transition-colors cursor-pointer"
-            onClick={() => handleDeleteEdge(edgeMenu.id)}
-          >
-            <FontAwesomeIcon icon={faTrash} className="h-3 w-3" />
-            <span>Delete Connector</span>
-          </button>
-        </div>
-      )}
     </ReactFlow>
   );
 });
+
+export { SafetyCaseReportDiagram as SafetyCaseDiagram };

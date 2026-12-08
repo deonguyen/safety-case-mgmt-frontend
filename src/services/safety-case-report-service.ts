@@ -155,6 +155,15 @@ export async function createSafetyCaseReport(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
+  const cookieStore = await cookies();
+  const userIdCookie = cookieStore.get("user_id")?.value;
+  const userId = userIdCookie ? Number(userIdCookie) : undefined;
+  reportData.created_at = new Date();
+  reportData.updated_at = new Date();
+  reportData.created_by = userId;
+  reportData.updated_by = userId;
+  reportData.reporter_id = userId;
+
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereports/`, {
       method: "POST",
@@ -195,6 +204,12 @@ export async function updateSafetyCaseReport(
   if (authHeader.error) {
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
+
+  const cookieStore = await cookies();
+  const userIdCookie = cookieStore.get("user_id")?.value;
+  const userId = userIdCookie ? Number(userIdCookie) : undefined;
+  reportData.updated_at = new Date();
+  reportData.updated_by = userId;
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereports/${id}/`, {
