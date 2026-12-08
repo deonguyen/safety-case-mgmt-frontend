@@ -4,11 +4,23 @@ import { useEffect, useState, useCallback } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
-import { getSafetyCaseReports } from "@/src/services/safety-case-report-service";
+import {
+  getSafetyCaseReports,
+  updateSafetyCaseReport,
+} from "@/src/services/safety-case-report-service";
 import { getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
 import { getSafetyCases } from "@/src/services/safety-case-service";
 import { Button } from "@/src/components/ui/button";
-import { FileText, RefreshCw, User, AlertCircle } from "lucide-react";
+import {
+  FileText,
+  RefreshCw,
+  User,
+  AlertCircle,
+  PanelRightClose,
+  PanelRightOpen,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
 
 export default function SafetyCaseReportReviewingClientPage() {
@@ -21,11 +33,15 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [reportSafetyCases, setReportSafetyCases] = useState<SafetyCaseModel[]>(
     [],
   );
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isLoadingDiagram, setIsLoadingDiagram] = useState<boolean>(false);
   const [diagramError, setDiagramError] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(
     null,
   );
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchReports = useCallback(async () => {
     if (!projectId) {
@@ -122,8 +138,55 @@ export default function SafetyCaseReportReviewingClientPage() {
     };
   }, [selectedReport?.id, projectId]);
 
+  const handleUpdateReportStatus = async (status: "APPROVED" | "REJECTED") => {
+    if (!selectedReport) return;
+    setIsUpdatingStatus(true);
+    setActionError(null);
+    try {
+      const payload = {
+        ...selectedReport,
+        status,
+      };
+      const res = await updateSafetyCaseReport(selectedReport.id, payload as any);
+
+      const updatedReport =
+        res.success && res.safetyCaseReport
+          ? res.safetyCaseReport
+          : { ...selectedReport, status };
+
+      setSelectedReport(updatedReport);
+      setReports((prev) =>
+        prev.map((r) => (r.id === updatedReport.id ? updatedReport : r)),
+      );
+      setSuccessMessage(
+        `Safety case report marked as ${status.toLowerCase()} successfully.`,
+      );
+      setTimeout(() => setSuccessMessage(null), 3500);
+    } catch (err) {
+      console.error("Failed to update safety case report status:", err);
+      setActionError(
+        err instanceof Error ? err.message : "Failed to update report status.",
+      );
+      setTimeout(() => setActionError(null), 4000);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4 p-4 h-full">
+      {successMessage && (
+        <div className="p-3 text-xs font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded-md shadow-xs flex items-center gap-2">
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>{successMessage}</span>
+        </div>
+      )}
+      {actionError && (
+        <div className="p-3 text-xs font-semibold text-destructive bg-destructive/10 border border-destructive/20 rounded-md shadow-xs flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight">
@@ -134,6 +197,60 @@ export default function SafetyCaseReportReviewingClientPage() {
             content and details.
           </p>
         </div>
+        <div className="flex items-center gap-2">
+          {selectedReport && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                className={`h-8 px-2.5 text-xs gap-1.5 border-emerald-600 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 ${
+                  (selectedReport as any).status?.toUpperCase() === "APPROVED"
+                    ? "bg-emerald-100 text-emerald-800 font-bold border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-200"
+                    : ""
+                }`}
+                onClick={() => handleUpdateReportStatus("APPROVED")}
+                disabled={isUpdatingStatus}
+                title="Approve this safety case report"
+              >
+                <CheckCircle2 className="size-3.5" />
+                Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className={`h-8 px-2.5 text-xs gap-1.5 border-rose-600 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 ${
+                  (selectedReport as any).status?.toUpperCase() === "REJECTED"
+                    ? "bg-rose-100 text-rose-800 font-bold border-rose-500 dark:bg-rose-900/60 dark:text-rose-200"
+                    : ""
+                }`}
+                onClick={() => handleUpdateReportStatus("REJECTED")}
+                disabled={isUpdatingStatus}
+                title="Reject this safety case report"
+              >
+                <XCircle className="size-3.5" />
+                Reject
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsSidebarOpen((prev) => !prev)}
+            className="gap-1.5 text-xs h-8"
+          >
+            {isSidebarOpen ? (
+              <>
+                <PanelRightClose className="size-3.5" />
+                Hide Reports
+              </>
+            ) : (
+              <>
+                <PanelRightOpen className="size-3.5" />
+                Show Reports
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       <div className="relative w-full h-[650px] min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
@@ -141,40 +258,6 @@ export default function SafetyCaseReportReviewingClientPage() {
         <div className="flex-1 h-full min-w-0 flex flex-col relative">
           {selectedReport ? (
             <>
-              {/* Compact Header Bar */}
-              <div className="px-4 py-2.5 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-base font-bold text-foreground truncate">
-                    {selectedReport.title}
-                  </h2>
-                  {selectedReport.version && (
-                    <span className="px-2 py-0.5 text-xs font-mono font-semibold rounded bg-muted text-muted-foreground border shrink-0">
-                      v{selectedReport.version}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  {selectedReport.reviewer_email && (
-                    <span className="flex items-center gap-1.5">
-                      <User className="size-3.5" />
-                      Reviewer:{" "}
-                      <span className="font-medium text-foreground">
-                        {selectedReport.reviewer_email}
-                      </span>
-                    </span>
-                  )}
-                  {selectedReport.description && (
-                    <span
-                      className="max-w-[320px] truncate italic hidden sm:inline"
-                      title={selectedReport.description}
-                    >
-                      {selectedReport.description}
-                    </span>
-                  )}
-                </div>
-              </div>
-
               {/* Diagram Canvas */}
               <div className="flex-1 w-full min-h-0 relative">
                 {isLoadingDiagram ? (
@@ -210,8 +293,9 @@ export default function SafetyCaseReportReviewingClientPage() {
         </div>
 
         {/* Right Sidebar: Report List */}
-        <div className="w-[320px] md:w-[360px] h-full border-l bg-card flex flex-col z-10 shrink-0 shadow-xs">
-          <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 shrink-0">
+        {isSidebarOpen && (
+          <div className="w-[320px] md:w-[360px] h-full border-l bg-card flex flex-col z-10 shrink-0 shadow-xs">
+            <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 shrink-0">
             <div className="flex items-center gap-2">
               <FileText className="size-4 text-primary shrink-0" />
               <h3 className="font-semibold text-sm">Reports</h3>
@@ -219,18 +303,29 @@ export default function SafetyCaseReportReviewingClientPage() {
                 {reports.length}
               </span>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-              onClick={fetchReports}
-              disabled={isLoading || !projectId}
-              title="Refresh reports"
-            >
-              <RefreshCw
-                className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
-              />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                onClick={fetchReports}
+                disabled={isLoading || !projectId}
+                title="Refresh reports"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
+                />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                onClick={() => setIsSidebarOpen(false)}
+                title="Hide reports panel"
+              >
+                <PanelRightClose className="size-3.5" />
+              </Button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
@@ -274,6 +369,19 @@ export default function SafetyCaseReportReviewingClientPage() {
                           v{report.version}
                         </span>
                       )}
+                      {(report as any).status && (
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
+                            (report as any).status.toUpperCase() === "APPROVED"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : (report as any).status.toUpperCase() === "REJECTED"
+                              ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+                          }`}
+                        >
+                          {(report as any).status.toUpperCase()}
+                        </span>
+                      )}
                     </div>
 
                     {report.reviewer_email && (
@@ -296,6 +404,7 @@ export default function SafetyCaseReportReviewingClientPage() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
