@@ -136,7 +136,7 @@ export default function SafetyCaseReportReviewingClientPage() {
         </div>
       </div>
 
-      <div className="relative w-full flex-1 min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
+      <div className="relative w-full h-[650px] min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
         {/* Main Content View */}
         <div className="flex-1 h-full min-w-0 flex flex-col relative">
           {selectedReport ? (
@@ -176,7 +176,7 @@ export default function SafetyCaseReportReviewingClientPage() {
               </div>
 
               {/* Diagram Canvas */}
-              <div className="flex-1 w-full h-full min-h-0 relative">
+              <div className="flex-1 w-full min-h-0 relative">
                 {isLoadingDiagram ? (
                   <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
                     Loading report diagram...

@@ -110,6 +110,16 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     };
   }, [projectId]);
 
+  const handleOpenCreateReport = () => {
+    setExistingReport(null);
+    setReportTitle("");
+    setReportVersion("1.0.0");
+    setReviewerEmail("");
+    setReportDescription("");
+    setFormError(null);
+    setIsCreateReportOpen(true);
+  };
+
   const handleClosePanel = () => {
     if (isSubmitting) return;
     setIsCreateReportOpen(false);
@@ -152,20 +162,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       // 1. Check existing report: Update if exists, else Create
       let reportId: number;
       let isUpdate = false;
-      let activeReportId = existingReport?.id;
-
-      if (!activeReportId) {
-        const checkRes = await getSafetyCaseReports(projectId).catch(() => ({ safetyCaseReports: [] }));
-        const reports = checkRes.safetyCaseReports || [];
-        const matched =
-          reports.find((r) => Number(r.project_id) === Number(projectId)) ||
-          reports.find((r) => r.title?.trim().toLowerCase() === reportPayload.title.toLowerCase()) ||
-          null;
-        if (matched?.id) {
-          activeReportId = matched.id;
-        }
-      }
-
+      const activeReportId = existingReport?.id;
       if (activeReportId) {
         isUpdate = true;
         const updateRes = await updateSafetyCaseReport(activeReportId, reportPayload);
@@ -364,10 +361,10 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           </p>
         </div>
         <Button
-          onClick={() => setIsCreateReportOpen(true)}
+          onClick={handleOpenCreateReport}
           disabled={isLoading || !projectId}
         >
-          {existingReport ? "Edit Review Report" : "Create Review Report"}
+          Create Review Report
         </Button>
       </div>
 
