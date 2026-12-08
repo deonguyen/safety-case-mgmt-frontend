@@ -27,7 +27,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
-import { SafetyCaseDiagram } from "./safety-case-report-diagram";
+import { SafetyCaseDiagram, parseSavedLayout } from "./safety-case-report-diagram";
 
 export default function CreateSafetyCaseReviewReportClientPage() {
   const { projectId } = useUserSettingContext();
@@ -184,67 +184,129 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         setExistingReport(createRes.safetyCaseReport);
       }
 
-      // 2. Sync safety cases to safety case report nodes (update if existing, create if not)
-      const existingNodesRes = await getSafetyCaseReportNodes(reportId, projectId).catch(() => null);
+      // 2. Map safety case hierarchy to safety case report node hierarchy
+      const existingNodesRes = await getSafetyCaseReportNodes(
+        reportId,
+        projectId,
+      ).catch(() => null);
       const existingReportNodes = existingNodesRes?.safetyCaseReportNodes || [];
-      const existingNodeMap = new Map(
-        existingReportNodes.map((node) => [String(node.id), node]),
-      );
 
-      // Clean up report nodes whose safety cases no longer exist
-      const currentSafetyCaseIds = new Set(safetyCases.map((sc) => String(sc.id)));
+      // Match existing report nodes to current safety cases
+      const matchedExistingMap = new Map<number, SafetyCaseReportNodeModel>();
+      const usedExistingIds = new Set<number>();
+
+      safetyCases.forEach((sc) => {
+        const match = existingReportNodes.find(
+          (rn) =>
+            !usedExistingIds.has(rn.id) &&
+            ((rn as any).safety_case_id === sc.id ||
+              (rn.code &&
+                sc.code &&
+                rn.code.trim().toUpperCase() === sc.code.trim().toUpperCase()) ||
+              rn.id === sc.id),
+        );
+        if (match) {
+          matchedExistingMap.set(sc.id, match);
+          usedExistingIds.add(match.id);
+        }
+      });
+
+      // Delete report nodes whose safety cases no longer exist (clear parent_id first to prevent FK errors)
       const nodesToDelete = existingReportNodes.filter(
-        (node) => node.id && !currentSafetyCaseIds.has(String(node.id)),
+        (rn) => !usedExistingIds.has(rn.id),
       );
       if (nodesToDelete.length > 0) {
         try {
-          await Promise.allSettled(nodesToDelete.map((n) => deleteSafetyCaseReportNode(n.id)));
+          await Promise.allSettled(
+            nodesToDelete.map((n) =>
+              updateSafetyCaseReportNode(n.id, { parent_id: null } as any),
+            ),
+          );
+          await Promise.allSettled(
+            nodesToDelete.map((n) => deleteSafetyCaseReportNode(n.id)),
+          );
         } catch (cleanErr) {
           console.warn("Failed to delete removed report nodes:", cleanErr);
         }
       }
 
-      if (safetyCases.length > 0) {
-        const nodesToCreate: Partial<SafetyCaseReportNodeModel>[] = [];
-        const nodesToUpdate: { id: number; data: Partial<SafetyCaseReportNodeModel> }[] = [];
-
-        safetyCases.forEach((sc) => {
-          const nodePayload: Partial<SafetyCaseReportNodeModel> = {
-            id: sc.id,
-            safety_case_report_id: reportId,
-            project_id: projectId,
-            code: sc.code,
-            name: sc.name,
-            statement: sc.statement,
-            version: reportPayload.version,
-            type_id: sc.type_id,
-            level_id: sc.level_id,
-            status_id: sc.status_id,
-            parent_id: sc.parent_id,
-            owner_id: sc.owner_id,
-          };
-
-          const existing = existingNodeMap.get(String(sc.id));
-          if (existing?.id) {
-            nodesToUpdate.push({ id: existing.id, data: nodePayload });
-          } else {
-            nodesToCreate.push(nodePayload);
-          }
-        });
-
-        if (nodesToUpdate.length > 0) {
-          await Promise.allSettled(
-            nodesToUpdate.map(({ id, data }) => updateSafetyCaseReportNode(id, data)),
-          );
+      // Build topological depth map to process parents before children
+      const scMap = new Map<number, SafetyCaseModel>(
+        safetyCases.map((sc) => [sc.id, sc]),
+      );
+      const getNodeDepth = (
+        sc: SafetyCaseModel,
+        visited = new Set<number>(),
+      ): number => {
+        if (
+          visited.has(sc.id) ||
+          sc.parent_id == null ||
+          !scMap.has(sc.parent_id)
+        ) {
+          return 0;
         }
+        visited.add(sc.id);
+        const parent = scMap.get(sc.parent_id);
+        return parent ? 1 + getNodeDepth(parent, visited) : 0;
+      };
 
-        if (nodesToCreate.length > 0) {
-          const bulkRes = await createSafetyCaseReportNodesBulk(nodesToCreate);
-          if (!bulkRes.success) {
-            await Promise.allSettled(
-              nodesToCreate.map((node) => createSafetyCaseReportNode(node)),
-            );
-          }
+      const depthBuckets = new Map<number, SafetyCaseModel[]>();
+      let maxDepth = 0;
+      safetyCases.forEach((sc) => {
+        const depth = getNodeDepth(sc);
+        if (depth > maxDepth) maxDepth = depth;
+        if (!depthBuckets.has(depth)) {
+          depthBuckets.set(depth, []);
+        }
+        depthBuckets.get(depth)!.push(sc);
+      });
+
+      // Map safetyCase.id -> safetyCaseReportNode.id
+      const scIdToReportNodeId = new Map<number, number>();
+      matchedExistingMap.forEach((rn, scId) => {
+        scIdToReportNodeId.set(scId, rn.id);
+      });
+
+      // Synchronize nodes level-by-level so parent_id is always resolved
+      if (safetyCases.length > 0) {
+        for (let depth = 0; depth <= maxDepth; depth++) {
+          const nodesAtDepth = depthBuckets.get(depth) || [];
+          if (nodesAtDepth.length === 0) continue;
+
+          await Promise.all(
+            nodesAtDepth.map(async (sc) => {
+              const existing = matchedExistingMap.get(sc.id);
+              const mappedParentId =
+                sc.parent_id != null
+                  ? (scIdToReportNodeId.get(sc.parent_id) ?? null)
+                  : null;
+
+              const nodePayload: any = {
+                safety_case_report_id: reportId,
+                project_id: projectId,
+                code: sc.code,
+                name: sc.name,
+                statement: sc.statement,
+                version: reportPayload.version,
+                type_id: sc.type_id,
+                level_id: sc.level_id,
+                status_id: sc.status_id,
+                parent_id: mappedParentId,
+                owner_id: sc.owner_id,
+                safety_case_id: sc.id,
+              };
+
+              if (existing?.id) {
+                await updateSafetyCaseReportNode(existing.id, nodePayload);
+                scIdToReportNodeId.set(sc.id, existing.id);
+              } else {
+                const createRes = await createSafetyCaseReportNode(nodePayload);
+                if (createRes.success && createRes.safetyCaseReportNode?.id) {
+                  scIdToReportNodeId.set(sc.id, createRes.safetyCaseReportNode.id);
+                }
+              }
+            }),
+          );
         }
       }
 
@@ -287,6 +349,59 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         }
 
         if (layoutToCopy) {
+          // Map diagram positions and edges from safety case IDs to report node IDs
+          const { positions: rawPositions, edges: rawEdges } =
+            parseSavedLayout(layoutToCopy);
+          let mappedLayout = layoutToCopy;
+
+          if (rawPositions && Object.keys(rawPositions).length > 0) {
+            const mappedPositions: Record<string, { x: number; y: number }> = {};
+
+            safetyCases.forEach((sc) => {
+              const reportNodeId = scIdToReportNodeId.get(sc.id);
+              const pos =
+                rawPositions[String(sc.id)] ||
+                (sc.code ? rawPositions[sc.code] : undefined);
+              if (pos) {
+                if (reportNodeId) {
+                  mappedPositions[String(reportNodeId)] = pos;
+                }
+                mappedPositions[String(sc.id)] = pos;
+                if (sc.code) {
+                  mappedPositions[sc.code] = pos;
+                }
+              }
+            });
+
+            const mappedEdges = (rawEdges || []).map((edge) => {
+              const sourceScId = Number(edge.source);
+              const targetScId = Number(edge.target);
+              const sourceReportNodeId = scIdToReportNodeId.get(sourceScId);
+              const targetReportNodeId = scIdToReportNodeId.get(targetScId);
+
+              const newSource = sourceReportNodeId
+                ? String(sourceReportNodeId)
+                : edge.source;
+              const newTarget = targetReportNodeId
+                ? String(targetReportNodeId)
+                : edge.target;
+
+              return {
+                ...edge,
+                id: `e-${newSource}-${newTarget}`,
+                source: newSource,
+                target: newTarget,
+              };
+            });
+
+            mappedLayout = {
+              positions: mappedPositions,
+              nodes: mappedPositions,
+              edges: mappedEdges,
+              ...mappedPositions,
+            };
+          }
+
           // Check if report layout already exists for this report
           const reportLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, reportId).catch(() => null);
           let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
@@ -305,14 +420,14 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           if (existingReportLayout?.id) {
             await updateSafetyCaseLayout(existingReportLayout.id, {
               name: reportLayoutName,
-              layout: layoutToCopy,
+              layout: mappedLayout,
               project_id: projectId,
               safety_case_report_id: reportId,
             } as any);
           } else {
             await createSafetyCaseLayout({
               name: reportLayoutName,
-              layout: layoutToCopy,
+              layout: mappedLayout,
               project_id: projectId,
               safety_case_report_id: reportId,
             } as any);
@@ -321,7 +436,9 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           if (typeof window !== "undefined") {
             localStorage.setItem(
               reportLayoutName,
-              typeof layoutToCopy === "string" ? layoutToCopy : JSON.stringify(layoutToCopy),
+              typeof mappedLayout === "string"
+                ? mappedLayout
+                : JSON.stringify(mappedLayout),
             );
           }
         }
