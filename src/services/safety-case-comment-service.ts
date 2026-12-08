@@ -134,7 +134,7 @@ export async function createSafetyCaseComment(
   const userId = Number(sessionStore?.user?.id) || null;
   const payload = {
     ...data,
-    safety_case: data.safety_case_id ?? (typeof data.safety_case === "object" ? data.safety_case?.id : data.safety_case),
+    safety_case: data.safety_case_id,
     created_at: new Date(),
     updated_at: new Date(),
     created_by: userId,

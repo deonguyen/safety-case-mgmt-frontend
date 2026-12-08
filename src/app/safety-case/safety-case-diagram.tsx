@@ -110,17 +110,26 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
+  isBlocked: boolean;
 } {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = (node.status_code || "").trim().toUpperCase();
+  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${(node as any).status || ""}`.trim().toUpperCase();
 
   const isDefeated =
     Boolean((node as any).is_defeated) ||
     Boolean((node as any).defeated) ||
     statusUpper === "DEFEATED" ||
+    statusUpper.includes("DEFEAT") ||
     /\[defeated\]/i.test(combinedText);
+
+  const isBlocked =
+    Boolean((node as any).is_blocked) ||
+    Boolean((node as any).blocked) ||
+    statusUpper === "BLOCKED" ||
+    statusUpper.includes("BLOCK") ||
+    /\[blocked\]/i.test(combinedText);
 
   const isUndeveloped =
     Boolean((node as any).is_undeveloped) ||
@@ -141,6 +150,7 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
     isUndeveloped,
     isUninstantiated,
     isDefeated,
+    isBlocked,
   };
 }
 
@@ -197,10 +207,39 @@ function DecoratedGsnNode(props: any) {
   const isUndeveloped = Boolean(data?.isUndeveloped);
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
+  const isBlocked = Boolean(data?.isBlocked);
 
   return (
     <div className="relative group">
       <OriginalGsnNode {...props} />
+
+      {/* Blocked Badge */}
+      {isBlocked && !isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-amber-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Blocked
+          </span>
+        </div>
+      )}
+
+      {/* Defeated Badge */}
+      {isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-red-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Defeated
+          </span>
+        </div>
+      )}
 
       {/* Defeated (v3 addition): Cross ('X') overlaid on the element */}
       {isDefeated && (
@@ -911,7 +950,7 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated } = resolveNodeDecorators(node);
+    const { isUndeveloped, isUninstantiated, isDefeated, isBlocked } = resolveNodeDecorators(node);
     const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -954,6 +993,8 @@ export function layoutSafetyCases(
         isUndeveloped,
         isUninstantiated,
         isDefeated,
+        isBlocked,
+        status: (node as any).status || node.status_code,
       },
     };
   });
@@ -1276,7 +1317,9 @@ export const SafetyCaseDiagram = forwardRef<
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
-    setSelectedNodeId(null);
+    setSelectedNodeId((curr) =>
+      curr && flowNodes.some((n) => n.id === curr) ? curr : null,
+    );
   }, [safetyCases, levels, elements, savedPositions, savedEdges, setNodes, setEdges]);
 
   useEffect(() => {
@@ -1865,6 +1908,9 @@ export const SafetyCaseDiagram = forwardRef<
         </span>
         <span className="flex items-center gap-1" title="Dialectic challenge refuted">
           <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
+        </span>
+        <span className="flex items-center gap-1" title="Node has blocking comments">
+          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Blocked
         </span>
         <span className="flex items-center gap-1" title="Choice branch selection">
           <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice

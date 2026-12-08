@@ -18,6 +18,10 @@ import {
   deleteSafetyCaseComment,
   getSafetyCaseComments,
 } from "@/src/services/safety-case-comment-service";
+import { CommentTypeModel } from "@/src/types/comment-type-model";
+import { getCommentTypes } from "@/src/services/comment-type-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import ServiceProxy from "@/src/services/service-proxy";
 
 interface SafetyCaseCommentsPanelProps {
@@ -35,11 +39,59 @@ export function SafetyCaseCommentsPanel({
 }: SafetyCaseCommentsPanelProps) {
   const [comments, setComments] = useState<SafetyCaseCommentModel[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const [commentTypes, setCommentTypes] = useState<CommentTypeModel[]>([]);
+  const [selectedCommentTypeId, setSelectedCommentTypeId] = useState<
+    number | undefined
+  >(undefined);
+  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [threadBlockReason, setThreadBlockReason] = useState<string>("Block");
   const [threadCommentText, setThreadCommentText] = useState("");
   const [isPostingComment, setIsPostingComment] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadStatuses() {
+      try {
+        const res = await getSafetyCaseStatuses();
+        if (isMounted && res.safetyCaseStatuses) {
+          setStatuses(res.safetyCaseStatuses);
+        }
+      } catch (err) {
+        console.error("Failed to load safety case statuses:", err);
+      }
+    }
+
+    loadStatuses();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadCommentTypes() {
+      try {
+        const res = await getCommentTypes(1, 100);
+        if (isMounted && res.commentTypes && res.commentTypes.length > 0) {
+          setCommentTypes(res.commentTypes);
+          setSelectedCommentTypeId((prev) => prev ?? res.commentTypes![0].id);
+        } else if (isMounted && res.error) {
+          console.warn("Failed to load comment types:", res.error);
+        }
+      } catch (err) {
+        console.error("Failed to load comment types:", err);
+      }
+    }
+
+    loadCommentTypes();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -74,34 +126,61 @@ export function SafetyCaseCommentsPanel({
 
   const handlePostThreadComment = async () => {
     if (!threadCommentText.trim()) return;
+    if (selectedCommentTypeId === undefined) {
+      setThreadError("Please select a comment type.");
+      return;
+    }
+
     setIsPostingComment(true);
     setThreadError(null);
     try {
-      const res = await createSafetyCaseComment({
+      const selectedType = commentTypes.find(
+        (t) => t.id === selectedCommentTypeId,
+      );
+      const payload: Partial<SafetyCaseCommentModel> = {
         safety_case_id: node.id,
-        block_reason: threadBlockReason,
+        project_id: node.project_id,
+        type_id: selectedCommentTypeId,
         comment: threadCommentText.trim(),
-      });
+        is_resolved: false,
+      };
+
+      const res = await createSafetyCaseComment(payload);
       if (res.success && res.safetyCaseComment) {
         setComments((prev) => [...prev, res.safetyCaseComment!]);
         setThreadCommentText("");
 
-        const newStatus = threadBlockReason === "Defeat" ? "DEFEATED" : "BLOCKED";
+        const typeUpper = (
+          selectedType?.code ||
+          selectedType?.name ||
+          threadBlockReason
+        ).toUpperCase();
+        const targetStatusCode = typeUpper.includes("DEFEAT")
+          ? "DEFEATED"
+          : "BLOCKED";
 
-        try {
-          if (
-            "updateSafetyCase" in ServiceProxy &&
-            typeof (ServiceProxy as any).updateSafetyCase === "function"
-          ) {
-            await (ServiceProxy as any).updateSafetyCase(node.id, {
-              status: newStatus,
-            });
+        const matchedStatus = statuses.find((s) => {
+          const code = (s.code || "").trim().toUpperCase();
+          const name = (s.name || "").trim().toUpperCase();
+          return code === targetStatusCode || name === targetStatusCode;
+        });
+
+        if (matchedStatus) {
+          try {
+            if (
+              "updateSafetyCase" in ServiceProxy &&
+              typeof (ServiceProxy as any).updateSafetyCase === "function"
+            ) {
+              await (ServiceProxy as any).updateSafetyCase(node.id, {
+                status_id: matchedStatus.id,
+              });
+            }
+          } catch (err) {
+            console.warn("Backend updateSafetyCase failed:", err);
           }
-        } catch (err) {
-          console.warn("Backend updateSafetyCase failed:", err);
         }
 
-        onNodeStatusBlocked?.(node.id, newStatus);
+        onNodeStatusBlocked?.(node.id, targetStatusCode);
       } else {
         setThreadError(res.error || "Failed to post comment.");
       }
@@ -130,7 +209,10 @@ export function SafetyCaseCommentsPanel({
     <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
       <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <FontAwesomeIcon icon={faComment} className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+          <FontAwesomeIcon
+            icon={faComment}
+            className="h-3.5 w-3.5 text-amber-500 shrink-0"
+          />
           <h3 className="font-semibold text-xs truncate">
             Comments - {node.code ? `${node.code}: ` : ""}
             {node.name || `Node #${node.id}`}
@@ -160,27 +242,29 @@ export function SafetyCaseCommentsPanel({
           <div className="flex flex-col items-center justify-center h-48 text-center text-muted-foreground gap-1.5">
             <FontAwesomeIcon icon={faComment} className="h-6 w-6 opacity-30" />
             <p>No comments yet for this node.</p>
-            <p className="text-[11px] text-muted-foreground/80">Start the conversation below.</p>
+            <p className="text-[11px] text-muted-foreground/80">
+              Start the conversation below.
+            </p>
           </div>
         ) : (
-          comments.map((c) => (
-            <div key={c.id} className="p-2.5 rounded-lg border bg-background/60 space-y-1.5">
+          comments.map((c) => {
+            const typeName =
+              commentTypes.find((t) => t.id === c.type_id)?.name ||
+              (c as any).comment_type?.name;
+
+            return (
+            <div
+              key={c.id}
+              className="p-2.5 rounded-lg border bg-background/60 space-y-1.5"
+            >
               <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground border-b border-border/50 pb-1">
                 <div className="flex items-center gap-1.5 truncate">
                   <span className="font-medium text-foreground">
-                    {c.user_name || (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                    {c.created_by ? `User #${c.created_by}` : "Commenter"}
                   </span>
-                  {c.block_reason && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                        c.block_reason === "Blocker/Defect"
-                          ? "bg-destructive/10 text-destructive border-destructive/30"
-                          : c.block_reason === "Question"
-                          ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30"
-                          : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                      }`}
-                    >
-                      {c.block_reason}
+                  {typeName && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-muted text-muted-foreground">
+                      {typeName}
                     </span>
                   )}
                 </div>
@@ -209,28 +293,30 @@ export function SafetyCaseCommentsPanel({
                 {c.comment}
               </p>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 
       <div className="p-3 border-t bg-muted/20 shrink-0 space-y-2">
         <div className="space-y-1">
           <label className="text-[11px] font-semibold text-muted-foreground block">
-            Block Reason
+            Comment Type
           </label>
           <Select
-            value={threadBlockReason}
-            onValueChange={(val) => setThreadBlockReason(val)}
+            value={selectedCommentTypeId?.toString()}
+            onValueChange={(val) => setSelectedCommentTypeId(Number(val))}
             disabled={isPostingComment}
           >
             <SelectTrigger className="h-8 text-xs bg-background">
-              <SelectValue placeholder="Select block reason" />
+              <SelectValue placeholder="Select Comment Type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Block">Block</SelectItem>
-              <SelectItem value="Defeat">Defeat</SelectItem>
-              <SelectItem value="Question">Question</SelectItem>
-              <SelectItem value="Suggestion">Suggestion</SelectItem>
+              {commentTypes.map((type) => (
+                <SelectItem key={type.id} value={String(type.id)}>
+                  {type.name || type.code}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>

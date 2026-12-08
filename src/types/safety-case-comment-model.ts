@@ -1,26 +1,25 @@
+import { CommentTypeModel } from "./comment-type-model";
+import { ProjectModel } from "./project-model";
 import { SafetyCaseModel } from "./safety-case-model";
 
 export interface SafetyCaseCommentModel {
   /** Primary key ID inherited from AuditBaseModel */
   id: number;
 
-  /** Foreign key referencing the associated safety case (db_column="safety_case_id") */
-  safety_case_id: number;
-
-  /** Optional nested or ID reference depending on serializer representation */
-  safety_case?: SafetyCaseModel | number;
-
-  /** Reason or classification for the comment (Blocker/Defect, Question, Suggestion) */
-  block_reason?: string;
-
   /** Comment body text */
   comment: string;
+
+  /** Indicates whether the comment issue has been resolved */
+  is_resolved?: boolean;
 
   /** Foreign key reference to Project */
   project_id: number;
 
-  /** Optional author username or name if populated by serializer */
-  user_name?: string;
+  /** Foreign key referencing the associated safety case (db_column="safety_case_id") */
+  safety_case_id: number;
+
+  /** Foreign key reference to CommentTypeModel (db_column="type_id") */
+  type_id: number;
 
   /** Audit trail timestamps and user references inherited from AuditBaseModel */
   created_at?: Date | string;

@@ -31,6 +31,7 @@ import {
   Route,
   ShieldCheck,
   TestTube,
+  FileSearch,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -114,6 +115,14 @@ export default function Header() {
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
                   <FileText className="size-4" /> Create Review Report
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link
+                  href="/safety-case-report-reviewing"
+                  className="flex items-center gap-2 whitespace-nowrap"
+                >
+                  <FileSearch className="size-4" /> Review Report
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>
