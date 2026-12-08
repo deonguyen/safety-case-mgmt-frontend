@@ -14,6 +14,7 @@ import {
 import {
   createSafetyCaseReportNodesBulk,
   createSafetyCaseReportNode,
+  updateSafetyCaseReportNode,
   getSafetyCaseReportNodes,
   deleteSafetyCaseReportNode,
 } from "@/src/services/safety-case-report-node-service";
@@ -186,111 +187,150 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         setExistingReport(createRes.safetyCaseReport);
       }
 
-      // If updating, clean up existing report nodes first to prevent duplicates
-      if (isUpdate) {
+      // 2. Sync safety cases to safety case report nodes (update if existing, create if not)
+      const existingNodesRes = await getSafetyCaseReportNodes(reportId, projectId).catch(() => null);
+      const existingReportNodes = existingNodesRes?.safetyCaseReportNodes || [];
+      const existingNodeMap = new Map(
+        existingReportNodes.map((node) => [String(node.id), node]),
+      );
+
+      // Clean up report nodes whose safety cases no longer exist
+      const currentSafetyCaseIds = new Set(safetyCases.map((sc) => String(sc.id)));
+      const nodesToDelete = existingReportNodes.filter(
+        (node) => node.id && !currentSafetyCaseIds.has(String(node.id)),
+      );
+      if (nodesToDelete.length > 0) {
         try {
-          const oldNodesRes = await getSafetyCaseReportNodes(reportId, projectId);
-          const oldNodes = oldNodesRes?.safetyCaseReportNodes || [];
-          if (oldNodes.length > 0) {
-            await Promise.allSettled(oldNodes.map((n) => deleteSafetyCaseReportNode(n.id)));
-          }
+          await Promise.allSettled(nodesToDelete.map((n) => deleteSafetyCaseReportNode(n.id)));
         } catch (cleanErr) {
-          console.warn("Failed to clean up previous report nodes:", cleanErr);
+          console.warn("Failed to delete removed report nodes:", cleanErr);
         }
       }
 
-      // // 2. Copy current safety cases to safety case report nodes
-      // if (safetyCases.length > 0) {
-      //   const reportNodes: Partial<SafetyCaseReportNodeModel>[] = safetyCases.map((sc) => ({
-      //     safety_case_report_id: reportId,
-      //     safety_case_id: sc.id,
-      //     project_id: projectId,
-      //     code: sc.code,
-      //     name: sc.name,
-      //     statement: sc.statement,
-      //     type_id: sc.type_id,
-      //     level_id: sc.level_id,
-      //     status_id: sc.status_id,
-      //     parent_id: sc.parent_id,
-      //   }));
+      if (safetyCases.length > 0) {
+        const nodesToCreate: Partial<SafetyCaseReportNodeModel>[] = [];
+        const nodesToUpdate: { id: number; data: Partial<SafetyCaseReportNodeModel> }[] = [];
 
-      //   const bulkRes = await createSafetyCaseReportNodesBulk(reportNodes);
-      //   if (!bulkRes.success) {
-      //     // Fallback to individual node creations if bulk fails
-      //     await Promise.allSettled(
-      //       reportNodes.map((node) => createSafetyCaseReportNode(node)),
-      //     );
-      //   }
-      // }
+        safetyCases.forEach((sc) => {
+          const nodePayload: Partial<SafetyCaseReportNodeModel> = {
+            id: sc.id,
+            safety_case_report_id: reportId,
+            project_id: projectId,
+            code: sc.code,
+            name: sc.name,
+            statement: sc.statement,
+            version: reportPayload.version,
+            type_id: sc.type_id,
+            level_id: sc.level_id,
+            status_id: sc.status_id,
+            parent_id: sc.parent_id,
+            owner_id: sc.owner_id,
+          };
 
-      // // 3. Copy diagram layout to safety case report layout
-      // try {
-      //   let layoutToCopy: any = null;
-      //   const layoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, null);
-      //   const reportLayoutName = `safety_case_report_layout_${reportId}`;
-      //   if (layoutsRes.safetyCaseLayouts && layoutsRes.safetyCaseLayouts.length > 0) {
-      //     const matched =
-      //       layoutsRes.safetyCaseLayouts.find(
-      //         (l) => l.name === `safety_case_report_diagram_${projectId}`,
-      //       ) ||
-      //       layoutsRes.safetyCaseLayouts.find(
-      //         (l) => l.name === `safety_case_diagram_layout_${projectId}`,
-      //       ) ||
-      //       layoutsRes.safetyCaseLayouts.find(
-      //         (l) => l.name === "safety_case_diagram_layout",
-      //       ) ||
-      //       layoutsRes.safetyCaseLayouts[0];
+          const existing = existingNodeMap.get(String(sc.id));
+          if (existing?.id) {
+            nodesToUpdate.push({ id: existing.id, data: nodePayload });
+          } else {
+            nodesToCreate.push(nodePayload);
+          }
+        });
 
-      //     if (matched?.layout) {
-      //       layoutToCopy = matched.layout;
-      //     }
-      //   }
+        if (nodesToUpdate.length > 0) {
+          await Promise.allSettled(
+            nodesToUpdate.map(({ id, data }) => updateSafetyCaseReportNode(id, data)),
+          );
+        }
 
-      //   if (!layoutToCopy && typeof window !== "undefined") {
-      //     const local =
-      //       localStorage.getItem(`safety_case_report_diagram_${projectId}`) ||
-      //       localStorage.getItem(`safety_case_diagram_layout_${projectId}`) ||
-      //       localStorage.getItem("safety_case_diagram_layout");
-      //     if (local) {
-      //       try {
-      //         layoutToCopy = JSON.parse(local);
-      //       } catch {
-      //         layoutToCopy = local;
-      //       }
-      //     }
-      //   }
+        if (nodesToCreate.length > 0) {
+          const bulkRes = await createSafetyCaseReportNodesBulk(nodesToCreate);
+          if (!bulkRes.success) {
+            await Promise.allSettled(
+              nodesToCreate.map((node) => createSafetyCaseReportNode(node)),
+            );
+          }
+        }
+      }
 
-      //   if (layoutToCopy) {
-      //     const existingReportLayout = layoutsRes.safetyCaseLayouts?.find(
-      //       (l) => l.name === reportLayoutName,
-      //     );
+      // 3. Copy diagram layout to safety case report layout (update if existing, create if not)
+      try {
+        let layoutToCopy: any = null;
+        const baseLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, null).catch(() => null);
+        const baseLayouts = baseLayoutsRes?.safetyCaseLayouts || [];
+        const reportLayoutName = `safety_case_report_layout_${reportId}`;
+        if (baseLayouts.length > 0) {
+          const matched =
+            baseLayouts.find(
+              (l) => l.name === `safety_case_report_diagram_${projectId}`,
+            ) ||
+            baseLayouts.find(
+              (l) => l.name === `safety_case_diagram_layout_${projectId}`,
+            ) ||
+            baseLayouts.find(
+              (l) => l.name === "safety_case_diagram_layout",
+            ) ||
+            baseLayouts[0];
 
-      //     if (existingReportLayout?.id) {
-      //       await updateSafetyCaseLayout(existingReportLayout.id, {
-      //         name: reportLayoutName,
-      //         layout: layoutToCopy,
-      //         project_id: projectId,
-      //         safety_case_report_id: reportId,
-      //       } as any);
-      //     } else {
-      //       await createSafetyCaseLayout({
-      //         name: reportLayoutName,
-      //         layout: layoutToCopy,
-      //         project_id: projectId,
-      //         safety_case_report_id: reportId,
-      //       } as any);
-      //     }
+          if (matched?.layout) {
+            layoutToCopy = matched.layout;
+          }
+        }
 
-      //     if (typeof window !== "undefined") {
-      //       localStorage.setItem(
-      //         reportLayoutName,
-      //         typeof layoutToCopy === "string" ? layoutToCopy : JSON.stringify(layoutToCopy),
-      //       );
-      //     }
-      //   }
-      // } catch (layoutErr) {
-      //   console.warn("Failed to copy layout for safety case report:", layoutErr);
-      // }
+        if (!layoutToCopy && typeof window !== "undefined") {
+          const local =
+            localStorage.getItem(`safety_case_report_diagram_${projectId}`) ||
+            localStorage.getItem(`safety_case_diagram_layout_${projectId}`) ||
+            localStorage.getItem("safety_case_diagram_layout");
+          if (local) {
+            try {
+              layoutToCopy = JSON.parse(local);
+            } catch {
+              layoutToCopy = local;
+            }
+          }
+        }
+
+        if (layoutToCopy) {
+          // Check if report layout already exists for this report
+          const reportLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, reportId).catch(() => null);
+          let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
+            (l) => l.name === reportLayoutName || Number((l as any).safety_case_report_id) === Number(reportId),
+          );
+
+          if (!existingReportLayout) {
+            const allLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, undefined).catch(() => null);
+            existingReportLayout = allLayoutsRes?.safetyCaseLayouts?.find(
+              (l) =>
+                l.name === reportLayoutName ||
+                (reportId && Number((l as any).safety_case_report_id) === Number(reportId)),
+            );
+          }
+
+          if (existingReportLayout?.id) {
+            await updateSafetyCaseLayout(existingReportLayout.id, {
+              name: reportLayoutName,
+              layout: layoutToCopy,
+              project_id: projectId,
+              safety_case_report_id: reportId,
+            } as any);
+          } else {
+            await createSafetyCaseLayout({
+              name: reportLayoutName,
+              layout: layoutToCopy,
+              project_id: projectId,
+              safety_case_report_id: reportId,
+            } as any);
+          }
+
+          if (typeof window !== "undefined") {
+            localStorage.setItem(
+              reportLayoutName,
+              typeof layoutToCopy === "string" ? layoutToCopy : JSON.stringify(layoutToCopy),
+            );
+          }
+        }
+      } catch (layoutErr) {
+        console.warn("Failed to copy layout for safety case report:", layoutErr);
+      }
 
       setIsCreateReportOpen(false);
       setSuccessMessage(

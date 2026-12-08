@@ -261,9 +261,17 @@ function DecoratedGsnNode(props: any) {
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
+  const isDimmed = Boolean(data?.isDimmed);
+  const isNotReady = !isReadyForVerification;
 
   return (
-    <div className="relative group">
+    <div
+      className={`relative group transition-all duration-200 ${
+        isNotReady || isDimmed
+          ? "opacity-40 blur-[1.5px] hover:blur-none hover:opacity-100"
+          : ""
+      }`}
+    >
       <OriginalGsnNode {...props} />
 
       {/* Ready for Verification Badge */}

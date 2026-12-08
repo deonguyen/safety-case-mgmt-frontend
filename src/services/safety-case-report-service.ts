@@ -160,8 +160,8 @@ export async function createSafetyCaseReport(
   const userId = userIdCookie ? Number(userIdCookie) : undefined;
   reportData.created_at = new Date();
   reportData.updated_at = new Date();
-  reportData.created_by = userId;
-  reportData.updated_by = userId;
+  reportData.created_by_id = userId;
+  reportData.updated_by_id = userId;
   reportData.reporter_id = userId;
 
   try {
@@ -209,7 +209,7 @@ export async function updateSafetyCaseReport(
   const userIdCookie = cookieStore.get("user_id")?.value;
   const userId = userIdCookie ? Number(userIdCookie) : undefined;
   reportData.updated_at = new Date();
-  reportData.updated_by = userId;
+  reportData.updated_by_id = userId;
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereports/${id}/`, {
