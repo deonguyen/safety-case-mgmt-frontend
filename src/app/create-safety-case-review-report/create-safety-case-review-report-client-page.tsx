@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
@@ -27,20 +27,57 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
-import { SafetyCaseDiagram, parseSavedLayout } from "./safety-case-report-diagram";
+import {
+  SafetyCaseDiagram,
+  layoutSafetyCases,
+  SafetyCaseReportDiagramRef,
+} from "./safety-case-report-diagram";
+
+function getNextVersion(existingVersions: (string | undefined | null)[]): string {
+  const validVersions = existingVersions
+    .filter((v): v is string => Boolean(v && typeof v === "string"))
+    .map((v) => v.trim().replace(/^v/i, ""))
+    .filter((v) => /^\d+(\.\d+)*$/.test(v));
+
+  if (validVersions.length === 0) {
+    return "0.0.1";
+  }
+
+  const parsedVersions = validVersions.map((v) => {
+    const parts = v.split(".").map((num) => parseInt(num, 10) || 0);
+    while (parts.length < 3) parts.push(0);
+    return parts;
+  });
+
+  parsedVersions.sort((a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const partA = a[i] ?? 0;
+      const partB = b[i] ?? 0;
+      if (partA !== partB) return partA - partB;
+    }
+    return 0;
+  });
+
+  const latest = parsedVersions[parsedVersions.length - 1];
+  const nextParts = [...latest];
+  nextParts[nextParts.length - 1] += 1;
+  return nextParts.join(".");
+}
 
 export default function CreateSafetyCaseReviewReportClientPage() {
   const { projectId } = useUserSettingContext();
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
+  const [allReports, setAllReports] = useState<SafetyCaseReportModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(null);
   const [existingReport, setExistingReport] = useState<SafetyCaseReportModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
+  const diagramRef = useRef<SafetyCaseReportDiagramRef>(null);
 
   // Form state
   const [reportTitle, setReportTitle] = useState("");
-  const [reportVersion, setReportVersion] = useState("1.0.0");
+  const [reportVersion, setReportVersion] = useState("0.0.1");
   const [reviewerEmail, setReviewerEmail] = useState("");
   const [reportDescription, setReportDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -52,9 +89,10 @@ export default function CreateSafetyCaseReviewReportClientPage() {
 
     if (!projectId) {
       setSafetyCases([]);
+      setAllReports([]);
       setExistingReport(null);
       setReportTitle("");
-      setReportVersion("1.0.0");
+      setReportVersion("0.0.1");
       setReviewerEmail("");
       setReportDescription("");
       setIsLoading(false);
@@ -81,12 +119,13 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           }
 
           const reports = reportsRes?.safetyCaseReports || [];
+          setAllReports(reports);
           const matched =
             reports.find((r) => Number(r.project_id) === Number(projectId)) || reports[0] || null;
           setExistingReport(matched);
           if (matched) {
             setReportTitle(matched.title || "");
-            setReportVersion(matched.version || "1.0.0");
+            setReportVersion(matched.version || "0.0.1");
             setReviewerEmail(matched.reviewer_email || "");
             setReportDescription(matched.description || "");
           }
@@ -113,7 +152,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   const handleOpenCreateReport = () => {
     setExistingReport(null);
     setReportTitle("");
-    setReportVersion("1.0.0");
+    const nextVer = getNextVersion(allReports.map((r) => r.version));
+    setReportVersion(nextVer);
     setReviewerEmail("");
     setReportDescription("");
     setFormError(null);
@@ -126,9 +166,11 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     setFormError(null);
     if (existingReport) {
       setReportTitle(existingReport.title || "");
-      setReportVersion(existingReport.version || "1.0.0");
+      setReportVersion(existingReport.version || "0.0.1");
       setReviewerEmail(existingReport.reviewer_email || "");
       setReportDescription(existingReport.description || "");
+    } else {
+      setReportVersion(getNextVersion(allReports.map((r) => r.version)));
     }
   };
 
@@ -152,7 +194,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
 
     const reportPayload = {
       title: reportTitle.trim(),
-      version: reportVersion.trim() || "1.0.0",
+      version: reportVersion.trim() || "0.0.1",
       reviewer_email: reviewerEmail.trim(),
       description: reportDescription.trim(),
       project_id: projectId,
@@ -173,6 +215,11 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         }
         reportId = updateRes.safetyCaseReport.id;
         setExistingReport(updateRes.safetyCaseReport);
+        setAllReports((prev) =>
+          prev.map((r) =>
+            r.id === updateRes.safetyCaseReport!.id ? updateRes.safetyCaseReport! : r,
+          ),
+        );
       } else {
         const createRes = await createSafetyCaseReport(reportPayload);
         if (!createRes.success || !createRes.safetyCaseReport) {
@@ -182,6 +229,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         }
         reportId = createRes.safetyCaseReport.id;
         setExistingReport(createRes.safetyCaseReport);
+        setAllReports((prev) => [...prev, createRes.safetyCaseReport!]);
       }
 
       // 2. Map safety case hierarchy to safety case report node hierarchy
@@ -310,100 +358,114 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         }
       }
 
-      // 3. Copy diagram layout to safety case report layout (update if existing, create if not)
+      // 3. Save current diagram layout to safety case report layout
       try {
-        let layoutToCopy: any = null;
-        const baseLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, null).catch(() => null);
-        const baseLayouts = baseLayoutsRes?.safetyCaseLayouts || [];
         const reportLayoutName = `safety_case_report_layout_${reportId}`;
-        if (baseLayouts.length > 0) {
-          const matched =
-            baseLayouts.find(
-              (l) => l.name === `safety_case_report_diagram_${projectId}`,
-            ) ||
-            baseLayouts.find(
-              (l) => l.name === `safety_case_diagram_layout_${projectId}`,
-            ) ||
-            baseLayouts.find(
-              (l) => l.name === "safety_case_diagram_layout",
-            ) ||
-            baseLayouts[0];
 
-          if (matched?.layout) {
-            layoutToCopy = matched.layout;
+        // Get live layout positions and edges directly from the current diagram instance
+        const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
+        const autoLayout = layoutSafetyCases(safetyCases);
+
+        const rawPositions: Record<string, { x: number; y: number }> =
+          currentDiagramLayout?.positions &&
+          Object.keys(currentDiagramLayout.positions).length > 0
+            ? currentDiagramLayout.positions
+            : autoLayout.flowNodes.reduce<Record<string, { x: number; y: number }>>(
+                (acc, fn) => {
+                  acc[fn.id] = fn.position;
+                  return acc;
+                },
+                {},
+              );
+
+        const rawEdges: any[] =
+          currentDiagramLayout?.edges && currentDiagramLayout.edges.length > 0
+            ? currentDiagramLayout.edges
+            : autoLayout.flowEdges;
+
+        // Build code-to-reportNodeId mapping for code-based edge references
+        const scCodeToReportNodeId = new Map<string, number>();
+        safetyCases.forEach((sc) => {
+          const rnId = scIdToReportNodeId.get(sc.id);
+          if (rnId && sc.code) {
+            scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), rnId);
           }
-        }
+        });
 
-        if (!layoutToCopy && typeof window !== "undefined") {
-          const local =
-            localStorage.getItem(`safety_case_report_diagram_${projectId}`) ||
-            localStorage.getItem(`safety_case_diagram_layout_${projectId}`) ||
-            localStorage.getItem("safety_case_diagram_layout");
-          if (local) {
-            try {
-              layoutToCopy = JSON.parse(local);
-            } catch {
-              layoutToCopy = local;
+        const resolveToReportNodeId = (identifier: string | number): number | undefined => {
+          const str = String(identifier).trim();
+          const num = Number(str);
+          if (!isNaN(num) && scIdToReportNodeId.has(num)) {
+            return scIdToReportNodeId.get(num);
+          }
+          const upper = str.toUpperCase();
+          if (scCodeToReportNodeId.has(upper)) {
+            return scCodeToReportNodeId.get(upper);
+          }
+          if (!isNaN(num) && Array.from(scIdToReportNodeId.values()).includes(num)) {
+            return num;
+          }
+          return undefined;
+        };
+
+        // Map positions to report node IDs (with fallback keys for safety case ID and code)
+        const mappedPositions: Record<string, { x: number; y: number }> = {};
+        safetyCases.forEach((sc) => {
+          const reportNodeId = scIdToReportNodeId.get(sc.id);
+          const pos =
+            rawPositions[String(sc.id)] ||
+            (sc.code ? rawPositions[sc.code] : undefined) ||
+            (sc.code ? rawPositions[sc.code.toUpperCase()] : undefined) ||
+            (sc.code ? rawPositions[sc.code.toLowerCase()] : undefined) ||
+            (reportNodeId ? rawPositions[String(reportNodeId)] : undefined);
+
+          if (pos) {
+            if (reportNodeId) {
+              mappedPositions[String(reportNodeId)] = pos;
+            }
+            mappedPositions[String(sc.id)] = pos;
+            if (sc.code) {
+              mappedPositions[sc.code] = pos;
             }
           }
-        }
+        });
 
-        if (layoutToCopy) {
-          // Map diagram positions and edges from safety case IDs to report node IDs
-          const { positions: rawPositions, edges: rawEdges } =
-            parseSavedLayout(layoutToCopy);
-          let mappedLayout = layoutToCopy;
+        // Translate edges to use report node IDs as source and target
+        const mappedEdges = rawEdges
+          .map((edge) => {
+            const sourceReportNodeId = resolveToReportNodeId(edge.source);
+            const targetReportNodeId = resolveToReportNodeId(edge.target);
 
-          if (rawPositions && Object.keys(rawPositions).length > 0) {
-            const mappedPositions: Record<string, { x: number; y: number }> = {};
+            const newSource = sourceReportNodeId
+              ? String(sourceReportNodeId)
+              : String(edge.source);
+            const newTarget = targetReportNodeId
+              ? String(targetReportNodeId)
+              : String(edge.target);
 
-            safetyCases.forEach((sc) => {
-              const reportNodeId = scIdToReportNodeId.get(sc.id);
-              const pos =
-                rawPositions[String(sc.id)] ||
-                (sc.code ? rawPositions[sc.code] : undefined);
-              if (pos) {
-                if (reportNodeId) {
-                  mappedPositions[String(reportNodeId)] = pos;
-                }
-                mappedPositions[String(sc.id)] = pos;
-                if (sc.code) {
-                  mappedPositions[sc.code] = pos;
-                }
-              }
-            });
-
-            const mappedEdges = (rawEdges || []).map((edge) => {
-              const sourceScId = Number(edge.source);
-              const targetScId = Number(edge.target);
-              const sourceReportNodeId = scIdToReportNodeId.get(sourceScId);
-              const targetReportNodeId = scIdToReportNodeId.get(targetScId);
-
-              const newSource = sourceReportNodeId
-                ? String(sourceReportNodeId)
-                : edge.source;
-              const newTarget = targetReportNodeId
-                ? String(targetReportNodeId)
-                : edge.target;
-
-              return {
-                ...edge,
-                id: `e-${newSource}-${newTarget}`,
-                source: newSource,
-                target: newTarget,
-              };
-            });
-
-            mappedLayout = {
-              positions: mappedPositions,
-              nodes: mappedPositions,
-              edges: mappedEdges,
-              ...mappedPositions,
+            return {
+              ...edge,
+              id: `e-${newSource}-${newTarget}`,
+              source: newSource,
+              target: newTarget,
             };
-          }
+          })
+          .filter((edge) => edge.source && edge.target);
+
+        const mappedLayout = {
+          positions: mappedPositions,
+          nodes: mappedPositions,
+          edges: mappedEdges,
+          ...mappedPositions,
+        };
 
           // Check if report layout already exists for this report
-          const reportLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, reportId).catch(() => null);
+        const reportLayoutsRes = await getSafetyCaseLayouts(
+          projectId,
+          undefined,
+          100,
+          reportLayoutName,
+        ).catch(() => null);
           let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
             (l) => l.name === reportLayoutName || Number((l as any).safety_case_report_id) === Number(reportId),
           );
@@ -417,33 +479,27 @@ export default function CreateSafetyCaseReviewReportClientPage() {
             );
           }
 
+        const layoutPayload = {
+          name: reportLayoutName,
+          layout: mappedLayout,
+          project_id: projectId,
+          safety_case_report_id: reportId,
+        };
+
           if (existingReportLayout?.id) {
-            await updateSafetyCaseLayout(existingReportLayout.id, {
-              name: reportLayoutName,
-              layout: mappedLayout,
-              project_id: projectId,
-              safety_case_report_id: reportId,
-            } as any);
+          await updateSafetyCaseLayout(existingReportLayout.id, layoutPayload as any);
           } else {
-            await createSafetyCaseLayout({
-              name: reportLayoutName,
-              layout: mappedLayout,
-              project_id: projectId,
-              safety_case_report_id: reportId,
-            } as any);
+          await createSafetyCaseLayout(layoutPayload as any);
           }
 
           if (typeof window !== "undefined") {
             localStorage.setItem(
               reportLayoutName,
-              typeof mappedLayout === "string"
-                ? mappedLayout
-                : JSON.stringify(mappedLayout),
+            JSON.stringify(mappedLayout),
             );
           }
-        }
       } catch (layoutErr) {
-        console.warn("Failed to copy layout for safety case report:", layoutErr);
+        console.warn("Failed to save layout for safety case report:", layoutErr);
       }
 
       setIsCreateReportOpen(false);
@@ -501,6 +557,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
             </div>
           ) : (
             <SafetyCaseDiagram
+              ref={diagramRef}
               safetyCases={safetyCases}
               projectId={projectId}
               storageKey={`safety_case_report_diagram_${projectId}`}
@@ -563,7 +620,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
                   <Input
                     value={reportVersion}
                     onChange={(e) => setReportVersion(e.target.value)}
-                    placeholder="e.g. 1.0.0"
+                    placeholder="e.g. 0.0.1"
                     className="h-[34px] text-xs font-mono"
                     disabled={isSubmitting}
                   />

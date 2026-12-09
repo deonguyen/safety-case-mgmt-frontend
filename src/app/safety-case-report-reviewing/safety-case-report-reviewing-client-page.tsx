@@ -7,8 +7,17 @@ import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import {
   getSafetyCaseReports,
   updateSafetyCaseReport,
+  deleteSafetyCaseReport,
 } from "@/src/services/safety-case-report-service";
-import { getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
+import {
+  getSafetyCaseReportNodes,
+  updateSafetyCaseReportNode,
+  deleteSafetyCaseReportNode,
+} from "@/src/services/safety-case-report-node-service";
+import {
+  getSafetyCaseLayouts,
+  deleteSafetyCaseLayout,
+} from "@/src/services/safety-case-layout-service";
 import { getSafetyCases } from "@/src/services/safety-case-service";
 import { Button } from "@/src/components/ui/button";
 import {
@@ -20,6 +29,7 @@ import {
   PanelRightOpen,
   CheckCircle2,
   XCircle,
+  Trash2,
 } from "lucide-react";
 import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
 
@@ -39,6 +49,7 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(
     null,
   );
+  const [isDeletingReport, setIsDeletingReport] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -173,6 +184,91 @@ export default function SafetyCaseReportReviewingClientPage() {
     }
   };
 
+  const handleDeleteReport = async (reportId: number) => {
+    const reportToDelete =
+      reports.find((r) => r.id === reportId) ||
+      (selectedReport?.id === reportId ? selectedReport : null);
+    const confirmed = window.confirm(
+      `Are you sure you want to delete report "${reportToDelete?.title || `#${reportId}`}"? This action cannot be undone.`,
+    );
+    if (!confirmed) return;
+
+    setIsDeletingReport(true);
+    setActionError(null);
+    try {
+      // 1. Delete Safety Case Report Layout
+      const reportLayoutName = `safety_case_report_layout_${reportId}`;
+      try {
+        const layoutsRes = await getSafetyCaseLayouts(
+          projectId,
+          undefined,
+          100,
+          reportLayoutName,
+        );
+        const layouts = layoutsRes?.safetyCaseLayouts || [];
+        const matchingLayouts = layouts.filter(
+          (l) =>
+            l.name === reportLayoutName ||
+            Number((l as any).safety_case_report_id) === Number(reportId),
+        );
+        await Promise.allSettled(
+          matchingLayouts.map((l) => deleteSafetyCaseLayout(l.id)),
+        );
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(reportLayoutName);
+        }
+      } catch (layoutErr) {
+        console.warn("Failed to delete safety case report layout:", layoutErr);
+      }
+
+      // 2. Delete Safety Case Report Nodes
+      try {
+        const nodesRes = await getSafetyCaseReportNodes(reportId, projectId);
+        const reportNodes = nodesRes?.safetyCaseReportNodes || [];
+        if (reportNodes.length > 0) {
+          await Promise.allSettled(
+            reportNodes.map((node) =>
+              updateSafetyCaseReportNode(node.id, { parent_id: null } as any),
+            ),
+          );
+          await Promise.allSettled(
+            reportNodes.map((node) => deleteSafetyCaseReportNode(node.id)),
+          );
+        }
+      } catch (nodeErr) {
+        console.warn("Failed to delete safety case report nodes:", nodeErr);
+      }
+
+      // 3. Delete Safety Case Report
+      const res = await deleteSafetyCaseReport(reportId);
+      if (res.success) {
+        setReports((prev) => {
+          const updated = prev.filter((r) => r.id !== reportId);
+          setSelectedReport((current) => {
+            if (current?.id === reportId) {
+              return updated[0] || null;
+            }
+            return current;
+          });
+          return updated;
+        });
+        setSuccessMessage("Safety case report deleted successfully.");
+        setTimeout(() => setSuccessMessage(null), 3500);
+      } else {
+        setActionError(res.error || "Failed to delete safety case report.");
+        setTimeout(() => setActionError(null), 4000);
+      }
+    } catch (err) {
+      console.error("Failed to delete safety case report:", err);
+      setActionError(
+        err instanceof Error ? err.message : "Failed to delete report.",
+      );
+      setTimeout(() => setActionError(null), 4000);
+    } finally {
+      setIsDeletingReport(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4 p-4 h-full">
       {successMessage && (
@@ -229,6 +325,17 @@ export default function SafetyCaseReportReviewingClientPage() {
               >
                 <XCircle className="size-3.5" />
                 Reject
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-2.5 text-xs gap-1.5 border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => handleDeleteReport(selectedReport.id)}
+                disabled={isUpdatingStatus || isDeletingReport}
+                title="Delete this safety case report"
+              >
+                <Trash2 className="size-3.5" />
+                {isDeletingReport ? "Deleting..." : "Delete"}
               </Button>
             </>
           )}

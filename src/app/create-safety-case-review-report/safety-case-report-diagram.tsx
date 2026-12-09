@@ -1168,6 +1168,10 @@ export interface SafetyCaseReportDiagramRef {
   saveLayout: () => Promise<void>;
   loadLayout: () => void;
   resetAutoLayout: () => Promise<void>;
+  getCurrentLayout: () => {
+    positions: Record<string, { x: number; y: number }>;
+    edges: Edge[];
+  };
 }
 
 export const SafetyCaseReportDiagram = forwardRef<
@@ -1419,8 +1423,42 @@ export const SafetyCaseReportDiagram = forwardRef<
         setSavedPositions(null);
         setSavedEdges(null);
       },
+      getCurrentLayout: () => {
+        const currentPositions: Record<string, { x: number; y: number }> = {};
+        nodes.forEach((n) => {
+          if (n?.position) {
+            currentPositions[n.id] = { ...n.position };
+          }
+        });
+
+        const currentEdges: Edge[] = edges.map((e) => {
+          const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
+          return {
+            id: e.id,
+            source: String(e.source),
+            target: String(e.target),
+            sourceHandle: e.sourceHandle || undefined,
+            targetHandle: e.targetHandle || undefined,
+            type: e.type || "gsnEdge",
+            style:
+              Object.keys(cleanedStyle).length > 0 ? cleanedStyle : undefined,
+            markerEnd: e.markerEnd,
+            data: {
+              isContext: Boolean(e.data?.isContext),
+              isDefeated: Boolean(e.data?.isDefeated),
+              isChoice: Boolean(e.data?.isChoice),
+              choiceLabel: e.data?.choiceLabel,
+              isOptional: Boolean(e.data?.isOptional),
+              multiplicity: e.data?.multiplicity,
+              connectorType: e.data?.connectorType || "bezier",
+            },
+          };
+        });
+
+        return { positions: currentPositions, edges: currentEdges };
+      },
     }),
-    [loadLayoutFromBackend],
+    [loadLayoutFromBackend, nodes, edges],
   );
 
   const handleNodeClick = useCallback(
