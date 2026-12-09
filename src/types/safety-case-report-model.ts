@@ -1,7 +1,7 @@
 import { BaseModel } from "./base-model";
 
 export interface SafetyCaseReportModel extends BaseModel {
-  description: string;
+  description?: string | null;
   project_id: number;
   reporter_id: number;
   reviewer_email?: string | null;

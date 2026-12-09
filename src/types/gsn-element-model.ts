@@ -6,5 +6,5 @@ export interface GsnElementModel extends BaseModel {
   /** Visual node shape (e.g., 'rectangle', 'parallelogram', 'circle', 'rounded-rectangle') */
   shape: string;
   /** Optional description for the GSN element */
-  description: string | null;
+  description?: string | null;
 }
