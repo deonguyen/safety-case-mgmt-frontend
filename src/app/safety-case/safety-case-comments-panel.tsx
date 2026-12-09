@@ -260,7 +260,7 @@ export function SafetyCaseCommentsPanel({
               <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground border-b border-border/50 pb-1">
                 <div className="flex items-center gap-1.5 truncate">
                   <span className="font-medium text-foreground">
-                    {c.created_by ? `User #${c.created_by}` : "Commenter"}
+                    {c.created_by_name}
                   </span>
                   {typeName && (
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-muted text-muted-foreground">
@@ -270,8 +270,8 @@ export function SafetyCaseCommentsPanel({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span>
-                    {c.created_at
-                      ? new Date(c.created_at).toLocaleString([], {
+                    {c.created_time
+                      ? new Date(c.created_time).toLocaleString([], {
                           month: "short",
                           day: "numeric",
                           hour: "2-digit",

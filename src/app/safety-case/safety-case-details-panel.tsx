@@ -261,44 +261,42 @@ export function SafetyCaseDetailsPanel({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Identifier
-            </label>
-            <Input
-              value={detailCode}
-              onChange={(e) => setDetailCode(e.target.value)}
-              placeholder="e.g. G1_1"
-              className="h-[34px] text-xs font-mono font-semibold"
-            />
-          </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+            Identifier
+          </label>
+          <Input
+            value={detailCode}
+            onChange={(e) => setDetailCode(e.target.value)}
+            placeholder="e.g. G1_1"
+            className="h-[34px] text-xs font-mono font-semibold"
+          />
+        </div>
 
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Status
-            </label>
-            <Select
-              value={detailStatusId?.toString()}
-              onValueChange={(val) => setDetailStatusId(Number(val))}
-            >
-              <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
-                <SelectValue placeholder="Select Status" />
-              </SelectTrigger>
-              <SelectContent>
-                {statuses.map((status) => (
-                  <SelectItem key={status.id} value={String(status.id)}>
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        className={`w-2 h-2 rounded-full inline-block ${getStatusColorClass(status.code || status.name)}`}
-                      />
-                      {status.name || status.code}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+            Status
+          </label>
+          <Select
+            value={detailStatusId?.toString()}
+            onValueChange={(val) => setDetailStatusId(Number(val))}
+          >
+            <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
+              <SelectValue placeholder="Select Status" />
+            </SelectTrigger>
+            <SelectContent>
+              {statuses.map((status) => (
+                <SelectItem key={status.id} value={String(status.id)}>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full inline-block ${getStatusColorClass(status.code || status.name)}`}
+                    />
+                    {status.name || status.code}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-1">
@@ -326,50 +324,48 @@ export function SafetyCaseDetailsPanel({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Level (Pillar)
-            </label>
-            <Select value={detailLevelId?.toString()} onValueChange={(val) => setDetailLevelId(Number(val))}>
-              <SelectTrigger className="h-[34px] text-xs bg-background border">
-                <SelectValue placeholder="Select Level" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None (Top)</SelectItem>
-                {levels.map((lvl) => (
-                  <SelectItem key={lvl.id} value={String(lvl.id)}>
-                    {lvl.code} - {lvl.name}
+        <div className="space-y-1">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+            Level (Pillar)
+          </label>
+          <Select value={detailLevelId?.toString()} onValueChange={(val) => setDetailLevelId(Number(val))}>
+            <SelectTrigger className="h-[34px] text-xs bg-background border">
+              <SelectValue placeholder="Select Level" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None (Top)</SelectItem>
+              {levels.map((lvl) => (
+                <SelectItem key={lvl.id} value={String(lvl.id)}>
+                  {lvl.code} - {lvl.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+            Parent Node
+          </label>
+          <Select
+            value={detailParentId?.toString() || "none"}
+            onValueChange={(val) => setDetailParentId(Number(val))}
+            disabled={isTopGoal}
+          >
+            <SelectTrigger className="h-[34px] text-xs bg-background border">
+              <SelectValue placeholder="Select Parent" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None (Root)</SelectItem>
+              {safetyCases
+                .filter((sc) => sc.id !== node.id)
+                .map((sc) => (
+                  <SelectItem key={sc.id} value={String(sc.id)}>
+                    {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
                   </SelectItem>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-              Parent Node
-            </label>
-            <Select
-              value={detailParentId?.toString() || "none"}
-              onValueChange={(val) => setDetailParentId(Number(val))}
-              disabled={isTopGoal}
-            >
-              <SelectTrigger className="h-[34px] text-xs bg-background border">
-                <SelectValue placeholder="Select Parent" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None (Root)</SelectItem>
-                {safetyCases
-                  .filter((sc) => sc.id !== node.id)
-                  .map((sc) => (
-                    <SelectItem key={sc.id} value={String(sc.id)}>
-                      {sc.code ? `${sc.code}: ${sc.name}` : sc.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </div>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Comments Section */}
@@ -396,25 +392,24 @@ export function SafetyCaseDetailsPanel({
             </p>
           ) : (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {comments.map((c) => (
-                <div
-                  key={c.id}
-                  className="p-2 rounded border bg-muted/30 space-y-1 text-xs"
-                >
+              {comments.map((c, index) => (
+                <div key={c.id} className="space-y-1 text-xs">
+                  {index > 0 && (
+                    <div className="border-t border-dashed border-border/50 my-1.5" />
+                  )}
                   <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                     <span className="font-semibold text-foreground">
-                      {c.user_name ||
-                        (c.created_by ? `User #${c.created_by}` : "Commenter")}
+                      {c.created_by_name}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {c.block_reason && (
+                      {c.type_code && (
                         <span className="px-1.5 py-0.5 rounded text-[9px] font-medium border bg-background">
-                          {c.block_reason}
+                          {c.type_code}
                         </span>
                       )}
-                      {c.created_at && (
+                      {c.created_time && (
                         <span>
-                          {new Date(c.created_at).toLocaleString([], {
+                          {new Date(c.created_time).toLocaleString([], {
                             month: "short",
                             day: "numeric",
                             hour: "2-digit",
