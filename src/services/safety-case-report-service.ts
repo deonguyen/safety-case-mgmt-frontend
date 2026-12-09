@@ -40,6 +40,7 @@ async function getAuthHeaders(): Promise<{
  * Retrieves safety case reports filtered by project and pagination.
  */
 export async function getSafetyCaseReports(
+  statusId?: number,
   projectId?: number,
   page?: number,
   pageSize?: number,
@@ -56,6 +57,9 @@ export async function getSafetyCaseReports(
   }
 
   const params = new URLSearchParams();
+  if (statusId !== undefined && statusId !== null) {
+    params.append("status_id", String(statusId));
+  }
   if (projectId !== undefined && projectId !== null) {
     params.append("project_id", String(projectId));
   }
