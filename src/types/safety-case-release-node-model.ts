@@ -1,12 +1,11 @@
+import { BaseModel } from "./base-model";
 import { GsnElementModel } from "./gsn-element-model";
 import { ProjectModel } from "./project-model";
 import { SafetyCaseLevelModel } from "./safety-case-level-model";
 import { SafetyCaseReleaseModel } from "./safety-case-release-model";
 import { UserModel } from "./user-model";
 
-export interface SafetyCaseReleaseNodeModel {
-  /** Primary key ID inherited from AuditBaseModel */
-  id: number;
+export interface SafetyCaseReleaseNodeModel extends BaseModel {
 
   /** Unique safety case release node code (e.g. 'G1_1', 'SC-001') */
   code: string;
@@ -49,12 +48,4 @@ export interface SafetyCaseReleaseNodeModel {
   type_id?: number | null;
   /** Optional nested or ID reference depending on serializer representation */
   type?: GsnElementModel | number | null;
-
-  /** Audit trail timestamps and user references inherited from AuditBaseModel */
-  created_at?: Date | string;
-  updated_at?: Date | string;
-  created_by?: number | null;
-  updated_by?: number | null;
-  created_by_id?: number | null;
-  updated_by_id?: number | null;
 }

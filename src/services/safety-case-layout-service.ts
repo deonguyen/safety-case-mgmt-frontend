@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -134,15 +135,11 @@ export async function createSafetyCaseLayout(
   }
 
   const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
+  const payload = await withCreateAudit({
     ...data,
     user: data.user_id ?? userId,
     user_id: data.user_id ?? userId,
-    created_at: new Date(),
-    updated_at: new Date(),
-    created_by: userId,
-    updated_by: userId,
-  };
+  });
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycaselayouts/`, {
@@ -195,12 +192,7 @@ export async function updateSafetyCaseLayout(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
-    ...data,
-    updated_at: new Date(),
-    updated_by: userId,
-  };
+  const payload = await withUpdateAudit(data);
 
   try {
     const response = await fetch(

@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export interface SafetyCaseReleaseNodeResponse {
@@ -187,13 +188,15 @@ export async function createSafetyCaseReleaseNode(
     };
   }
 
+  const auditedPayload = await withCreateAudit(payload);
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereleasenodes/`,
       {
         method: "POST",
         headers: authHeader.headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(auditedPayload),
       },
     );
 
@@ -237,13 +240,17 @@ export async function createSafetyCaseReleaseNodesBulk(
     };
   }
 
+  const auditedNodes = await Promise.all(
+    nodes.map((node) => withCreateAudit(node)),
+  );
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereleasenodes/bulk/`,
       {
         method: "POST",
         headers: authHeader.headers,
-        body: JSON.stringify(nodes),
+        body: JSON.stringify(auditedNodes),
       },
     );
 
@@ -294,13 +301,15 @@ export async function updateSafetyCaseReleaseNode(
     };
   }
 
+  const auditedPayload = await withUpdateAudit(payload);
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereleasenodes/${nodeId}/`,
       {
         method: "PUT",
         headers: authHeader.headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(auditedPayload),
       },
     );
 

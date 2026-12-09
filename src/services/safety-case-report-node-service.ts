@@ -6,6 +6,7 @@
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -152,11 +153,13 @@ export async function createSafetyCaseReportNode(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
+  const auditedPayload = await withCreateAudit(nodeData);
+
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereportnodes/`, {
       method: "POST",
       headers: authHeader.headers,
-      body: JSON.stringify(nodeData),
+      body: JSON.stringify(auditedPayload),
     });
 
     if (!response.ok) {
@@ -192,13 +195,17 @@ export async function createSafetyCaseReportNodesBulk(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
+  const auditedNodes = await Promise.all(
+    nodes.map((node) => withCreateAudit(node)),
+  );
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereportnodes/bulk_create/`,
       {
         method: "POST",
         headers: authHeader.headers,
-        body: JSON.stringify({ nodes }),
+        body: JSON.stringify({ nodes: auditedNodes }),
       },
     );
 
@@ -240,13 +247,15 @@ export async function updateSafetyCaseReportNode(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
+  const auditedPayload = await withUpdateAudit(nodeData);
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereportnodes/${id}/`,
       {
         method: "PATCH",
         headers: authHeader.headers,
-        body: JSON.stringify(nodeData),
+        body: JSON.stringify(auditedPayload),
       },
     );
 

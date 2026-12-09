@@ -6,6 +6,7 @@
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -155,20 +156,13 @@ export async function createSafetyCaseReport(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
-  const cookieStore = await cookies();
-  const userIdCookie = cookieStore.get("user_id")?.value;
-  const userId = userIdCookie ? Number(userIdCookie) : undefined;
-  reportData.created_at = new Date();
-  reportData.updated_at = new Date();
-  reportData.created_by_id = userId;
-  reportData.updated_by_id = userId;
-  reportData.reporter_id = userId;
+  const auditedPayload = await withCreateAudit(reportData);
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereports/`, {
       method: "POST",
       headers: authHeader.headers,
-      body: JSON.stringify(reportData),
+      body: JSON.stringify(auditedPayload),
     });
 
     if (!response.ok) {
@@ -205,17 +199,13 @@ export async function updateSafetyCaseReport(
     return { success: false, error: authHeader.error, status: authHeader.status };
   }
 
-  const cookieStore = await cookies();
-  const userIdCookie = cookieStore.get("user_id")?.value;
-  const userId = userIdCookie ? Number(userIdCookie) : undefined;
-  reportData.updated_at = new Date();
-  reportData.updated_by_id = userId;
+  const auditedPayload = await withUpdateAudit(reportData);
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasereports/${id}/`, {
       method: "PATCH",
       headers: authHeader.headers,
-      body: JSON.stringify(reportData),
+      body: JSON.stringify(auditedPayload),
     });
 
     if (!response.ok) {

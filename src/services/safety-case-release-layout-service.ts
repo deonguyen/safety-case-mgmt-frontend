@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export interface SafetyCaseReleaseLayoutResponse {
@@ -210,13 +211,15 @@ export async function createSafetyCaseReleaseLayout(
     };
   }
 
+  const auditedPayload = await withCreateAudit(payload);
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereleaselayouts/`,
       {
         method: "POST",
         headers: authHeader.headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(auditedPayload),
       },
     );
 
@@ -261,13 +264,15 @@ export async function updateSafetyCaseReleaseLayout(
     };
   }
 
+  const auditedPayload = await withUpdateAudit(payload);
+
   try {
     const response = await fetch(
       `${DJANGO_API_HOST}/safetycasereleaselayouts/${layoutId}/`,
       {
         method: "PUT",
         headers: authHeader.headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(auditedPayload),
       },
     );
 

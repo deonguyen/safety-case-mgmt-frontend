@@ -1,6 +1,7 @@
-export interface SafetyCaseStatusModel {
-  id: number;
+import { BaseModel } from "./base-model";
+
+export interface SafetyCaseStatusModel extends BaseModel {
+  code: string;
+  description: string;
   name: string;
-  code?: string | null;
-  description?: string | null;
 }

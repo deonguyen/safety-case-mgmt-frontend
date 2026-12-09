@@ -1,11 +1,10 @@
+import { BaseModel } from "./base-model";
 import { NodePosition } from "./safety-case-layout-model";
 import { ProjectModel } from "./project-model";
 import { SafetyCaseReleaseModel } from "./safety-case-release-model";
 import { UserModel } from "./user-model";
 
-export interface SafetyCaseReleaseLayoutModel {
-  /** Primary key ID inherited from AuditBaseModel */
-  id: number;
+export interface SafetyCaseReleaseLayoutModel extends BaseModel {
 
   /** Diagram layout mapping node IDs to coordinates, edges, or layout metadata */
   layout: Record<string, NodePosition> | Record<string, unknown> | string;

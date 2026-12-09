@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { ProjectSettingsModel } from "@/src/types/project-settings-model";
 import { revalidatePath } from "next/cache";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -71,6 +72,7 @@ export async function createOrUpdateProjectSettings(
   try {
     let response;
     if (id && projectSettingsData.project_id) {
+      const auditedPayload = await withUpdateAudit(data);
       // Update existing settings
       response = await fetch(
         `${DJANGO_API_HOST}/project-settings/${id}/`,
@@ -80,10 +82,11 @@ export async function createOrUpdateProjectSettings(
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
           },
-          body: JSON.stringify(data),
+          body: JSON.stringify(auditedPayload),
         },
       );
     } else {
+      const auditedPayload = await withCreateAudit(data);
       // Create new settings
       response = await fetch(`${DJANGO_API_HOST}/project-settings/`, {
         method: "POST",
@@ -91,7 +94,7 @@ export async function createOrUpdateProjectSettings(
           "Content-Type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify(auditedPayload),
       });
     }
 

@@ -1,9 +1,8 @@
-export interface ProjectModel {
-  id: number;
+import { BaseModel } from "./base-model";
+
+export interface ProjectModel extends BaseModel {
   code: string;
-  created_at: Date;
   description: string;
   name: string;
   owner_user_id: number;
-  updated_at: Date;
 }

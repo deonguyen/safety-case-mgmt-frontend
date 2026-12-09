@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { CommentTypeModel } from "@/src/types/comment-type-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -129,14 +130,7 @@ export async function createCommentType(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
-    ...data,
-    created_at: new Date(),
-    updated_at: new Date(),
-    created_by: userId,
-    updated_by: userId,
-  };
+  const payload = await withCreateAudit(data);
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/commenttypes/`, {
@@ -185,12 +179,7 @@ export async function updateCommentType(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
-    ...data,
-    updated_at: new Date(),
-    updated_by: userId,
-  };
+  const payload = await withUpdateAudit(data);
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/commenttypes/${id}/`, {

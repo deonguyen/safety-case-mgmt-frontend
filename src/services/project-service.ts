@@ -7,6 +7,7 @@
 import { auth } from "@/auth";
 import { ProjectModel } from "@/src/types/project-model";
 import { cookies } from "next/headers";
+import { getCurrentUserId, withCreateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -89,6 +90,14 @@ export async function createProject(formData: FormData) {
     return { error: "Unauthorized", status: 401 };
   }
 
+  const rawPayload = {
+    name,
+    code,
+    description,
+    owner: 1, // Default owner ID for demo purposes
+  };
+  const auditedPayload = await withCreateAudit(rawPayload);
+
   try {
     // 1. Send a POST request to create the project.
     const response = await fetch(`${DJANGO_API_HOST}/projects/`, {
@@ -97,14 +106,7 @@ export async function createProject(formData: FormData) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({
-        name,
-        code,
-        description,
-        owner: 1, // Default owner ID for demo purposes
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }),
+      body: JSON.stringify(auditedPayload),
     });
 
     // 2. Handle API errors during creation.
@@ -143,6 +145,14 @@ export async function updateProject(projectId: number, formData: FormData) {
 
   if (!accessToken) {
     return { error: "Unauthorized", status: 401 };
+  }
+
+  const userId = await getCurrentUserId();
+  if (!formData.has("updated_time")) {
+    formData.append("updated_time", new Date().toISOString());
+  }
+  if (userId !== null && !formData.has("updated_by_id")) {
+    formData.append("updated_by_id", String(userId));
   }
 
   try {

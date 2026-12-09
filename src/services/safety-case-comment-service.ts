@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -131,15 +132,10 @@ export async function createSafetyCaseComment(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
+  const payload = await withCreateAudit({
     ...data,
     safety_case: data.safety_case_id,
-    created_at: new Date(),
-    updated_at: new Date(),
-    created_by: userId,
-    updated_by: userId,
-  };
+  });
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasecomments/`, {
@@ -188,12 +184,7 @@ export async function updateSafetyCaseComment(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
-    ...data,
-    updated_at: new Date(),
-    updated_by: userId,
-  };
+  const payload = await withUpdateAudit(data);
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycasecomments/${id}/`, {

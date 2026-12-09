@@ -7,6 +7,7 @@
 import { UserSettingModel } from "@/src/types/user-setting-model";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -93,6 +94,10 @@ export async function saveUserSetting(
     let response: Response;
 
     if (userSettingsId) {
+      const auditedPayload = await withUpdateAudit(
+        payload,
+        typeof parsedUserId === "number" ? parsedUserId : null,
+      );
       // 1. Update existing settings
       response = await fetch(
         `${DJANGO_API_HOST}/usersettings/${userSettingsId}/`,
@@ -102,22 +107,30 @@ export async function saveUserSetting(
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(auditedPayload),
         },
       );
 
       // If the setting was not found on the backend (e.g. stale ID), fallback to create
       if (response.status === 404) {
+        const createAuditedPayload = await withCreateAudit(
+          payload,
+          typeof parsedUserId === "number" ? parsedUserId : null,
+        );
         response = await fetch(`${DJANGO_API_HOST}/usersettings/`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(createAuditedPayload),
         });
       }
     } else {
+      const auditedPayload = await withCreateAudit(
+        payload,
+        typeof parsedUserId === "number" ? parsedUserId : null,
+      );
       // 2. Create new settings
       response = await fetch(`${DJANGO_API_HOST}/usersettings/`, {
         method: "POST",
@@ -125,7 +138,7 @@ export async function saveUserSetting(
           "Content-Type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(auditedPayload),
       });
     }
 
