@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
+import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
 import { getSafetyCases } from "@/src/services/safety-case-service";
 import {
@@ -11,6 +12,7 @@ import {
   updateSafetyCaseReport,
   getSafetyCaseReports,
 } from "@/src/services/safety-case-report-service";
+import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import {
   createSafetyCaseReportNodesBulk,
   createSafetyCaseReportNode,
@@ -19,10 +21,11 @@ import {
   deleteSafetyCaseReportNode,
 } from "@/src/services/safety-case-report-node-service";
 import {
-  getSafetyCaseLayouts,
-  createSafetyCaseLayout,
-  updateSafetyCaseLayout,
-} from "@/src/services/safety-case-layout-service";
+  createSafetyCaseReportLayout,
+  updateSafetyCaseReportLayout,
+  getSafetyCaseReportLayouts,
+  deleteSafetyCaseReportLayout,
+} from "@/src/services/safety-case-report-layout-service";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
@@ -65,15 +68,15 @@ function getNextVersion(existingVersions: (string | undefined | null)[]): string
 }
 
 export default function CreateSafetyCaseReviewReportClientPage() {
-  const { projectId } = useUserSettingContext();
+  const { projectId, userSetting } = useUserSettingContext();
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
   const [allReports, setAllReports] = useState<SafetyCaseReportModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(null);
   const [existingReport, setExistingReport] = useState<SafetyCaseReportModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
   const diagramRef = useRef<SafetyCaseReportDiagramRef>(null);
+  const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<SafetyCaseReportStatusModel[]>([]);
 
   // Form state
   const [reportTitle, setReportTitle] = useState("");
@@ -99,15 +102,19 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       return;
     }
 
-    async function fetchSafetyCasesAndReport() {
+    async function fetchData() {
       setIsLoading(true);
       setError(null);
       try {
-        const [casesRes, reportsRes] = await Promise.all([
+        const [casesRes, reportsRes, statusesRes] = await Promise.all([
           getSafetyCases(undefined, 1000, projectId),
           getSafetyCaseReports(projectId).catch((err) => {
             console.warn("Failed to fetch existing reports:", err);
             return { success: false, safetyCaseReports: [] };
+          }),
+          getSafetyCaseReportStatuses().catch((err) => {
+            console.warn("Failed to fetch report statuses:", err);
+            return { safetyCaseReportStatuses: [] };
           }),
         ]);
 
@@ -116,6 +123,10 @@ export default function CreateSafetyCaseReviewReportClientPage() {
             setSafetyCases(casesRes.safetyCases);
           } else if (casesRes.error) {
             setError(casesRes.error);
+          }
+
+          if (statusesRes?.safetyCaseReportStatuses) {
+            setSafetyCaseReportStatuses(statusesRes.safetyCaseReportStatuses);
           }
 
           const reports = reportsRes?.safetyCaseReports || [];
@@ -142,7 +153,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       }
     }
 
-    fetchSafetyCasesAndReport();
+    fetchData();
 
     return () => {
       isMounted = false;
@@ -198,6 +209,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       reviewer_email: reviewerEmail.trim(),
       description: reportDescription.trim(),
       project_id: projectId,
+      reporter_id: userSetting?.user_id,
+      status_id: safetyCaseReportStatuses.find((s) => s.code === "SUBMITTED")?.id,
     };
 
     try {
@@ -460,7 +473,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         };
 
           // Check if report layout already exists for this report
-        const reportLayoutsRes = await getSafetyCaseLayouts(
+        const reportLayoutsRes = await getSafetyCaseReportLayouts(
           projectId,
           undefined,
           100,
@@ -471,7 +484,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           );
 
           if (!existingReportLayout) {
-            const allLayoutsRes = await getSafetyCaseLayouts(projectId, undefined, 100, undefined).catch(() => null);
+            const allLayoutsRes = await getSafetyCaseReportLayouts(projectId, undefined, 100, undefined).catch(() => null);
             existingReportLayout = allLayoutsRes?.safetyCaseLayouts?.find(
               (l) =>
                 l.name === reportLayoutName ||
@@ -487,9 +500,9 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         };
 
           if (existingReportLayout?.id) {
-          await updateSafetyCaseLayout(existingReportLayout.id, layoutPayload as any);
+          await updateSafetyCaseReportLayout(existingReportLayout.id, layoutPayload as any);
           } else {
-          await createSafetyCaseLayout(layoutPayload as any);
+          await createSafetyCaseReportLayout(layoutPayload as any);
           }
 
           if (typeof window !== "undefined") {
@@ -561,7 +574,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
               safetyCases={safetyCases}
               projectId={projectId}
               storageKey={`safety_case_report_diagram_${projectId}`}
-              onNodeClick={(node) => setSelectedNode(node)}
+              //onNodeClick={(node) => setSelectedNode(node)}
             />
           )}
         </div>
