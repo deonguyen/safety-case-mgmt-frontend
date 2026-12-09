@@ -10,14 +10,12 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 /**
  * Fetches a list of safety case layouts from the Django API.
  */
-export async function getSafetyCaseReportLayouts(
+export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
+  safetyCaseReportId: number,
   projectId: number,
-  page?: number,
-  pageSize?: number,
-  search?: string,
 ): Promise<{
-  safetyCaseLayouts?: SafetyCaseReportLayoutModel[];
-  count?: number;
+  success: boolean;
+  safetyCaseLayout?: SafetyCaseReportLayoutModel;
   error?: string;
   status?: number;
 }> {
@@ -25,16 +23,15 @@ export async function getSafetyCaseReportLayouts(
   const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
-    return { error: "Unauthorized", status: 401 };
+    return { success: false, error: "Unauthorized", status: 401 };
   }
 
   try {
     const params = new URLSearchParams();
     if (projectId) params.append("project_id", projectId.toString());
-    if (page) params.append("page", page.toString());
-    if (pageSize) params.append("page_size", pageSize.toString());
-    if (search) params.append("search", search);
-
+    if (safetyCaseReportId)
+      params.append("safety_case_report_id", safetyCaseReportId.toString());
+    
     const queryString = params.toString();
     const url = queryString
       ? `${DJANGO_API_HOST}/safetycasereportlayouts/?${queryString}`
@@ -50,6 +47,7 @@ export async function getSafetyCaseReportLayouts(
 
     if (!response.ok) {
       return {
+        success: false,
         error: "Failed to fetch safety case layouts.",
         status: response.status,
       };
@@ -58,19 +56,19 @@ export async function getSafetyCaseReportLayouts(
     const data = await response.json();
     if (data.results) {
       return {
-        safetyCaseLayouts: data.results,
-        count: data.count,
+        success: true,
+        safetyCaseLayout: data.results,
         status: 200,
       };
     }
     return {
-      safetyCaseLayouts: Array.isArray(data) ? data : [],
-      count: Array.isArray(data) ? data.length : 0,
+      success: true,
+      safetyCaseLayout: data ?? null,
       status: 200,
     };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { error: "An unexpected error occurred.", status: 500 };
+    return { success: false, error: "An unexpected error occurred.", status: 500 };
   }
 }
 
@@ -78,6 +76,7 @@ export async function getSafetyCaseReportLayouts(
  * Fetches a single safety case layout by ID.
  */
 export async function getSafetyCaseReportLayoutById(id: number): Promise<{
+  success: boolean;
   safetyCaseLayout?: SafetyCaseReportLayoutModel;
   error?: string;
   status?: number;
@@ -86,7 +85,7 @@ export async function getSafetyCaseReportLayoutById(id: number): Promise<{
   const accessToken = sessionStore?.accessToken;
 
   if (!accessToken) {
-    return { error: "Unauthorized", status: 401 };
+    return { success: false, error: "Unauthorized", status: 401 };
   }
 
   try {
@@ -103,16 +102,17 @@ export async function getSafetyCaseReportLayoutById(id: number): Promise<{
 
     if (!response.ok) {
       return {
+        success: false,
         error: "Failed to fetch safety case layout.",
         status: response.status,
       };
     }
 
     const data = await response.json();
-    return { safetyCaseLayout: data, status: 200 };
+    return { success: true, safetyCaseLayout: data, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { error: "An unexpected error occurred.", status: 500 };
+    return { success: false, error: "An unexpected error occurred.", status: 500 };
   }
 }
 

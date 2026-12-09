@@ -1018,6 +1018,7 @@ export const SafetyCaseReportReviewingDiagram = ({
   useEffect(() => {
     if (propReportNodes && propReportNodes.length > 0) {
       setReportNodes(propReportNodes as SafetyCaseReportNodeModel[]);
+      setIsLoading(false);
     }
   }, [propReportNodes]);
 
@@ -1112,10 +1113,10 @@ export const SafetyCaseReportReviewingDiagram = ({
                       l.name === reportLayoutKey,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
-                    (l) => l.name === `safety_case_report_diagram_${resolvedProjectId}`,
+                    (l) => l.name === `safety_case_report_diagram_${effectiveProjectId}`,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
-                    (l) => l.name === `safety_case_diagram_layout_${resolvedProjectId}`,
+                    (l) => l.name === `safety_case_diagram_layout_${effectiveProjectId}`,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
                     (l) => l.name === "safety_case_diagram_layout",
@@ -1139,11 +1140,11 @@ export const SafetyCaseReportReviewingDiagram = ({
           } else if (!propReportLayout && typeof window !== "undefined" && window.localStorage) {
             const localData =
               window.localStorage.getItem(reportLayoutKey) ||
-              (resolvedProjectId
-                ? window.localStorage.getItem(`safety_case_report_diagram_${resolvedProjectId}`)
+              (effectiveProjectId
+                ? window.localStorage.getItem(`safety_case_report_diagram_${effectiveProjectId}`)
                 : null) ||
-              (resolvedProjectId
-                ? window.localStorage.getItem(`safety_case_diagram_layout_${resolvedProjectId}`)
+              (effectiveProjectId
+                ? window.localStorage.getItem(`safety_case_diagram_layout_${effectiveProjectId}`)
                 : null);
             if (localData) {
               const { positions, edges: loadedEdges } = parseSavedLayout(localData);

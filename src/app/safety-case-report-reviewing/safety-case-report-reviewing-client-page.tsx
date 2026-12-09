@@ -2,24 +2,16 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
-import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import {
   getSafetyCaseReports,
-  updateSafetyCaseReport,
-  deleteSafetyCaseReport,
+  getSafetyCaseReportById,
 } from "@/src/services/safety-case-report-service";
 import {
   getSafetyCaseReportNodes,
-  updateSafetyCaseReportNode,
-  deleteSafetyCaseReportNode,
 } from "@/src/services/safety-case-report-node-service";
-import { getSafetyCases } from "@/src/services/safety-case-service";
 import { Button } from "@/src/components/ui/button";
 import {
-  FileText,
-  RefreshCw,
-  User,
   AlertCircle,
   PanelRightClose,
   PanelRightOpen,
@@ -28,31 +20,28 @@ import {
   Trash2,
 } from "lucide-react";
 import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
+import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
-  deleteSafetyCaseReportLayout,
-  getSafetyCaseReportLayouts,
+  getSafetyCaseReportLayoutBySafetyCaseReportId,
 } from "@/src/services/safety-case-report-layout-service";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
+import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
 
 export default function SafetyCaseReportReviewingClientPage() {
   const { projectId } = useUserSettingContext();
   const [safetyCaseReports, setSafetyCaseReports] = useState<
     SafetyCaseReportModel[]
   >([]);
-  const [selectedReport, setSelectedReport] =
-    useState<SafetyCaseReportModel | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [reportSafetyCases, setReportSafetyCases] = useState<SafetyCaseModel[]>(
-    [],
-  );
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isLoadingDiagram, setIsLoadingDiagram] = useState<boolean>(false);
   const [diagramError, setDiagramError] = useState<string | null>(null);
-  const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(
-    null,
-  );
+  const [selectedSafetyCaseReport, setSelectedSafetyCaseReport] =
+    useState<SafetyCaseReportModel | null>(null);
+
   const [isDeletingReport, setIsDeletingReport] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -61,12 +50,17 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
     SafetyCaseReportStatusModel[]
   >([]);
-
+  const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<
+    SafetyCaseReportNodeModel[]
+  >([]);
+  const [safetyCaseReportLayout, setSafetyCaseReportLayout] = useState<SafetyCaseReportLayoutModel>();
   const [submittedSafetyCaseReportStatus, setSubmittedSafetyCaseReportStatus] =
     useState<SafetyCaseReportStatusModel>();
 
   useEffect(() => {
     const fetchData = async () => {
+      setIsLoading(true);
+
       try {
         const resSafetyCaseReportStatuses = await getSafetyCaseReportStatuses();
         setSafetyCaseReportStatuses(
@@ -79,6 +73,8 @@ export default function SafetyCaseReportReviewingClientPage() {
         );
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -87,19 +83,98 @@ export default function SafetyCaseReportReviewingClientPage() {
 
   useEffect(() => {
     const fetchData = async () => {
+      setIsLoading(true);
+
       try {
         const resSafetyCaseReports = await getSafetyCaseReports(
           submittedSafetyCaseReportStatus?.id,
           projectId,
         );
         setSafetyCaseReports(resSafetyCaseReports.safetyCaseReports || []);
+        if (!selectedSafetyCaseReport && resSafetyCaseReports.safetyCaseReports?.length) {
+          const firstReport = resSafetyCaseReports.safetyCaseReports[0];
+          setSelectedSafetyCaseReport(firstReport);
+        }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
+      } finally {
+        setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [submittedSafetyCaseReportStatus]);
+  }, [submittedSafetyCaseReportStatus?.id, projectId]);
+
+  const fetchSafetyCaseReportDiagram = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      if (selectedSafetyCaseReport !== null) {
+        const resSafetyCaseReport = await getSafetyCaseReportById(
+          selectedSafetyCaseReport?.id,
+        );
+        if (
+          resSafetyCaseReport.success &&
+          resSafetyCaseReport.safetyCaseReport
+        ) {
+          // Load nodes
+          const resSafetyCaseReportNodes = await getSafetyCaseReportNodes(
+            resSafetyCaseReport.safetyCaseReport.id,
+            projectId!,
+          );
+          if (
+            resSafetyCaseReportNodes.success &&
+            resSafetyCaseReportNodes.safetyCaseReportNodes
+          ) {
+            setSafetyCaseReportNodes(
+              resSafetyCaseReportNodes.safetyCaseReportNodes,
+            );
+          } else {
+            setError(
+              resSafetyCaseReportNodes.error ||
+                "Failed to load safety case report nodes.",
+            );
+          }
+
+          // Load layout
+          const resSafetyCaseReportLayout = await getSafetyCaseReportLayoutBySafetyCaseReportId(
+            selectedSafetyCaseReport.id,
+            projectId!,
+          );
+          if (
+            resSafetyCaseReportLayout.success &&
+            resSafetyCaseReportLayout.safetyCaseLayout
+          ) {
+            const layout = resSafetyCaseReportLayout.safetyCaseLayout;
+            if (layout) {
+              setSafetyCaseReportLayout(layout);
+            }
+          } else {
+            setError(
+              resSafetyCaseReportLayout.error ||
+                "Failed to load safety case report layout.",
+            );
+          }
+        } else {
+          setError(
+            resSafetyCaseReport.error || "Failed to load safety case reports.",
+          );
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load safety case reports:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [submittedSafetyCaseReportStatus?.id, projectId]);
+
+  useEffect(() => {
+    fetchSafetyCaseReportDiagram();
+  }, [selectedSafetyCaseReport]);
+
+  const handleSelectReport = (report: SafetyCaseReportModel) => {
+    setSelectedSafetyCaseReport(report);
+    fetchSafetyCaseReportDiagram();
+  };
 
   // const fetchReports = useCallback(async () => {
   //   if (!projectId) {
@@ -344,13 +419,13 @@ export default function SafetyCaseReportReviewingClientPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {selectedReport && (
+          {selectedSafetyCaseReport && (
             <>
               <Button
                 size="sm"
                 variant="outline"
                 className={`h-8 px-2.5 text-xs gap-1.5 border-emerald-600 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 ${
-                  selectedReport.status_code === "APPROVED"
+                  selectedSafetyCaseReport.status_code === "APPROVED"
                     ? "bg-emerald-100 text-emerald-800 font-bold border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-200"
                     : ""
                 }`}
@@ -365,7 +440,7 @@ export default function SafetyCaseReportReviewingClientPage() {
                 size="sm"
                 variant="outline"
                 className={`h-8 px-2.5 text-xs gap-1.5 border-rose-600 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 ${
-                  selectedReport.status_code === "REJECTED"
+                  selectedSafetyCaseReport.status_code === "REJECTED"
                     ? "bg-rose-100 text-rose-800 font-bold border-rose-500 dark:bg-rose-900/60 dark:text-rose-200"
                     : ""
                 }`}
@@ -413,7 +488,7 @@ export default function SafetyCaseReportReviewingClientPage() {
       <div className="relative w-full h-[650px] min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
         {/* Main Content View */}
         <div className="flex-1 h-full min-w-0 flex flex-col relative">
-          {selectedReport ? (
+          {selectedSafetyCaseReport ? (
             <>
               {/* Diagram Canvas */}
               <div className="flex-1 w-full min-h-0 relative">
@@ -425,14 +500,17 @@ export default function SafetyCaseReportReviewingClientPage() {
                   <div className="flex h-full w-full items-center justify-center text-sm text-destructive">
                     {diagramError}
                   </div>
-                ) : reportSafetyCases.length === 0 ? (
+                ) : safetyCaseReportNodes.length === 0 ? (
                   <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
                     No safety case elements found for this report.
                   </div>
                 ) : (
                   <SafetyCaseReportReviewingDiagram
-                    safetyCaseReportId={selectedReport.id}
+                    key={`report-diagram-${selectedSafetyCaseReport.id}`}
+                    safetyCaseReportId={selectedSafetyCaseReport.id}
                     projectId={projectId}
+                    safetyCaseReportNodes={safetyCaseReportNodes}
+                    safetyCaseReportLayout={safetyCaseReportLayout}
                   />
                 )}
               </div>
@@ -450,116 +528,16 @@ export default function SafetyCaseReportReviewingClientPage() {
 
         {/* Right Sidebar: Report List */}
         {isSidebarOpen && (
-          <div className="w-[320px] md:w-[360px] h-full border-l bg-card flex flex-col z-10 shrink-0 shadow-xs">
-            <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 shrink-0">
-              <div className="flex items-center gap-2">
-                <FileText className="size-4 text-primary shrink-0" />
-                <h3 className="font-semibold text-sm">Reports</h3>
-                <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                  {safetyCaseReports.length}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                  // onClick={fetchReports}
-                  disabled={isLoading || !projectId}
-                  title="Refresh reports"
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
-                  />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                  onClick={() => setIsSidebarOpen(false)}
-                  title="Hide reports panel"
-                >
-                  <PanelRightClose className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-              {isLoading ? (
-                <div className="p-4 text-center text-xs text-muted-foreground">
-                  Loading reports...
-                </div>
-              ) : error ? (
-                <div className="p-3 text-xs text-destructive bg-destructive/10 rounded flex items-center gap-2">
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              ) : !projectId ? (
-                <div className="p-4 text-center text-xs text-muted-foreground">
-                  Select a project to see reports.
-                </div>
-              ) : safetyCaseReports.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted-foreground">
-                  No safety case review reports found.
-                </div>
-              ) : (
-                safetyCaseReports.map((report) => {
-                  const isSelected = selectedReport?.id === report.id;
-                  return (
-                    <button
-                      key={report.id}
-                      type="button"
-                      onClick={() => setSelectedReport(report)}
-                      className={`w-full text-left p-3 rounded-md border transition-all cursor-pointer flex flex-col gap-1.5 ${
-                        isSelected
-                          ? "border-primary bg-primary/5 shadow-xs"
-                          : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-semibold text-xs text-foreground line-clamp-1">
-                          {report.title}
-                        </span>
-                        {report.version && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
-                            v{report.version}
-                          </span>
-                        )}
-                        {(report as any).status && (
-                          <span
-                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
-                              report.status_code === "APPROVED"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : report.status_code === "REJECTED"
-                                  ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
-                                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
-                            }`}
-                          >
-                            {report.status_code}
-                          </span>
-                        )}
-                      </div>
-
-                      {report.reviewer_email && (
-                        <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
-                          <User className="size-3 shrink-0" />
-                          <span className="truncate">
-                            {report.reviewer_email}
-                          </span>
-                        </div>
-                      )}
-
-                      {report.description && (
-                        <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
-                          {report.description}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          <SafetyCaseReportsListPanel
+            safetyCaseReports={safetyCaseReports}
+            selectedReport={selectedSafetyCaseReport}
+            onSelectReport={handleSelectReport}
+            onClose={() => setIsSidebarOpen(false)}
+            onRefresh={() => fetchSafetyCaseReportDiagram(selectedSafetyCaseReport)}
+            isLoading={isLoading}
+            error={error}
+            projectId={projectId}
+          />
         )}
       </div>
     </div>

@@ -59,7 +59,7 @@ function extractErrorMessage(error: any): string {
 }
 
 export async function getSafetyCaseReleaseLayouts(
-  projectId?: number,
+  projectId: number,
   safetyCaseReleaseId?: number,
   page?: number,
   limit?: number,
@@ -183,7 +183,7 @@ export async function getSafetyCaseReleaseLayoutById(
 
 export async function getSafetyCaseReleaseLayoutByReleaseId(
   safetyCaseReleaseId: number,
-  projectId?: number,
+  projectId: number,
 ): Promise<SafetyCaseReleaseLayoutResponse> {
   const res = await getSafetyCaseReleaseLayouts(
     projectId,

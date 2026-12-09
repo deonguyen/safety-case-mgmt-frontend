@@ -41,7 +41,7 @@ async function getAuthHeaders(): Promise<{
  */
 export async function getSafetyCaseReportNodes(
   safetyCaseReportId?: number,
-  projectId?: number,
+  projectId: number,
 ): Promise<{
   success: boolean;
   safetyCaseReportNodes?: SafetyCaseReportNodeModel[];

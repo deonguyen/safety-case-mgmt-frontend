@@ -59,7 +59,7 @@ function extractErrorMessage(error: any): string {
 }
 
 export async function getSafetyCaseReleases(
-  projectId?: number,
+  projectId: number,
   page?: number,
   limit?: number,
 ): Promise<SafetyCaseReleaseResponse> {

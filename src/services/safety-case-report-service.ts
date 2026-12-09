@@ -41,7 +41,7 @@ async function getAuthHeaders(): Promise<{
  */
 export async function getSafetyCaseReports(
   statusId?: number,
-  projectId?: number,
+  projectId: number,
   page?: number,
   pageSize?: number,
 ): Promise<{
