@@ -94,6 +94,7 @@ export default function SafetyCaseReportReviewingClientPage() {
         if (!selectedSafetyCaseReport && resSafetyCaseReports.safetyCaseReports?.length) {
           const firstReport = resSafetyCaseReports.safetyCaseReports[0];
           setSelectedSafetyCaseReport(firstReport);
+          fetchSafetyCaseReportDiagram(firstReport);
         }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
@@ -105,75 +106,62 @@ export default function SafetyCaseReportReviewingClientPage() {
     fetchData();
   }, [submittedSafetyCaseReportStatus?.id, projectId]);
 
-  const fetchSafetyCaseReportDiagram = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      if (selectedSafetyCaseReport !== null) {
-        const resSafetyCaseReport = await getSafetyCaseReportById(
-          selectedSafetyCaseReport?.id,
-        );
-        if (
-          resSafetyCaseReport.success &&
-          resSafetyCaseReport.safetyCaseReport
-        ) {
-          // Load nodes
-          const resSafetyCaseReportNodes = await getSafetyCaseReportNodes(
-            resSafetyCaseReport.safetyCaseReport.id,
-            projectId!,
-          );
-          if (
-            resSafetyCaseReportNodes.success &&
-            resSafetyCaseReportNodes.safetyCaseReportNodes
-          ) {
-            setSafetyCaseReportNodes(
-              resSafetyCaseReportNodes.safetyCaseReportNodes,
-            );
-          } else {
-            setError(
-              resSafetyCaseReportNodes.error ||
-                "Failed to load safety case report nodes.",
-            );
-          }
+  const fetchSafetyCaseReportDiagram = useCallback(
+    async (reportToLoad?: SafetyCaseReportModel | null) => {
+      const activeReport =
+        reportToLoad !== undefined ? reportToLoad : selectedSafetyCaseReport;
 
-          // Load layout
-          const resSafetyCaseReportLayout = await getSafetyCaseReportLayoutBySafetyCaseReportId(
-            selectedSafetyCaseReport.id,
-            projectId!,
-          );
-          if (
-            resSafetyCaseReportLayout.success &&
-            resSafetyCaseReportLayout.safetyCaseLayout
-          ) {
-            const layout = resSafetyCaseReportLayout.safetyCaseLayout;
-            if (layout) {
-              setSafetyCaseReportLayout(layout);
-            }
-          } else {
-            setError(
-              resSafetyCaseReportLayout.error ||
-                "Failed to load safety case report layout.",
-            );
-          }
-        } else {
-          setError(
-            resSafetyCaseReport.error || "Failed to load safety case reports.",
-          );
-        }
+      if (!activeReport || !projectId) {
+        setSafetyCaseReportNodes([]);
+        setSafetyCaseReportLayout(undefined);
+        return;
       }
+
+      setIsLoadingDiagram(true);
+      setDiagramError(null);
+    try {
+        const [resReport, resNodes, resLayout] = await Promise.all([
+          getSafetyCaseReportById(activeReport.id),
+          getSafetyCaseReportNodes(activeReport.id, projectId),
+          getSafetyCaseReportLayoutBySafetyCaseReportId(activeReport.id, projectId),
+        ]);
+
+        if (resReport.success && resReport.safetyCaseReport) {
+          setSelectedSafetyCaseReport(resReport.safetyCaseReport);
+        }
+
+        if (resNodes.success && resNodes.safetyCaseReportNodes) {
+          setSafetyCaseReportNodes(resNodes.safetyCaseReportNodes);
+        } else if (resNodes.error) {
+          setDiagramError(resNodes.error);
+        } else {
+          setSafetyCaseReportNodes([]);
+        }
+
+        if (resLayout.success && resLayout.safetyCaseLayout) {
+          setSafetyCaseReportLayout(resLayout.safetyCaseLayout);
+        } else {
+          setSafetyCaseReportLayout(undefined);
+        }
     } catch (err) {
-      console.error("Failed to load safety case reports:", err);
+      console.error("Failed to load safety case report diagram data:", err);
+      setDiagramError("Failed to load safety case report diagram data.");
     } finally {
-      setIsLoading(false);
+      setIsLoadingDiagram(false);
     }
-  }, [submittedSafetyCaseReportStatus?.id, projectId]);
+  },
+  [projectId, selectedSafetyCaseReport],
+);
 
   useEffect(() => {
-    fetchSafetyCaseReportDiagram();
-  }, [selectedSafetyCaseReport]);
+    if (selectedSafetyCaseReport?.id) {
+      fetchSafetyCaseReportDiagram(selectedSafetyCaseReport);
+    }
+  }, [selectedSafetyCaseReport?.id]);
 
   const handleSelectReport = (report: SafetyCaseReportModel) => {
     setSelectedSafetyCaseReport(report);
-    fetchSafetyCaseReportDiagram();
+    fetchSafetyCaseReportDiagram(report);
   };
 
   // const fetchReports = useCallback(async () => {

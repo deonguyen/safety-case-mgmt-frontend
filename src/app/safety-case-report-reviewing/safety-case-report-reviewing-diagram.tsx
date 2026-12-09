@@ -74,6 +74,14 @@ export function parseSavedLayout(rawLayout: any): {
   }
 
   if (Array.isArray(parsed)) {
+    if (
+      parsed.length > 0 &&
+      parsed[0] &&
+      (parsed[0].layout || parsed[0].positions || parsed[0].nodes)
+    ) {
+      return parseSavedLayout(parsed[0].layout || parsed[0]);
+    }
+
     const extracted: Record<string, { x: number; y: number }> = {};
     parsed.forEach((n: any) => {
       if (
@@ -774,23 +782,14 @@ export function layoutSafetyCases(
   const leftContextX = centerX - PILLAR_COLUMN_WIDTH;
   const rightContextX = centerX + PILLAR_COLUMN_WIDTH;
 
-  // Apply custom saved positions if matching
-  const hasMatchingPositions = Boolean(
-    savedPositions &&
-      Object.keys(savedPositions).length > 0 &&
-      nodes.some(
-        (n) =>
-          savedPositions[String(n.id)] !== undefined ||
-          (n.code && savedPositions[n.code] !== undefined) ||
-          ((n as any).safety_case_id && savedPositions[String((n as any).safety_case_id)] !== undefined),
-      ),
-  );
-
-  if (hasMatchingPositions && savedPositions) {
+  // Apply custom saved positions
+  if (savedPositions && Object.keys(savedPositions).length > 0) {
     nodes.forEach((n) => {
       const pos =
         savedPositions[String(n.id)] ||
         (n.code ? savedPositions[n.code] : undefined) ||
+        (n.code ? savedPositions[n.code.toUpperCase()] : undefined) ||
+        (n.code ? savedPositions[n.code.toLowerCase()] : undefined) ||
         ((n as any).safety_case_id ? savedPositions[String((n as any).safety_case_id)] : undefined);
       if (pos && typeof pos.x === "number" && !isNaN(pos.x) && typeof pos.y === "number" && !isNaN(pos.y)) {
         positionMap.set(String(n.id), pos);
@@ -808,7 +807,11 @@ export function layoutSafetyCases(
 
   const flowNodes: Node[] = nodes.map((node) => {
     const defaultY = hasTopStructure ? 380 : 60;
-    const pos = positionMap.get(String(node.id)) || { x: centerX, y: defaultY };
+    const pos =
+      positionMap.get(String(node.id)) ||
+      (node.code ? positionMap.get(node.code) : undefined) ||
+      (node.code ? positionMap.get(node.code.toUpperCase()) : undefined) ||
+      { x: centerX, y: defaultY };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
     const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification } =
@@ -1024,7 +1027,12 @@ export const SafetyCaseReportReviewingDiagram = ({
 
   // Apply layout directly when safetyCaseReportLayout prop is provided
   useEffect(() => {
-    if (!propReportLayout) return;
+    if (!propReportLayout) {
+      setSavedPositions(null);
+      setSavedEdges(null);
+      setReportLayout(null);
+      return;
+    }
 
     const { positions, edges: loadedEdges } = parseSavedLayout(propReportLayout);
     if (positions && Object.keys(positions).length > 0) {
@@ -1033,6 +1041,9 @@ export const SafetyCaseReportReviewingDiagram = ({
       }
       setSavedPositions(positions);
       setSavedEdges(loadedEdges);
+    } else {
+      setSavedPositions(null);
+      setSavedEdges(null);
     }
   }, [propReportLayout]);
 
@@ -1045,6 +1056,19 @@ export const SafetyCaseReportReviewingDiagram = ({
     }
 
     async function fetchReportAndDiagramData() {
+      if (propReportNodes && propReportNodes.length > 0) {
+        setReportNodes(propReportNodes as SafetyCaseReportNodeModel[]);
+        setIsLoading(false);
+        if (propReportLayout) {
+          const { positions, edges: loadedEdges } = parseSavedLayout(propReportLayout);
+          if (positions && Object.keys(positions).length > 0) {
+            setSavedPositions(positions);
+            setSavedEdges(loadedEdges);
+          }
+          return;
+        }
+      }
+
       setIsLoading(true);
       setError(null);
       try {
