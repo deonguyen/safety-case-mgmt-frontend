@@ -1,0 +1,290 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
+import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
+import { getGsnElements } from "@/src/services/gsn-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { Button } from "@/src/components/ui/button";
+import {
+  X,
+  Info,
+  Layers,
+  GitBranch,
+  FileText,
+  Tag,
+  CheckCircle2,
+  AlertCircle,
+  HelpCircle,
+} from "lucide-react";
+
+interface SafetyCaseReportNodeDetailsPanelProps {
+  node: SafetyCaseModel | SafetyCaseReportNodeModel;
+  allNodes?: (SafetyCaseModel | SafetyCaseReportNodeModel)[];
+  onClose: () => void;
+}
+
+export function SafetyCaseReportNodeDetailsPanel({
+  node,
+  allNodes = [],
+  onClose,
+}: SafetyCaseReportNodeDetailsPanelProps) {
+  const [levels, setLevels] = useState<SafetyCaseLevelModel[]>([]);
+  const [elements, setElements] = useState<GsnElementModel[]>([]);
+  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    Promise.all([
+      getSafetyCaseLevels(),
+      getGsnElements(),
+      getSafetyCaseStatuses(),
+    ])
+      .then(([levelsRes, elementsRes, statusesRes]) => {
+        if (!isMounted) return;
+        if (levelsRes.safetyCaseLevels) setLevels(levelsRes.safetyCaseLevels);
+        if (elementsRes.gsnElements) setElements(elementsRes.gsnElements);
+        if (statusesRes.safetyCaseStatuses)
+          setStatuses(statusesRes.safetyCaseStatuses);
+      })
+      .catch((err) => {
+        console.error("Failed to load node details metadata:", err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const matchedLevel = useMemo(() => {
+    if (node.level_id == null) return null;
+    return levels.find(
+      (l) =>
+        l.id === node.level_id ||
+        String(l.id) === String(node.level_id) ||
+        String(l.code).toUpperCase() === String(node.level_id).toUpperCase(),
+    );
+  }, [node.level_id, levels]);
+
+  const matchedStatus = useMemo(() => {
+    if (node.status_id == null) return null;
+    return statuses.find((s) => s.id === node.status_id);
+  }, [node.status_id, statuses]);
+
+  const statusCode =
+    (node as any).status_code ||
+    matchedStatus?.code ||
+    matchedStatus?.name ||
+    (node as any).status;
+
+  const gsnTypeInfo = useMemo(() => {
+    if (node.type_id != null) {
+      const matched = elements.find(
+        (el) => el.id === node.type_id || String(el.id) === String(node.type_id),
+      );
+      if (matched) {
+        return {
+          typeName: matched.type,
+          type: (matched.type || "").toLowerCase(),
+        };
+      }
+    }
+
+    const codeUpper = (node.code || "").trim().toUpperCase();
+    if (codeUpper.startsWith("C")) return { typeName: "Context", type: "context" };
+    if (codeUpper.startsWith("A")) return { typeName: "Assumption", type: "assumption" };
+    if (codeUpper.startsWith("J")) return { typeName: "Justification", type: "justification" };
+    if (codeUpper.startsWith("SN") || codeUpper.startsWith("E"))
+      return { typeName: "Evidence", type: "evidence" };
+    if (codeUpper.startsWith("S")) return { typeName: "Strategy", type: "strategy" };
+    return { typeName: "Goal", type: "goal" };
+  }, [node.type_id, node.code, elements]);
+
+  const parentNode = useMemo(() => {
+    if (!node.parent_id) return null;
+    return allNodes.find((n) => n.id === node.parent_id) || null;
+  }, [node.parent_id, allNodes]);
+
+  const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
+
+  return (
+    <div className="absolute right-0 top-0 bottom-0 border-l bg-card/95 backdrop-blur-xs flex flex-col z-30 shadow-2xl animate-in slide-in-from-right-5 duration-200">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/40 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Info className="size-4 text-sky-500 shrink-0" />
+          <div className="min-w-0">
+            <h3 className="font-semibold text-xs text-foreground truncate">
+              Node Details
+            </h3>
+            <p className="text-[10px] text-muted-foreground truncate">
+              {node.code ? `${node.code}: ` : ""}
+              {node.name || `Node #${node.id}`}
+            </p>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+          onClick={onClose}
+          title="Close panel"
+        >
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 text-xs">
+        {/* Identifier and GSN Type Badge */}
+        <div className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-muted/30 border">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Identifier
+            </span>
+            <span className="font-mono font-bold text-sm text-foreground">
+              {node.code || `#${node.id}`}
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold border bg-primary/10 text-primary border-primary/20">
+            {gsnTypeInfo.typeName}
+          </span>
+        </div>
+
+        {/* Title */}
+        <div className="space-y-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <Tag className="size-3" />
+            Title
+          </span>
+          <p className="p-2.5 rounded-md border bg-background font-semibold text-xs leading-relaxed text-foreground break-words">
+            {node.name || "Untitled"}
+          </p>
+        </div>
+
+        {/* Status */}
+        <div className="space-y-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <CheckCircle2 className="size-3" />
+            Status
+          </span>
+          <div className="p-2.5 rounded-md border bg-background flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full inline-block ${
+                statusCode?.toUpperCase().includes("APPROV") ||
+                statusCode?.toUpperCase().includes("VERIF")
+                  ? "bg-emerald-500"
+                  : statusCode?.toUpperCase().includes("REJECT") ||
+                      statusCode?.toUpperCase().includes("DEFEAT")
+                    ? "bg-rose-500"
+                    : statusCode?.toUpperCase().includes("BLOCK")
+                      ? "bg-amber-500"
+                      : "bg-slate-400"
+              }`}
+            />
+            <span className="font-medium text-xs text-foreground">
+              {matchedStatus?.name || statusCode || "Undeveloped"}
+            </span>
+          </div>
+        </div>
+
+        {/* Statement / Description */}
+        <div className="space-y-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <FileText className="size-3" />
+            Statement / Description
+          </span>
+          <div className="p-2.5 rounded-md border bg-background min-h-[80px] max-h-[180px] overflow-y-auto leading-relaxed text-muted-foreground text-xs whitespace-pre-wrap break-words">
+            {node.statement ? (
+              node.statement
+            ) : (
+              <span className="italic text-muted-foreground/60">
+                No statement or description provided.
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Hierarchy Information */}
+        <div className="space-y-2 pt-1 border-t">
+          {/* Level / Pillar */}
+          <div className="flex items-center justify-between gap-2 py-1">
+            <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+              <Layers className="size-3.5" />
+              Pillar / Level
+            </span>
+            <span className="font-medium text-xs text-foreground">
+              {isTopGoal
+                ? "Top (Root Goal)"
+                : matchedLevel?.name
+                  ? `${matchedLevel.code ? `${matchedLevel.code} - ` : ""}${matchedLevel.name}`
+                  : node.level_id
+                    ? `Level ${node.level_id}`
+                    : "Top"}
+            </span>
+          </div>
+
+          {/* Parent Element */}
+          <div className="flex items-center justify-between gap-2 py-1">
+            <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+              <GitBranch className="size-3.5" />
+              Parent Node
+            </span>
+            <span className="font-medium text-xs text-foreground truncate max-w-[180px]" title={parentNode ? `${parentNode.code ? `${parentNode.code}: ` : ""}${parentNode.name}` : undefined}>
+              {parentNode
+                ? `${parentNode.code ? `${parentNode.code}: ` : ""}${parentNode.name}`
+                : isTopGoal
+                  ? "None (Root Goal)"
+                  : "None (Top)"}
+            </span>
+          </div>
+
+          {/* Report Node ID Reference */}
+          <div className="flex items-center justify-between gap-2 py-1">
+            <span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+              <HelpCircle className="size-3.5" />
+              Node ID
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">
+              #{node.id}
+            </span>
+          </div>
+        </div>
+
+        {/* Flags and Decorators */}
+        {((node as any).is_defeated ||
+          (node as any).is_blocked ||
+          (node as any).is_undeveloped) && (
+          <div className="flex flex-wrap gap-1.5 pt-2 border-t">
+            {(node as any).is_defeated && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
+                Defeated
+              </span>
+            )}
+            {(node as any).is_blocked && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-300">
+                Blocked
+              </span>
+            )}
+            {(node as any).is_undeveloped && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-muted text-muted-foreground border">
+                Undeveloped
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="flex items-center justify-end p-3 border-t bg-muted/20 shrink-0">
+        <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs">
+          Close
+        </Button>
+      </div>
+    </div>
+  );
+}
