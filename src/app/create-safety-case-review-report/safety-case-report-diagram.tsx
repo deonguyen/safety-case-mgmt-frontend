@@ -647,19 +647,23 @@ export function layoutSafetyCases(
     if (discovered.size > 0) {
       effectiveLevels = Array.from(discovered)
         .sort((a, b) => {
-          const numA = parseInt(a.replace(/\D/g, ""), 10) || 0;
-          const numB = parseInt(b.replace(/\D/g, ""), 10) || 0;
-          return numA - numB;
+          const matchA = a.match(/\d+/);
+          const matchB = b.match(/\d+/);
+          const numA = matchA ? parseInt(matchA[0], 10) : 0;
+          const numB = matchB ? parseInt(matchB[0], 10) : 0;
+          if (numA !== numB) return numA - numB;
+          return a.localeCompare(b, undefined, { numeric: true });
         })
         .map((key, index) => {
-          const num = parseInt(key.replace(/\D/g, ""), 10);
+          const match = key.match(/\d+/);
+          const num = match ? parseInt(match[0], 10) : NaN;
           const pKey = Number.isFinite(num) && num > 0 ? `P${num}` : key.startsWith("P") ? key : `P${key}`;
           const levelId = Number.isFinite(num) && num > 0 ? num : index + 1;
           return {
             id: levelId,
             code: pKey,
-            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key}`,
-          };
+            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key.replace(/^P/i, "")}`,
+          } as SafetyCaseLevelModel;
         });
     }
   }
@@ -1295,12 +1299,7 @@ export const SafetyCaseReportDiagram = forwardRef<
 
       // Query layouts from database: check both report-specific layouts and base safety case layouts
       try {
-        const resNull = await getSafetyCaseLayouts(
-          effectiveProjectId,
-          undefined,
-          100,
-          null,
-        );
+        const resNull = await getSafetyCaseLayouts(effectiveProjectId);
         if (resNull?.safetyCaseLayouts && resNull.safetyCaseLayouts.length > 0) {
           layouts = [...resNull.safetyCaseLayouts];
         }

@@ -59,7 +59,7 @@ function extractErrorMessage(error: any): string {
 }
 
 export async function getSafetyCaseReleaseNodes(
-  safetyCaseReleaseId?: number,
+  safetyCaseReleaseId: number,
   projectId: number,
 ): Promise<SafetyCaseReleaseNodeResponse> {
   const authHeader = await getAuthHeaders();

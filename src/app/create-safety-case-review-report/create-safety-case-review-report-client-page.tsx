@@ -103,7 +103,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       setError(null);
       try {
         const [casesRes, statusesRes] = await Promise.all([
-          getSafetyCases(undefined, 1000, projectId),
+          getSafetyCases(projectId),
           getSafetyCaseReportStatuses().catch((err) => {
             console.warn("Failed to fetch report statuses:", err);
             return { safetyCaseReportStatuses: [] };

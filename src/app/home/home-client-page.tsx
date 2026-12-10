@@ -70,11 +70,7 @@ export default function HomeClientPage() {
       setIsLoading(true);
       try {
         const [casesResponse, levelsResponse] = await Promise.all([
-          getSafetyCases(
-            undefined,
-            undefined,
-            Number(projectId),
-          ),
+          getSafetyCases(projectId),
           getSafetyCaseLevels(),
         ]);
         if (isMounted) {
@@ -148,7 +144,7 @@ export default function HomeClientPage() {
     setEditingNode(node);
     setEditName(node.name || "");
     setEditDescription(node.statement || "");
-    setEditStatus(node.status || "IN PROGRESS");
+    setEditStatus(node.status_code || "UNDEVELOPED");
     setContextMenu(null);
   };
 

@@ -54,51 +54,9 @@ export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
     }
 
     const data = await response.json();
-    const results: SafetyCaseReportLayoutModel[] = Array.isArray(data)
-      ? data
-      : Array.isArray(data.results)
-      ? data.results
-      : data
-      ? [data]
-      : [];
-
-    const reportLayoutName = `safety_case_report_layout_${safetyCaseReportId}`;
-    let matched =
-      results.find(
-        (l: any) =>
-          Number(l.safety_case_report_id) === Number(safetyCaseReportId) ||
-          l.name === reportLayoutName,
-      ) || results[0];
-
-    if (!matched && projectId) {
-      const fallbackRes = await fetch(
-        `${DJANGO_API_HOST}/safetycasereportlayouts/?project_id=${projectId}`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-          cache: "no-store",
-        },
-      );
-      if (fallbackRes.ok) {
-        const fallbackData = await fallbackRes.json();
-        const fallbackList: SafetyCaseReportLayoutModel[] = Array.isArray(fallbackData)
-          ? fallbackData
-          : Array.isArray(fallbackData.results)
-          ? fallbackData.results
-          : [];
-        matched = fallbackList.find(
-          (l: any) =>
-            Number(l.safety_case_report_id) === Number(safetyCaseReportId) ||
-            l.name === reportLayoutName,
-        );
-      }
-    }
-
     return {
       success: true,
-      safetyCaseLayout: matched || undefined,
+      safetyCaseLayout: data,
       status: 200,
     };
   } catch (error) {

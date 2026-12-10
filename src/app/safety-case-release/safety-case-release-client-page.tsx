@@ -32,6 +32,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { SafetyCaseReleaseDiagram } from "./safety-case-release-diagram";
+import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
+import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 
 export default function SafetyCaseReleaseClientPage() {
   const { projectId } = useUserSettingContext();
@@ -53,6 +55,11 @@ export default function SafetyCaseReleaseClientPage() {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
+    SafetyCaseReportStatusModel[]
+  >([]);
+  const [approvedSafetyCaseReportStatus, setApprovedSafetyCaseReportStatus] =
+    useState<SafetyCaseReportStatusModel>();
 
   const fetchReports = useCallback(async () => {
     if (!projectId) {
@@ -65,19 +72,24 @@ export default function SafetyCaseReleaseClientPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await getSafetyCaseReports(projectId);
-      if (res.success && res.safetyCaseReports) {
-        setReports(res.safetyCaseReports);
-        setSelectedReport((prev) => {
-          if (!prev) return res.safetyCaseReports?.[0] || null;
-          return (
-            res.safetyCaseReports?.find((r) => r.id === prev.id) ||
-            res.safetyCaseReports?.[0] ||
-            null
-          );
-        });
-      } else {
-        setError(res.error || "Failed to load safety case reports.");
+      if (approvedSafetyCaseReportStatus?.id) {
+        const res = await getSafetyCaseReports(
+          approvedSafetyCaseReportStatus?.id,
+          projectId,
+        );
+        if (res.success && res.safetyCaseReports) {
+          setReports(res.safetyCaseReports);
+          setSelectedReport((prev) => {
+            if (!prev) return res.safetyCaseReports?.[0] || null;
+            return (
+              res.safetyCaseReports?.find((r) => r.id === prev.id) ||
+              res.safetyCaseReports?.[0] ||
+              null
+            );
+          });
+        } else {
+          setError(res.error || "Failed to load safety case reports.");
+        }
       }
     } catch (err) {
       console.error("Failed to load safety case reports:", err);
@@ -120,7 +132,7 @@ export default function SafetyCaseReleaseClientPage() {
           }
         } else {
           // Fallback to project safety cases if report-specific node snapshot is not present
-          const casesRes = await getSafetyCases(undefined, 1000, projectId!);
+          const casesRes = await getSafetyCases(projectId!);
           if (isMounted) {
             if (casesRes.safetyCases) {
               setReportSafetyCases(casesRes.safetyCases);
@@ -149,6 +161,40 @@ export default function SafetyCaseReleaseClientPage() {
     };
   }, [selectedReport?.id, projectId]);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadSafetyCaseReportStatuses() {
+      if (!projectId) {
+        setSafetyCaseReportStatuses([]);
+        return;
+      }
+
+      try {
+        const res = await getSafetyCaseReportStatuses();
+        if (res.safetyCaseReportStatuses) {
+          setSafetyCaseReportStatuses(res.safetyCaseReportStatuses);
+          setApprovedSafetyCaseReportStatus(
+            res.safetyCaseReportStatuses.find(
+              (status) => status.code === "APPROVED",
+            ),
+          );
+        }
+      } catch (err) {
+        console.error("Failed to load safety case report statuses:", err);
+      } finally {
+        if (isMounted) {
+        }
+      }
+    }
+
+    loadSafetyCaseReportStatuses();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
+
   const handleUpdateReportStatus = async (status: "APPROVED" | "REJECTED") => {
     if (!selectedReport) return;
     setIsUpdatingStatus(true);
@@ -158,7 +204,10 @@ export default function SafetyCaseReleaseClientPage() {
         ...selectedReport,
         status,
       };
-      const res = await updateSafetyCaseReport(selectedReport.id, payload as any);
+      const res = await updateSafetyCaseReport(
+        selectedReport.id,
+        payload as any,
+      );
 
       const updatedReport =
         res.success && res.safetyCaseReport
@@ -338,7 +387,6 @@ export default function SafetyCaseReleaseClientPage() {
                   <SafetyCaseReleaseDiagram
                     safetyCaseReportId={selectedReport.id}
                     projectId={projectId}
-                    
                   />
                 )}
               </div>
@@ -358,114 +406,115 @@ export default function SafetyCaseReleaseClientPage() {
         {isSidebarOpen && (
           <div className="w-[320px] md:w-[360px] h-full border-l bg-card flex flex-col z-10 shrink-0 shadow-xs">
             <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 shrink-0">
-            <div className="flex items-center gap-2">
-              <FileText className="size-4 text-primary shrink-0" />
-              <h3 className="font-semibold text-sm">Reports</h3>
-              <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                {reports.length}
-              </span>
+              <div className="flex items-center gap-2">
+                <FileText className="size-4 text-primary shrink-0" />
+                <h3 className="font-semibold text-sm">Reports</h3>
+                <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
+                  {reports.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                  onClick={fetchReports}
+                  disabled={isLoading || !projectId}
+                  title="Refresh reports"
+                >
+                  <RefreshCw
+                    className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
+                  />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                  onClick={() => setIsSidebarOpen(false)}
+                  title="Hide reports panel"
+                >
+                  <PanelRightClose className="size-3.5" />
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                onClick={fetchReports}
-                disabled={isLoading || !projectId}
-                title="Refresh reports"
-              >
-                <RefreshCw
-                  className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
-                />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                onClick={() => setIsSidebarOpen(false)}
-                title="Hide reports panel"
-              >
-                <PanelRightClose className="size-3.5" />
-              </Button>
-            </div>
-          </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-            {isLoading ? (
-              <div className="p-4 text-center text-xs text-muted-foreground">
-                Loading reports...
-              </div>
-            ) : error ? (
-              <div className="p-3 text-xs text-destructive bg-destructive/10 rounded flex items-center gap-2">
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            ) : !projectId ? (
-              <div className="p-4 text-center text-xs text-muted-foreground">
-                Select a project to see reports.
-              </div>
-            ) : reports.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                No safety case review reports found.
-              </div>
-            ) : (
-              reports.map((report) => {
-                const isSelected = selectedReport?.id === report.id;
-                return (
-                  <button
-                    key={report.id}
-                    type="button"
-                    onClick={() => setSelectedReport(report)}
-                    className={`w-full text-left p-3 rounded-md border transition-all cursor-pointer flex flex-col gap-1.5 ${
-                      isSelected
-                        ? "border-primary bg-primary/5 shadow-xs"
-                        : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-semibold text-xs text-foreground line-clamp-1">
-                        {report.title}
-                      </span>
-                      {report.version && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
-                          v{report.version}
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
+              {isLoading ? (
+                <div className="p-4 text-center text-xs text-muted-foreground">
+                  Loading reports...
+                </div>
+              ) : error ? (
+                <div className="p-3 text-xs text-destructive bg-destructive/10 rounded flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              ) : !projectId ? (
+                <div className="p-4 text-center text-xs text-muted-foreground">
+                  Select a project to see reports.
+                </div>
+              ) : reports.length === 0 ? (
+                <div className="p-6 text-center text-xs text-muted-foreground">
+                  No safety case review reports found.
+                </div>
+              ) : (
+                reports.map((report) => {
+                  const isSelected = selectedReport?.id === report.id;
+                  return (
+                    <button
+                      key={report.id}
+                      type="button"
+                      onClick={() => setSelectedReport(report)}
+                      className={`w-full text-left p-3 rounded-md border transition-all cursor-pointer flex flex-col gap-1.5 ${
+                        isSelected
+                          ? "border-primary bg-primary/5 shadow-xs"
+                          : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-xs text-foreground line-clamp-1">
+                          {report.title}
                         </span>
-                      )}
-                      {(report as any).status && (
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
-                            (report.status_code === "APPROVED")
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : (report as any).status.toUpperCase() === "REJECTED"
-                              ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
-                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
-                          }`}
-                        >
-                          {report.status_code}
-                        </span>
-                      )}
-                    </div>
-
-                    {report.reviewer_email && (
-                      <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
-                        <User className="size-3 shrink-0" />
-                        <span className="truncate">
-                          {report.reviewer_email}
-                        </span>
+                        {report.version && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
+                            v{report.version}
+                          </span>
+                        )}
+                        {(report as any).status && (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
+                              report.status_code === "APPROVED"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : (report as any).status.toUpperCase() ===
+                                    "REJECTED"
+                                  ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
+                                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
+                            {report.status_code}
+                          </span>
+                        )}
                       </div>
-                    )}
 
-                    {report.description && (
-                      <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
-                        {report.description}
-                      </p>
-                    )}
-                  </button>
-                );
-              })
-            )}
+                      {report.reviewer_email && (
+                        <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
+                          <User className="size-3 shrink-0" />
+                          <span className="truncate">
+                            {report.reviewer_email}
+                          </span>
+                        </div>
+                      )}
+
+                      {report.description && (
+                        <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                          {report.description}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
         )}
       </div>
     </div>

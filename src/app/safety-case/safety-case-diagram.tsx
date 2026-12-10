@@ -259,7 +259,7 @@ function DecoratedGsnNode(props: any) {
         <div className="absolute left-1/2 -bottom-4.5 -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none drop-shadow-xs">
           {isUndeveloped && isUninstantiated ? (
             /* Combined Diamond & Triangle */
-            <svg width="24" height="22" viewBox="0 0 24 22" title="Undeveloped & Uninstantiated">
+            <svg width="24" height="22" viewBox="0 0 24 22">
               <polygon
                 points="12,1 23,11 12,21 1,11"
                 fill="var(--background, #ffffff)"
@@ -277,7 +277,7 @@ function DecoratedGsnNode(props: any) {
             </svg>
           ) : isUndeveloped ? (
             /* Hollow Diamond */
-            <svg width="18" height="18" viewBox="0 0 18 18" title="Undeveloped: Argument branch is intentionally incomplete">
+            <svg width="18" height="18" viewBox="0 0 18 18">
               <polygon
                 points="9,1 17,9 9,17 1,9"
                 fill="var(--background, #ffffff)"
@@ -288,7 +288,7 @@ function DecoratedGsnNode(props: any) {
             </svg>
           ) : (
             /* Hollow Triangle */
-            <svg width="18" height="16" viewBox="0 0 18 16" title="Uninstantiated: Contains abstract placeholders {...}">
+            <svg width="18" height="16" viewBox="0 0 18 16">
               <polygon
                 points="9,1 17,15 1,15"
                 fill="var(--background, #ffffff)"
@@ -594,19 +594,23 @@ export function layoutSafetyCases(
     if (discovered.size > 0) {
       effectiveLevels = Array.from(discovered)
         .sort((a, b) => {
-          const numA = parseInt(a.replace(/\D/g, ""), 10) || 0;
-          const numB = parseInt(b.replace(/\D/g, ""), 10) || 0;
-          return numA - numB;
+          const matchA = a.match(/\d+/);
+          const matchB = b.match(/\d+/);
+          const numA = matchA ? parseInt(matchA[0], 10) : 0;
+          const numB = matchB ? parseInt(matchB[0], 10) : 0;
+          if (numA !== numB) return numA - numB;
+          return a.localeCompare(b, undefined, { numeric: true });
         })
         .map((key, index) => {
-          const num = parseInt(key.replace(/\D/g, ""), 10);
+          const match = key.match(/\d+/);
+          const num = match ? parseInt(match[0], 10) : NaN;
           const pKey = Number.isFinite(num) && num > 0 ? `P${num}` : key.startsWith("P") ? key : `P${key}`;
           const levelId = Number.isFinite(num) && num > 0 ? num : index + 1;
           return {
             id: levelId,
             code: pKey,
-            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key}`,
-          };
+            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key.replace(/^P/i, "")}`,
+          } as SafetyCaseLevelModel;
         });
     }
   }
@@ -1254,12 +1258,7 @@ export const SafetyCaseDiagram = forwardRef<
     if (!storageKey || !effectiveProjectId) return;
     setIsLoadingLayout(true);
     try {
-      const res = await getSafetyCaseLayouts(
-        effectiveProjectId,
-        undefined,
-        undefined,
-        null,
-      );
+      const res = await getSafetyCaseLayouts(effectiveProjectId);
       const matched =
         res.safetyCaseLayouts?.find(
           (l) =>
@@ -1446,12 +1445,7 @@ export const SafetyCaseDiagram = forwardRef<
       // Check if layout record exists on backend to update or create
       let activeRecord = layoutRecord;
       if (!activeRecord) {
-        const checkRes = await getSafetyCaseLayouts(
-          effectiveProjectId,
-          undefined,
-          undefined,
-          null,
-        );
+        const checkRes = await getSafetyCaseLayouts(effectiveProjectId);
         activeRecord =
           checkRes.safetyCaseLayouts?.find(
             (l) =>
@@ -1511,12 +1505,7 @@ export const SafetyCaseDiagram = forwardRef<
     try {
       let recordToDelete = layoutRecord;
       if (!recordToDelete && storageKey) {
-        const checkRes = await getSafetyCaseLayouts(
-          effectiveProjectId,
-          undefined,
-          undefined,
-          null,
-        );
+        const checkRes = await getSafetyCaseLayouts(effectiveProjectId);
         recordToDelete =
           checkRes.safetyCaseLayouts?.find(
             (l) =>

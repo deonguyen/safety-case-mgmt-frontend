@@ -170,7 +170,7 @@ export function AddSafetyCaseModal({
           getGsnElements(),
           getSafetyCaseLevels(),
           effectiveProjectId
-            ? getSafetyCases(undefined, undefined, Number(effectiveProjectId))
+            ? getSafetyCases(effectiveProjectId)
             : Promise.resolve({ safetyCases: [] }),
           getSafetyCaseStatuses(),
         ]);

@@ -302,7 +302,7 @@ function DecoratedGsnNode(props: any) {
           }`}
         >
           {isUndeveloped && isUninstantiated ? (
-            <svg width="24" height="22" viewBox="0 0 24 22" title="Undeveloped & Uninstantiated">
+            <svg width="24" height="22" viewBox="0 0 24 22">
               <polygon
                 points="12,1 23,11 12,21 1,11"
                 fill="var(--background, #ffffff)"
@@ -319,7 +319,7 @@ function DecoratedGsnNode(props: any) {
               />
             </svg>
           ) : isUndeveloped ? (
-            <svg width="18" height="18" viewBox="0 0 18 18" title="Undeveloped: Branch is incomplete">
+            <svg width="18" height="18" viewBox="0 0 18 18">
               <polygon
                 points="9,1 17,9 9,17 1,9"
                 fill="var(--background, #ffffff)"
@@ -329,7 +329,7 @@ function DecoratedGsnNode(props: any) {
               />
             </svg>
           ) : (
-            <svg width="18" height="16" viewBox="0 0 18 16" title="Uninstantiated: Contains abstract placeholders {...}">
+            <svg width="18" height="16" viewBox="0 0 18 16">
               <polygon
                 points="9,1 17,15 1,15"
                 fill="var(--background, #ffffff)"
@@ -1112,10 +1112,10 @@ export const SafetyCaseReleaseDiagram = ({
                       l.name === reportLayoutKey,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
-                    (l) => l.name === `safety_case_report_diagram_${resolvedProjectId}`,
+                    (l) => l.name === `safety_case_report_diagram_${report?.id}`,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
-                    (l) => l.name === `safety_case_diagram_layout_${resolvedProjectId}`,
+                    (l) => l.name === `safety_case_diagram_layout_${report?.id}`,
                   ) ||
                   allLayoutsRes.safetyCaseLayouts.find(
                     (l) => l.name === "safety_case_diagram_layout",
@@ -1133,20 +1133,6 @@ export const SafetyCaseReleaseDiagram = ({
             setReportLayout(matchedLayout);
             const { positions, edges: loadedEdges } = parseSavedLayout(matchedLayout.layout);
             if (positions && Object.keys(positions).length > 0) {
-              setSavedPositions(positions);
-              setSavedEdges(loadedEdges);
-            }
-          } else if (!propReportLayout && typeof window !== "undefined" && window.localStorage) {
-            const localData =
-              window.localStorage.getItem(reportLayoutKey) ||
-              (resolvedProjectId
-                ? window.localStorage.getItem(`safety_case_report_diagram_${resolvedProjectId}`)
-                : null) ||
-              (resolvedProjectId
-                ? window.localStorage.getItem(`safety_case_diagram_layout_${resolvedProjectId}`)
-                : null);
-            if (localData) {
-              const { positions, edges: loadedEdges } = parseSavedLayout(localData);
               setSavedPositions(positions);
               setSavedEdges(loadedEdges);
             }

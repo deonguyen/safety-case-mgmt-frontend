@@ -9,7 +9,10 @@ import {
   deleteSafetyCaseReport,
   updateSafetyCaseReport,
 } from "@/src/services/safety-case-report-service";
-import { deleteSafetyCaseReportNode, getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
+import {
+  deleteSafetyCaseReportNode,
+  getSafetyCaseReportNodes,
+} from "@/src/services/safety-case-report-node-service";
 import { Button } from "@/src/components/ui/button";
 import {
   AlertCircle,
@@ -102,18 +105,20 @@ export default function SafetyCaseReportReviewingClientPage() {
       setIsLoading(true);
 
       try {
-        const resSafetyCaseReports = await getSafetyCaseReports(
-          submittedSafetyCaseReportStatus?.id,
-          projectId,
-        );
-        setSafetyCaseReports(resSafetyCaseReports.safetyCaseReports || []);
-        if (
-          !selectedSafetyCaseReport &&
-          resSafetyCaseReports.safetyCaseReports?.length
-        ) {
-          const firstReport = resSafetyCaseReports.safetyCaseReports[0];
-          setSelectedSafetyCaseReport(firstReport);
-          fetchSafetyCaseReportDiagram(firstReport);
+        if (submittedSafetyCaseReportStatus?.id) {
+          const resSafetyCaseReports = await getSafetyCaseReports(
+            submittedSafetyCaseReportStatus?.id,
+            projectId,
+          );
+          setSafetyCaseReports(resSafetyCaseReports.safetyCaseReports || []);
+          if (
+            !selectedSafetyCaseReport &&
+            resSafetyCaseReports.safetyCaseReports?.length
+          ) {
+            const firstReport = resSafetyCaseReports.safetyCaseReports[0];
+            setSelectedSafetyCaseReport(firstReport);
+            fetchSafetyCaseReportDiagram(firstReport);
+          }
         }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
@@ -186,7 +191,10 @@ export default function SafetyCaseReportReviewingClientPage() {
     fetchSafetyCaseReportDiagram(report);
   };
 
-  const handleUpdateReportStatus = async (safetyCaseReportId: number, status: "APPROVED" | "REJECTED") => {
+  const handleUpdateReportStatus = async (
+    safetyCaseReportId: number,
+    status: "APPROVED" | "REJECTED",
+  ) => {
     if (!safetyCaseReportId) return;
     setIsUpdatingStatus(true);
     setActionError(null);
@@ -194,7 +202,10 @@ export default function SafetyCaseReportReviewingClientPage() {
       const payload = {
         ...selectedSafetyCaseReport,
         status_code: status,
-        status_id: status === "REJECTED" ? rejectedSafetyCaseReportStatus?.id : approvedSafetyCaseReportStatus?.id,
+        status_id:
+          status === "REJECTED"
+            ? rejectedSafetyCaseReportStatus?.id
+            : approvedSafetyCaseReportStatus?.id,
       };
       const res = await updateSafetyCaseReport(
         safetyCaseReportId,
@@ -237,7 +248,7 @@ export default function SafetyCaseReportReviewingClientPage() {
         );
         const layout = layoutRes?.safetyCaseLayout || null;
         if (layout) {
-          deleteSafetyCaseReportLayout(layout.id)
+          deleteSafetyCaseReportLayout(layout.id);
         }
       } catch (layoutErr) {
         console.warn("Failed to delete safety case report layout:", layoutErr);

@@ -40,7 +40,7 @@ async function getAuthHeaders(): Promise<{
  * Retrieves report nodes filtered by safety_case_report_id or project_id.
  */
 export async function getSafetyCaseReportNodes(
-  safetyCaseReportId?: number,
+  safetyCaseReportId: number,
   projectId: number,
 ): Promise<{
   success: boolean;
