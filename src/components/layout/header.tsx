@@ -137,7 +137,7 @@ export default function Header() {
             <DropdownMenuContent align="start" className="min-w-[200px]">
               <DropdownMenuItem asChild>
                 <Link
-                  href="/safety-case-release/released-safety-case"
+                  href="/safety-case-release"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
                   <ShieldCheck className="size-4" /> Released Safety Case

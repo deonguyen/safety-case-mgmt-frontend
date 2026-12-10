@@ -300,7 +300,7 @@ export default function SafetyCaseReleaseClientPage() {
                 size="sm"
                 variant="outline"
                 className={`h-8 px-2.5 text-xs gap-1.5 border-emerald-600 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 ${
-                  (selectedReport as any).status?.toUpperCase() === "APPROVED"
+                  (selectedReport.status_code === "APPROVED")
                     ? "bg-emerald-100 text-emerald-800 font-bold border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-200"
                     : ""
                 }`}
@@ -315,7 +315,7 @@ export default function SafetyCaseReleaseClientPage() {
                 size="sm"
                 variant="outline"
                 className={`h-8 px-2.5 text-xs gap-1.5 border-rose-600 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 ${
-                  (selectedReport as any).status?.toUpperCase() === "REJECTED"
+                  (selectedReport.status_code === "REJECTED")
                     ? "bg-rose-100 text-rose-800 font-bold border-rose-500 dark:bg-rose-900/60 dark:text-rose-200"
                     : ""
                 }`}
@@ -479,14 +479,14 @@ export default function SafetyCaseReleaseClientPage() {
                       {(report as any).status && (
                         <span
                           className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
-                            (report as any).status.toUpperCase() === "APPROVED"
+                            (report.status_code === "APPROVED")
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
                               : (report as any).status.toUpperCase() === "REJECTED"
                               ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
                               : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
                           }`}
                         >
-                          {(report as any).status.toUpperCase()}
+                          {report.status_code}
                         </span>
                       )}
                     </div>

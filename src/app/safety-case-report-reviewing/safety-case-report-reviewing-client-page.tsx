@@ -201,15 +201,7 @@ export default function SafetyCaseReportReviewingClientPage() {
         payload as any,
       );
 
-      const updatedReport =
-        res.success && res.safetyCaseReport
-          ? res.safetyCaseReport
-          : { ...selectedSafetyCaseReport, status };
-
-      setSelectedSafetyCaseReport(updatedReport);
-      setSelectedSafetyCaseReport((prev) =>
-        prev.map((r) => (r.id === updatedReport.id ? updatedReport : r)),
-      );
+      setSelectedSafetyCaseReport(res.safetyCaseReport || null);
       setSuccessMessage(
         `Safety case report marked as ${status.toLowerCase()} successfully.`,
       );
