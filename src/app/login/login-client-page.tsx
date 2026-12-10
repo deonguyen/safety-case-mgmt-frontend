@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { signIn } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { signIn, useSession } from "next-auth/react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/src/components/ui/button";
 import {
   Card,
@@ -12,6 +12,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/src/components/ui/card";
+import { useUserSettingContext } from "@/src/components/context/user-setting-context";
+import { getUserProfile } from "@/src/services/user-service";
+import { getUserSetting } from "@/src/services/user-settings-service";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "Could not start Microsoft sign-in. Please try again.",
@@ -26,18 +29,63 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function LoginClientPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/";
   const authError = searchParams.get("error");
   const [isLoading, setIsLoading] = useState(false);
+  const { data: session, status } = useSession();
+  const { updateUserSettings } = useUserSettingContext();
 
   const errorMessage = authError
     ? AUTH_ERROR_MESSAGES[authError] ?? AUTH_ERROR_MESSAGES.Default
     : "";
 
+  const targetDestination =
+    callbackUrl && !callbackUrl.startsWith("/login") ? callbackUrl : "/";
+
+  useEffect(() => {
+    if (status === "authenticated" && !session?.error) {
+      let isMounted = true;
+
+      const syncUserData = async () => {
+        setIsLoading(true);
+        try {
+          const [, settingsResponse] = await Promise.all([
+            getUserProfile().catch((err) => {
+              console.error("Failed to fetch user profile:", err);
+              return null;
+            }),
+            getUserSetting().catch((err) => {
+              console.error("Failed to fetch user settings:", err);
+              return null;
+            }),
+          ]);
+
+          if (settingsResponse?.userSettings) {
+            await updateUserSettings(settingsResponse.userSettings);
+          }
+        } catch (error) {
+          console.error("Failed to sync user data on login:", error);
+        } finally {
+          if (isMounted) {
+            router.push(targetDestination);
+          }
+        }
+      };
+
+      syncUserData();
+
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [status, session?.error, targetDestination, router, updateUserSettings]);
+
   const handleMicrosoftLogin = async () => {
     setIsLoading(true);
-    await signIn("microsoft-entra-id", { callbackUrl });
+    const postLoginCallback = `/login?callbackUrl=${encodeURIComponent(targetDestination)}`;
+    await signIn("microsoft-entra-id", { callbackUrl: postLoginCallback });
   };
 
   return (
@@ -64,7 +112,7 @@ export default function LoginClientPage() {
             className="w-full"
             type="button"
             onClick={handleMicrosoftLogin}
-            disabled={isLoading}
+            disabled={isLoading || status === "loading" || status === "authenticated"}
           >
             <svg
               aria-hidden="true"
@@ -76,7 +124,11 @@ export default function LoginClientPage() {
               <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
               <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
             </svg>
-            {isLoading ? "Redirecting to Microsoft..." : "Sign in with Microsoft"}
+            {status === "authenticated"
+              ? "Loading user settings..."
+              : isLoading || status === "loading"
+                ? "Redirecting to Microsoft..."
+                : "Sign in with Microsoft"}
           </Button>
         </CardFooter>
       </Card>
