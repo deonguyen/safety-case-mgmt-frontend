@@ -6,10 +6,10 @@ import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import {
   getSafetyCaseReports,
   getSafetyCaseReportById,
+  deleteSafetyCaseReport,
+  updateSafetyCaseReport,
 } from "@/src/services/safety-case-report-service";
-import {
-  getSafetyCaseReportNodes,
-} from "@/src/services/safety-case-report-node-service";
+import { deleteSafetyCaseReportNode, getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
 import { Button } from "@/src/components/ui/button";
 import {
   AlertCircle,
@@ -22,6 +22,7 @@ import {
 import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
 import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
+  deleteSafetyCaseReportLayout,
   getSafetyCaseReportLayoutBySafetyCaseReportId,
 } from "@/src/services/safety-case-report-layout-service";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
@@ -53,8 +54,13 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<
     SafetyCaseReportNodeModel[]
   >([]);
-  const [safetyCaseReportLayout, setSafetyCaseReportLayout] = useState<SafetyCaseReportLayoutModel>();
+  const [safetyCaseReportLayout, setSafetyCaseReportLayout] =
+    useState<SafetyCaseReportLayoutModel>();
   const [submittedSafetyCaseReportStatus, setSubmittedSafetyCaseReportStatus] =
+    useState<SafetyCaseReportStatusModel>();
+  const [approvedSafetyCaseReportStatus, setApprovedSafetyCaseReportStatus] =
+    useState<SafetyCaseReportStatusModel>();
+  const [rejectedSafetyCaseReportStatus, setRejectedSafetyCaseReportStatus] =
     useState<SafetyCaseReportStatusModel>();
 
   useEffect(() => {
@@ -69,6 +75,16 @@ export default function SafetyCaseReportReviewingClientPage() {
         setSubmittedSafetyCaseReportStatus(
           resSafetyCaseReportStatuses.safetyCaseReportStatuses?.find(
             (s) => s.code === "SUBMITTED",
+          ),
+        );
+        setApprovedSafetyCaseReportStatus(
+          resSafetyCaseReportStatuses.safetyCaseReportStatuses?.find(
+            (s) => s.code === "APPROVED",
+          ),
+        );
+        setRejectedSafetyCaseReportStatus(
+          resSafetyCaseReportStatuses.safetyCaseReportStatuses?.find(
+            (s) => s.code === "REJECTED",
           ),
         );
       } catch (err) {
@@ -91,7 +107,10 @@ export default function SafetyCaseReportReviewingClientPage() {
           projectId,
         );
         setSafetyCaseReports(resSafetyCaseReports.safetyCaseReports || []);
-        if (!selectedSafetyCaseReport && resSafetyCaseReports.safetyCaseReports?.length) {
+        if (
+          !selectedSafetyCaseReport &&
+          resSafetyCaseReports.safetyCaseReports?.length
+        ) {
           const firstReport = resSafetyCaseReports.safetyCaseReports[0];
           setSelectedSafetyCaseReport(firstReport);
           fetchSafetyCaseReportDiagram(firstReport);
@@ -119,11 +138,14 @@ export default function SafetyCaseReportReviewingClientPage() {
 
       setIsLoadingDiagram(true);
       setDiagramError(null);
-    try {
+      try {
         const [resReport, resNodes, resLayout] = await Promise.all([
           getSafetyCaseReportById(activeReport.id),
           getSafetyCaseReportNodes(activeReport.id, projectId),
-          getSafetyCaseReportLayoutBySafetyCaseReportId(activeReport.id, projectId),
+          getSafetyCaseReportLayoutBySafetyCaseReportId(
+            activeReport.id,
+            projectId,
+          ),
         ]);
 
         if (resReport.success && resReport.safetyCaseReport) {
@@ -143,15 +165,15 @@ export default function SafetyCaseReportReviewingClientPage() {
         } else {
           setSafetyCaseReportLayout(undefined);
         }
-    } catch (err) {
-      console.error("Failed to load safety case report diagram data:", err);
-      setDiagramError("Failed to load safety case report diagram data.");
-    } finally {
-      setIsLoadingDiagram(false);
-    }
-  },
-  [projectId, selectedSafetyCaseReport],
-);
+      } catch (err) {
+        console.error("Failed to load safety case report diagram data:", err);
+        setDiagramError("Failed to load safety case report diagram data.");
+      } finally {
+        setIsLoadingDiagram(false);
+      }
+    },
+    [projectId, selectedSafetyCaseReport],
+  );
 
   useEffect(() => {
     if (selectedSafetyCaseReport?.id) {
@@ -164,223 +186,113 @@ export default function SafetyCaseReportReviewingClientPage() {
     fetchSafetyCaseReportDiagram(report);
   };
 
-  // const fetchReports = useCallback(async () => {
-  //   if (!projectId) {
-  //     setReports([]);
-  //     setSelectedReport(null);
-  //     setIsLoading(false);
-  //     return;
-  //   }
+  const handleUpdateReportStatus = async (safetyCaseReportId: number, status: "APPROVED" | "REJECTED") => {
+    if (!safetyCaseReportId) return;
+    setIsUpdatingStatus(true);
+    setActionError(null);
+    try {
+      const payload = {
+        ...selectedSafetyCaseReport,
+        status_code: status,
+        status_id: status === "REJECTED" ? rejectedSafetyCaseReportStatus?.id : approvedSafetyCaseReportStatus?.id,
+      };
+      const res = await updateSafetyCaseReport(
+        safetyCaseReportId,
+        payload as any,
+      );
 
-  //   setIsLoading(true);
-  //   setError(null);
-  //   try {
-  //     const res = await getSafetyCaseReports(projectId);
-  //     if (res.success && res.safetyCaseReports) {
-  //       setReports(res.safetyCaseReports);
-  //       setSelectedReport((prev) => {
-  //         if (!prev) return res.safetyCaseReports?.[0] || null;
-  //         return (
-  //           res.safetyCaseReports?.find((r) => r.id === prev.id) ||
-  //           res.safetyCaseReports?.[0] ||
-  //           null
-  //         );
-  //       });
-  //     } else {
-  //       setError(res.error || "Failed to load safety case reports.");
-  //     }
-  //   } catch (err) {
-  //     console.error("Failed to load safety case reports:", err);
-  //     setError("An unexpected error occurred while loading reports.");
-  //   } finally {
-  //     setIsLoading(false);
-  //   }
-  // }, [projectId]);
+      const updatedReport =
+        res.success && res.safetyCaseReport
+          ? res.safetyCaseReport
+          : { ...selectedSafetyCaseReport, status };
 
-  // useEffect(() => {
-  //   fetchReports();
-  // }, [fetchReports]);
+      setSelectedSafetyCaseReport(updatedReport);
+      setSelectedSafetyCaseReport((prev) =>
+        prev.map((r) => (r.id === updatedReport.id ? updatedReport : r)),
+      );
+      setSuccessMessage(
+        `Safety case report marked as ${status.toLowerCase()} successfully.`,
+      );
+      setTimeout(() => setSuccessMessage(null), 3500);
+    } catch (err) {
+      console.error("Failed to update safety case report status:", err);
+      setActionError(
+        err instanceof Error ? err.message : "Failed to update report status.",
+      );
+      setTimeout(() => setActionError(null), 4000);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
 
-  // Fetch report argument nodes whenever a report is selected
-  // useEffect(() => {
-  //   let isMounted = true;
-  //   if (!selectedReport || !projectId) {
-  //     setReportSafetyCases([]);
-  //     setIsLoadingDiagram(false);
-  //     return;
-  //   }
+  const handleDeleteReport = async (reportId: number) => {
+    if (!selectedSafetyCaseReport) return;
 
-  //   async function loadReportNodes() {
-  //     setIsLoadingDiagram(true);
-  //     setDiagramError(null);
-  //     try {
-  //       const nodesRes = await getSafetyCaseReportNodes(
-  //         selectedReport!.id,
-  //         projectId!,
-  //       );
-  //       if (
-  //         nodesRes.success &&
-  //         nodesRes.safetyCaseReportNodes &&
-  //         nodesRes.safetyCaseReportNodes.length > 0
-  //       ) {
-  //         if (isMounted) {
-  //           setReportSafetyCases(
-  //             nodesRes.safetyCaseReportNodes as unknown as SafetyCaseModel[],
-  //           );
-  //         }
-  //       } else {
-  //         // Fallback to project safety cases if report-specific node snapshot is not present
-  //         const casesRes = await getSafetyCases(undefined, 1000, projectId!);
-  //         if (isMounted) {
-  //           if (casesRes.safetyCases) {
-  //             setReportSafetyCases(casesRes.safetyCases);
-  //           } else if (casesRes.error) {
-  //             setDiagramError(casesRes.error);
-  //           }
-  //         }
-  //       }
-  //     } catch (err) {
-  //       console.error("Failed to load report diagram nodes:", err);
-  //       if (isMounted) {
-  //         setDiagramError(
-  //           "Failed to load safety cases for the selected report.",
-  //         );
-  //       }
-  //     } finally {
-  //       if (isMounted) {
-  //         setIsLoadingDiagram(false);
-  //       }
-  //     }
-  //   }
+    const confirmed = window.confirm(
+      `Are you sure you want to delete report "${selectedSafetyCaseReport?.title || `#${reportId}`}"? This action cannot be undone.`,
+    );
+    if (!confirmed) return;
 
-  //   loadReportNodes();
-  //   return () => {
-  //     isMounted = false;
-  //   };
-  // }, [selectedReport?.id, projectId]);
+    setIsDeletingReport(true);
+    setActionError(null);
+    try {
+      // 1. Delete Safety Case Report Layout
+      const reportLayoutName = `safety_case_report_layout_${reportId}`;
+      try {
+        const layoutRes = await getSafetyCaseReportLayoutBySafetyCaseReportId(
+          selectedSafetyCaseReport.id,
+          projectId,
+        );
+        const layout = layoutRes?.safetyCaseLayout || null;
+        if (layout) {
+          deleteSafetyCaseReportLayout(layout.id)
+        }
+      } catch (layoutErr) {
+        console.warn("Failed to delete safety case report layout:", layoutErr);
+      }
 
-  // const handleUpdateReportStatus = async (status: "APPROVED" | "REJECTED") => {
-  //   if (!selectedReport) return;
-  //   setIsUpdatingStatus(true);
-  //   setActionError(null);
-  //   try {
-  //     const payload = {
-  //       ...selectedReport,
-  //       status,
-  //     };
-  //     const res = await updateSafetyCaseReport(
-  //       selectedReport.id,
-  //       payload as any,
-  //     );
+      // 2. Delete Safety Case Report Nodes
+      try {
+        const nodesRes = await getSafetyCaseReportNodes(reportId, projectId);
+        const reportNodes = nodesRes?.safetyCaseReportNodes || [];
+        if (reportNodes.length > 0) {
+          await Promise.allSettled(
+            reportNodes.map((node) => deleteSafetyCaseReportNode(node.id)),
+          );
+        }
+      } catch (nodeErr) {
+        console.warn("Failed to delete safety case report nodes:", nodeErr);
+      }
 
-  //     const updatedReport =
-  //       res.success && res.safetyCaseReport
-  //         ? res.safetyCaseReport
-  //         : { ...selectedReport, status };
-
-  //     setSelectedReport(updatedReport);
-  //     setReports((prev) =>
-  //       prev.map((r) => (r.id === updatedReport.id ? updatedReport : r)),
-  //     );
-  //     setSuccessMessage(
-  //       `Safety case report marked as ${status.toLowerCase()} successfully.`,
-  //     );
-  //     setTimeout(() => setSuccessMessage(null), 3500);
-  //   } catch (err) {
-  //     console.error("Failed to update safety case report status:", err);
-  //     setActionError(
-  //       err instanceof Error ? err.message : "Failed to update report status.",
-  //     );
-  //     setTimeout(() => setActionError(null), 4000);
-  //   } finally {
-  //     setIsUpdatingStatus(false);
-  //   }
-  // };
-
-  // const handleDeleteReport = async (reportId: number) => {
-  //   const reportToDelete =
-  //     reports.find((r) => r.id === reportId) ||
-  //     (selectedReport?.id === reportId ? selectedReport : null);
-  //   const confirmed = window.confirm(
-  //     `Are you sure you want to delete report "${reportToDelete?.title || `#${reportId}`}"? This action cannot be undone.`,
-  //   );
-  //   if (!confirmed) return;
-
-  //   setIsDeletingReport(true);
-  //   setActionError(null);
-  //   try {
-  //     // 1. Delete Safety Case Report Layout
-  //     const reportLayoutName = `safety_case_report_layout_${reportId}`;
-  //     try {
-  //       const layoutsRes = await getSafetyCaseReportLayouts(
-  //         projectId,
-  //         undefined,
-  //         100,
-  //         reportLayoutName,
-  //       );
-  //       const layouts = layoutsRes?.safetyCaseLayouts || [];
-  //       const matchingLayouts = layouts.filter(
-  //         (l) =>
-  //           l.name === reportLayoutName ||
-  //           Number((l as any).safety_case_report_id) === Number(reportId),
-  //       );
-  //       await Promise.allSettled(
-  //         matchingLayouts.map((l) => deleteSafetyCaseReportLayout(l.id)),
-  //       );
-  //       if (typeof window !== "undefined") {
-  //         window.localStorage.removeItem(reportLayoutName);
-  //       }
-  //     } catch (layoutErr) {
-  //       console.warn("Failed to delete safety case report layout:", layoutErr);
-  //     }
-
-  //     // 2. Delete Safety Case Report Nodes
-  //     try {
-  //       const nodesRes = await getSafetyCaseReportNodes(reportId, projectId);
-  //       const reportNodes = nodesRes?.safetyCaseReportNodes || [];
-  //       if (reportNodes.length > 0) {
-  //         await Promise.allSettled(
-  //           reportNodes.map((node) =>
-  //             updateSafetyCaseReportNode(node.id, { parent_id: null } as any),
-  //           ),
-  //         );
-  //         await Promise.allSettled(
-  //           reportNodes.map((node) => deleteSafetyCaseReportNode(node.id)),
-  //         );
-  //       }
-  //     } catch (nodeErr) {
-  //       console.warn("Failed to delete safety case report nodes:", nodeErr);
-  //     }
-
-  //     // 3. Delete Safety Case Report
-  //     const res = await deleteSafetyCaseReport(reportId);
-  //     if (res.success) {
-  //       setReports((prev) => {
-  //         const updated = prev.filter((r) => r.id !== reportId);
-  //         setSelectedReport((current) => {
-  //           if (current?.id === reportId) {
-  //             return updated[0] || null;
-  //           }
-  //           return current;
-  //         });
-  //         return updated;
-  //       });
-  //       setSuccessMessage("Safety case report deleted successfully.");
-  //       setTimeout(() => setSuccessMessage(null), 3500);
-  //     } else {
-  //       setActionError(res.error || "Failed to delete safety case report.");
-  //       setTimeout(() => setActionError(null), 4000);
-  //     }
-  //   } catch (err) {
-  //     console.error("Failed to delete safety case report:", err);
-  //     setActionError(
-  //       err instanceof Error ? err.message : "Failed to delete report.",
-  //     );
-  //     setTimeout(() => setActionError(null), 4000);
-  //   } finally {
-  //     setIsDeletingReport(false);
-  //   }
-  // };
+      // 3. Delete Safety Case Report
+      const res = await deleteSafetyCaseReport(reportId);
+      if (res.success) {
+        setSafetyCaseReports((prev) => {
+          const updated = prev.filter((r) => r.id !== reportId);
+          setSafetyCaseReports((current) => {
+            if (current?.id === reportId) {
+              return updated[0] || null;
+            }
+            return current;
+          });
+          return updated;
+        });
+        setSuccessMessage("Safety case report deleted successfully.");
+        setTimeout(() => setSuccessMessage(null), 3500);
+      } else {
+        setActionError(res.error || "Failed to delete safety case report.");
+        setTimeout(() => setActionError(null), 4000);
+      }
+    } catch (err) {
+      console.error("Failed to delete safety case report:", err);
+      setActionError(
+        err instanceof Error ? err.message : "Failed to delete report.",
+      );
+      setTimeout(() => setActionError(null), 4000);
+    } finally {
+      setIsDeletingReport(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4 p-4 h-full">
@@ -417,7 +329,12 @@ export default function SafetyCaseReportReviewingClientPage() {
                     ? "bg-emerald-100 text-emerald-800 font-bold border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-200"
                     : ""
                 }`}
-                // onClick={() => handleUpdateReportStatus("APPROVED")}
+                onClick={() =>
+                  handleUpdateReportStatus(
+                    selectedSafetyCaseReport.id,
+                    "APPROVED",
+                  )
+                }
                 disabled={isUpdatingStatus}
                 title="Approve this safety case report"
               >
@@ -432,7 +349,12 @@ export default function SafetyCaseReportReviewingClientPage() {
                     ? "bg-rose-100 text-rose-800 font-bold border-rose-500 dark:bg-rose-900/60 dark:text-rose-200"
                     : ""
                 }`}
-                // onClick={() => handleUpdateReportStatus("REJECTED")}
+                onClick={() =>
+                  handleUpdateReportStatus(
+                    selectedSafetyCaseReport.id,
+                    "REJECTED",
+                  )
+                }
                 disabled={isUpdatingStatus}
                 title="Reject this safety case report"
               >
@@ -443,7 +365,7 @@ export default function SafetyCaseReportReviewingClientPage() {
                 size="sm"
                 variant="outline"
                 className="h-8 px-2.5 text-xs gap-1.5 border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
-                // onClick={() => handleDeleteReport(selectedReport.id)}
+                onClick={() => handleDeleteReport(selectedSafetyCaseReport.id)}
                 disabled={isUpdatingStatus || isDeletingReport}
                 title="Delete this safety case report"
               >
@@ -521,7 +443,9 @@ export default function SafetyCaseReportReviewingClientPage() {
             selectedReport={selectedSafetyCaseReport}
             onSelectReport={handleSelectReport}
             onClose={() => setIsSidebarOpen(false)}
-            onRefresh={() => fetchSafetyCaseReportDiagram(selectedSafetyCaseReport)}
+            onRefresh={() =>
+              fetchSafetyCaseReportDiagram(selectedSafetyCaseReport)
+            }
             isLoading={isLoading}
             error={error}
             projectId={projectId}
