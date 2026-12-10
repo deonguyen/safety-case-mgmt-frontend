@@ -189,7 +189,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       reviewer_email: reviewerEmail.trim(),
       description: reportDescription.trim(),
       project_id: projectId,
-      reporter_id: userSetting?.user_id,
+      reporter_id: userSetting.user_id,
       status_id: safetyCaseReportStatuses.find((s) => s.code === "SUBMITTED")?.id,
     };
 

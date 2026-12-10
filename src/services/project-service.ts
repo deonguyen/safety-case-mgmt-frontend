@@ -96,7 +96,7 @@ export async function createProject(formData: FormData) {
     description,
     owner: 1, // Default owner ID for demo purposes
   };
-  const auditedPayload = await withCreateAudit(rawPayload);
+  const auditedPayload = await withCreateAudit(rawPayload as any);
 
   try {
     // 1. Send a POST request to create the project.

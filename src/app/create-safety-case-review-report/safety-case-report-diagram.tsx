@@ -310,7 +310,7 @@ function DecoratedGsnNode(props: any) {
         }`}>
           {isUndeveloped && isUninstantiated ? (
             /* Combined Diamond & Triangle */
-            <svg width="24" height="22" viewBox="0 0 24 22" title="Undeveloped & Uninstantiated">
+            <svg width="24" height="22" viewBox="0 0 24 22">
               <polygon
                 points="12,1 23,11 12,21 1,11"
                 fill="var(--background, #ffffff)"
@@ -328,7 +328,7 @@ function DecoratedGsnNode(props: any) {
             </svg>
           ) : isUndeveloped ? (
             /* Hollow Diamond */
-            <svg width="18" height="18" viewBox="0 0 18 18" title="Undeveloped: Argument branch is intentionally incomplete">
+            <svg width="18" height="18" viewBox="0 0 18 18">
               <polygon
                 points="9,1 17,9 9,17 1,9"
                 fill="var(--background, #ffffff)"
@@ -339,7 +339,7 @@ function DecoratedGsnNode(props: any) {
             </svg>
           ) : (
             /* Hollow Triangle */
-            <svg width="18" height="16" viewBox="0 0 18 16" title="Uninstantiated: Contains abstract placeholders {...}">
+            <svg width="18" height="16" viewBox="0 0 18 16">
               <polygon
                 points="9,1 17,15 1,15"
                 fill="var(--background, #ffffff)"

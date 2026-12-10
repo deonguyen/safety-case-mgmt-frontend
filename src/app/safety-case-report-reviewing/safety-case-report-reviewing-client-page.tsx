@@ -259,16 +259,16 @@ export default function SafetyCaseReportReviewingClientPage() {
       // 3. Delete Safety Case Report
       const res = await deleteSafetyCaseReport(reportId);
       if (res.success) {
-        setSafetyCaseReports((prev) => {
-          const updated = prev.filter((r) => r.id !== reportId);
-          setSafetyCaseReports((current) => {
-            if (current?.id === reportId) {
-              return updated[0] || null;
-            }
-            return current;
-          });
-          return updated;
-        });
+        // setSafetyCaseReports((prev) => {
+        //   const updated = prev.filter((r) => r.id !== reportId);
+        //   setSafetyCaseReports((current) => {
+        //     if (current?.id === reportId) {
+        //       return updated[0] || null;
+        //     }
+        //     return current;
+        //   });
+        //   return updated;
+        // });
         setSuccessMessage("Safety case report deleted successfully.");
         setTimeout(() => setSuccessMessage(null), 3500);
       } else {
