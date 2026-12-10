@@ -39,6 +39,7 @@ import { getSafetyCaseReportById } from "@/src/services/safety-case-report-servi
 import { getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
 import { getSafetyCaseLayouts } from "@/src/services/safety-case-layout-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
+import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 
 function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
@@ -988,13 +989,13 @@ export const SafetyCaseReportReviewingDiagram = ({
     Promise.all([
       getSafetyCaseLevels(),
       getGsnElements(),
-      getSafetyCaseStatuses(),
+      getSafetyCaseReportStatuses(),
     ])
       .then(([levelsRes, elementsRes, statusesRes]) => {
         if (!isMounted) return;
         if (levelsRes.safetyCaseLevels) setLevels(levelsRes.safetyCaseLevels);
         if (elementsRes.gsnElements) setElements(elementsRes.gsnElements);
-        if (statusesRes.safetyCaseStatuses) setStatuses(statusesRes.safetyCaseStatuses);
+        if (statusesRes.safetyCaseReportStatuses) setStatuses(statusesRes.safetyCaseReportStatuses);
       })
       .catch((err) => {
         console.error("Failed to load diagram metadata:", err);

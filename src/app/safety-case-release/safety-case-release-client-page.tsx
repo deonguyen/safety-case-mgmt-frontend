@@ -294,51 +294,6 @@ export default function SafetyCaseReleaseClientPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {selectedReport && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                className={`h-8 px-2.5 text-xs gap-1.5 border-emerald-600 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 ${
-                  (selectedReport.status_code === "APPROVED")
-                    ? "bg-emerald-100 text-emerald-800 font-bold border-emerald-500 dark:bg-emerald-900/60 dark:text-emerald-200"
-                    : ""
-                }`}
-                onClick={() => handleUpdateReportStatus("APPROVED")}
-                disabled={isUpdatingStatus}
-                title="Approve this safety case report"
-              >
-                <CheckCircle2 className="size-3.5" />
-                Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className={`h-8 px-2.5 text-xs gap-1.5 border-rose-600 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 ${
-                  (selectedReport.status_code === "REJECTED")
-                    ? "bg-rose-100 text-rose-800 font-bold border-rose-500 dark:bg-rose-900/60 dark:text-rose-200"
-                    : ""
-                }`}
-                onClick={() => handleUpdateReportStatus("REJECTED")}
-                disabled={isUpdatingStatus}
-                title="Reject this safety case report"
-              >
-                <XCircle className="size-3.5" />
-                Reject
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-2.5 text-xs gap-1.5 border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => handleDeleteReport(selectedReport.id)}
-                disabled={isUpdatingStatus || isDeletingReport}
-                title="Delete this safety case report"
-              >
-                <Trash2 className="size-3.5" />
-                {isDeletingReport ? "Deleting..." : "Delete"}
-              </Button>
-            </>
-          )}
           <Button
             variant="outline"
             size="sm"
