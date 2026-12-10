@@ -297,7 +297,7 @@ export default function SafetyCaseReportReviewingClientPage() {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-dvh bg-red-50">
+    <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
       {successMessage && (
         <div className="p-3 text-xs font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded-md shadow-xs flex items-center gap-2">
           <CheckCircle2 className="size-4 shrink-0" />
@@ -397,7 +397,7 @@ export default function SafetyCaseReportReviewingClientPage() {
         </div>
       </div>
 
-      <div className="relative w-full h-[650px] min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
+      <div className="relative w-full flex-1 border rounded-lg overflow-hidden bg-background shadow-xs flex">
         {/* Main Content View */}
         <div className="flex-1 h-full min-w-0 flex flex-col relative">
           {selectedSafetyCaseReport ? (

@@ -489,7 +489,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4 p-4 h-full">
+    <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
       {successMessage && (
         <div className="p-3 text-xs font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded-md shadow-xs">
           {successMessage}
@@ -510,7 +510,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         </Button>
       </div>
 
-      <div className="relative w-full h-[650px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
+      <div className="relative w-full flex-1 border rounded-lg overflow-hidden bg-background shadow-xs flex">
         <div className="flex-1 h-full min-w-0 relative">
           {isLoading ? (
             <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
