@@ -14,7 +14,6 @@ import {
 } from "@/src/services/safety-case-report-service";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import {
-  createSafetyCaseReportNodesBulk,
   createSafetyCaseReportNode,
   updateSafetyCaseReportNode,
   getSafetyCaseReportNodes,
@@ -22,9 +21,6 @@ import {
 } from "@/src/services/safety-case-report-node-service";
 import {
   createSafetyCaseReportLayout,
-  updateSafetyCaseReportLayout,
-  getSafetyCaseReportLayouts,
-  deleteSafetyCaseReportLayout,
 } from "@/src/services/safety-case-report-layout-service";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -106,12 +102,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const [casesRes, reportsRes, statusesRes] = await Promise.all([
+        const [casesRes, statusesRes] = await Promise.all([
           getSafetyCases(undefined, 1000, projectId),
-          getSafetyCaseReports(projectId).catch((err) => {
-            console.warn("Failed to fetch existing reports:", err);
-            return { success: false, safetyCaseReports: [] };
-          }),
           getSafetyCaseReportStatuses().catch((err) => {
             console.warn("Failed to fetch report statuses:", err);
             return { safetyCaseReportStatuses: [] };
@@ -127,18 +119,6 @@ export default function CreateSafetyCaseReviewReportClientPage() {
 
           if (statusesRes?.safetyCaseReportStatuses) {
             setSafetyCaseReportStatuses(statusesRes.safetyCaseReportStatuses);
-          }
-
-          const reports = reportsRes?.safetyCaseReports || [];
-          setAllReports(reports);
-          const matched =
-            reports.find((r) => Number(r.project_id) === Number(projectId)) || reports[0] || null;
-          setExistingReport(matched);
-          if (matched) {
-            setReportTitle(matched.title || "");
-            setReportVersion(matched.version || "0.0.1");
-            setReviewerEmail(matched.reviewer_email || "");
-            setReportDescription(matched.description || "");
           }
         }
       } catch (err) {
@@ -472,26 +452,6 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           ...mappedPositions,
         };
 
-          // Check if report layout already exists for this report
-        const reportLayoutsRes = await getSafetyCaseReportLayouts(
-          projectId,
-          undefined,
-          100,
-          reportLayoutName,
-        ).catch(() => null);
-          let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
-            (l) => l.name === reportLayoutName || Number((l as any).safety_case_report_id) === Number(reportId),
-          );
-
-          if (!existingReportLayout) {
-            const allLayoutsRes = await getSafetyCaseReportLayouts(projectId, undefined, 100, undefined).catch(() => null);
-            existingReportLayout = allLayoutsRes?.safetyCaseLayouts?.find(
-              (l) =>
-                l.name === reportLayoutName ||
-                (reportId && Number((l as any).safety_case_report_id) === Number(reportId)),
-            );
-          }
-
         const layoutPayload = {
           name: reportLayoutName,
           layout: mappedLayout,
@@ -499,11 +459,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           safety_case_report_id: reportId,
         };
 
-          if (existingReportLayout?.id) {
-          await updateSafetyCaseReportLayout(existingReportLayout.id, layoutPayload as any);
-          } else {
-          await createSafetyCaseReportLayout(layoutPayload as any);
-          }
+        await createSafetyCaseReportLayout(layoutPayload as any);
 
           if (typeof window !== "undefined") {
             localStorage.setItem(
