@@ -240,7 +240,6 @@ export default function SafetyCaseReportReviewingClientPage() {
     setActionError(null);
     try {
       // 1. Delete Safety Case Report Layout
-      const reportLayoutName = `safety_case_report_layout_${reportId}`;
       try {
         const layoutRes = await getSafetyCaseReportLayoutBySafetyCaseReportId(
           selectedSafetyCaseReport.id,

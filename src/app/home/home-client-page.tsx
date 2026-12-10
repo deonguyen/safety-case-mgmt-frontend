@@ -21,7 +21,6 @@ import {
   SafetyCaseDiagram,
   SafetyCaseDiagramRef,
 } from "../safety-case/safety-case-diagram";
-import { SafetyCaseCommentsPanel } from "../safety-case/safety-case-comments-panel";
 import { SafetyCaseDetailsPanel } from "../safety-case/safety-case-details-panel";
 import { SafetyCaseContextMenu } from "../safety-case/safety-case-context-menu";
 import { SafetyCaseDeleteModal } from "../safety-case/safety-case-delete-modal";
@@ -340,15 +339,6 @@ export default function HomeClientPage() {
           />
         )}
 
-        {viewingCommentNode && (
-          <SafetyCaseCommentsPanel
-            node={viewingCommentNode}
-            onClose={() => setViewingCommentNode(null)}
-            onNodeStatusBlocked={handleNodeStatusBlocked}
-            autoFocus={isCommentAutoFocus}
-          />
-        )}
-
         {selectedDetailNode && !isAddFormOpen && !viewingCommentNode && (
           <SafetyCaseDetailsPanel
             node={selectedDetailNode}
@@ -368,9 +358,6 @@ export default function HomeClientPage() {
           onClose={() => setContextMenu(null)}
           onAddInContextOf={handleContextAddInContextOf}
           onAddSupportedBy={handleContextAddSupportedBy}
-          onEdit={handleContextEditNode}
-          onAddComment={handleContextAddComment}
-          onViewComment={handleContextViewComment}
           onDelete={handleContextDeleteNode}
         />
       )}

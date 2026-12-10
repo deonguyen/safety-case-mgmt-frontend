@@ -4,9 +4,7 @@ import { useEffect, useRef } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
-  faEdit,
   faTrash,
-  faComment,
   faChevronRight,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
@@ -18,9 +16,6 @@ interface SafetyCaseContextMenuProps {
   onClose: () => void;
   onAddInContextOf: (node: SafetyCaseModel, type: string) => void;
   onAddSupportedBy: (node: SafetyCaseModel, type: string) => void;
-  onEdit: (node: SafetyCaseModel) => void;
-  onAddComment: (node: SafetyCaseModel) => void;
-  onViewComment: (node: SafetyCaseModel) => void;
   onDelete: (node: SafetyCaseModel) => void;
 }
 
@@ -31,9 +26,6 @@ export function SafetyCaseContextMenu({
   onClose,
   onAddInContextOf,
   onAddSupportedBy,
-  onEdit,
-  onAddComment,
-  onViewComment,
   onDelete,
 }: SafetyCaseContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -157,32 +149,6 @@ export function SafetyCaseContextMenu({
           </button>
         </div>
       </div>
-
-      <button
-        type="button"
-        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
-        onClick={() => onEdit(node)}
-      >
-        <FontAwesomeIcon icon={faEdit} className="h-3.5 w-3.5 text-blue-500" />
-        <span>Edit</span>
-      </button>
-      <button
-        type="button"
-        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
-        onClick={() => onAddComment(node)}
-      >
-        <FontAwesomeIcon icon={faComment} className="h-3.5 w-3.5 text-amber-500" />
-        <span>Add Comment</span>
-      </button>
-      <button
-        type="button"
-        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
-        onClick={() => onViewComment(node)}
-      >
-        <FontAwesomeIcon icon={faComment} className="h-3.5 w-3.5 text-amber-500" />
-        <span>View Comment</span>
-      </button>
-
       <div className="border-t border-border/50 my-1" />
       <button
         type="button"

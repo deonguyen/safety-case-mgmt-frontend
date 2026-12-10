@@ -56,7 +56,7 @@ export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
     const data = await response.json();
     return {
       success: true,
-      safetyCaseLayout: data,
+      safetyCaseLayout: data[0],
       status: 200,
     };
   } catch (error) {
