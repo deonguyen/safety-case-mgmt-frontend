@@ -953,6 +953,7 @@ interface SafetyCaseReportReviewingDiagramProps {
   safetyCaseReportNodes?: (SafetyCaseModel | SafetyCaseReportNodeModel)[];
   safetyCaseReportLayout?: SafetyCaseLayoutModel | Record<string, unknown> | string | null;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
+  onPaneClick?: () => void;
 }
 
 export const SafetyCaseReportReviewingDiagram = ({
@@ -961,6 +962,7 @@ export const SafetyCaseReportReviewingDiagram = ({
   safetyCaseReportNodes: propReportNodes,
   safetyCaseReportLayout: propReportLayout,
   onNodeClick,
+  onPaneClick,
 }: SafetyCaseReportReviewingDiagramProps) => {
   const { projectId: contextProjectId } = useUserSettingContext();
   const effectiveProjectId = propProjectId ?? contextProjectId;
@@ -1242,7 +1244,8 @@ export const SafetyCaseReportReviewingDiagram = ({
 
   const handlePaneClick = useCallback(() => {
     setSelectedNodeId(null);
-  }, []);
+    onPaneClick?.();
+  }, [onPaneClick]);
 
   // Subtree selection spotlighting & dimming
   useEffect(() => {

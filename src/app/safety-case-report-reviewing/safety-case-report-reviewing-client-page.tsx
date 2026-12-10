@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import {
   getSafetyCaseReports,
@@ -23,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
+import { SafetyCaseReportNodeDetailsPanel } from "./safety-case-report-node-details-panel";
 import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
   deleteSafetyCaseReportLayout,
@@ -45,6 +47,7 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [diagramError, setDiagramError] = useState<string | null>(null);
   const [selectedSafetyCaseReport, setSelectedSafetyCaseReport] =
     useState<SafetyCaseReportModel | null>(null);
+  const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(null);
 
   const [isDeletingReport, setIsDeletingReport] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
@@ -188,6 +191,7 @@ export default function SafetyCaseReportReviewingClientPage() {
 
   const handleSelectReport = (report: SafetyCaseReportModel) => {
     setSelectedSafetyCaseReport(report);
+    setSelectedNode(null);
     fetchSafetyCaseReportDiagram(report);
   };
 
@@ -269,6 +273,7 @@ export default function SafetyCaseReportReviewingClientPage() {
       // 3. Delete Safety Case Report
       const res = await deleteSafetyCaseReport(reportId);
       if (res.success) {
+        setSelectedNode(null);
         // setSafetyCaseReports((prev) => {
         //   const updated = prev.filter((r) => r.id !== reportId);
         //   setSafetyCaseReports((current) => {
@@ -423,6 +428,10 @@ export default function SafetyCaseReportReviewingClientPage() {
                     projectId={projectId}
                     safetyCaseReportNodes={safetyCaseReportNodes}
                     safetyCaseReportLayout={safetyCaseReportLayout}
+                    onNodeClick={(node) =>
+                      setSelectedNode((prev) => (prev?.id === node.id ? null : node))
+                    }
+                    onPaneClick={() => setSelectedNode(null)}
                   />
                 )}
               </div>
@@ -437,6 +446,15 @@ export default function SafetyCaseReportReviewingClientPage() {
             </div>
           )}
         </div>
+
+        {/* Right Sidebar: Node Information Details */}
+        {selectedNode && (
+          <SafetyCaseReportNodeDetailsPanel
+            node={selectedNode}
+            allNodes={safetyCaseReportNodes}
+            onClose={() => setSelectedNode(null)}
+          />
+        )}
 
         {/* Right Sidebar: Report List */}
         {isSidebarOpen && (

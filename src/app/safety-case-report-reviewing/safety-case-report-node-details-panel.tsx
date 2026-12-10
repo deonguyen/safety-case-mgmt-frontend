@@ -112,7 +112,7 @@ export function SafetyCaseReportNodeDetailsPanel({
   const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
 
   return (
-    <div className="absolute right-0 top-0 bottom-0 border-l bg-card/95 backdrop-blur-xs flex flex-col z-30 shadow-2xl animate-in slide-in-from-right-5 duration-200">
+    <div className="absolute right-0 top-0 bottom-0 w-[320px] md:w-[360px] border-l bg-card/95 backdrop-blur-xs flex flex-col z-30 shadow-2xl animate-in slide-in-from-right-5 duration-200">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/40 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
