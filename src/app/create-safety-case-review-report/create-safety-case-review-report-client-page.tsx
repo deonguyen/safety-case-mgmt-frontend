@@ -1,0 +1,691 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useUserSettingContext } from "@/src/components/context/user-setting-context";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
+import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
+import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
+import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { getSafetyCases } from "@/src/services/safety-case-service";
+import {
+  createSafetyCaseReport,
+  updateSafetyCaseReport,
+  getSafetyCaseReports,
+} from "@/src/services/safety-case-report-service";
+import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
+import {
+  createSafetyCaseReportNodesBulk,
+  createSafetyCaseReportNode,
+  updateSafetyCaseReportNode,
+  getSafetyCaseReportNodes,
+  deleteSafetyCaseReportNode,
+} from "@/src/services/safety-case-report-node-service";
+import {
+  createSafetyCaseReportLayout,
+  updateSafetyCaseReportLayout,
+  getSafetyCaseReportLayouts,
+  deleteSafetyCaseReportLayout,
+} from "@/src/services/safety-case-report-layout-service";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { Input } from "@/src/components/ui/input";
+import { Button } from "@/src/components/ui/button";
+import {
+  SafetyCaseDiagram,
+  layoutSafetyCases,
+  SafetyCaseReportDiagramRef,
+} from "./safety-case-report-diagram";
+
+function getNextVersion(existingVersions: (string | undefined | null)[]): string {
+  const validVersions = existingVersions
+    .filter((v): v is string => Boolean(v && typeof v === "string"))
+    .map((v) => v.trim().replace(/^v/i, ""))
+    .filter((v) => /^\d+(\.\d+)*$/.test(v));
+
+  if (validVersions.length === 0) {
+    return "0.0.1";
+  }
+
+  const parsedVersions = validVersions.map((v) => {
+    const parts = v.split(".").map((num) => parseInt(num, 10) || 0);
+    while (parts.length < 3) parts.push(0);
+    return parts;
+  });
+
+  parsedVersions.sort((a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const partA = a[i] ?? 0;
+      const partB = b[i] ?? 0;
+      if (partA !== partB) return partA - partB;
+    }
+    return 0;
+  });
+
+  const latest = parsedVersions[parsedVersions.length - 1];
+  const nextParts = [...latest];
+  nextParts[nextParts.length - 1] += 1;
+  return nextParts.join(".");
+}
+
+export default function CreateSafetyCaseReviewReportClientPage() {
+  const { projectId, userSetting } = useUserSettingContext();
+  const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
+  const [allReports, setAllReports] = useState<SafetyCaseReportModel[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [existingReport, setExistingReport] = useState<SafetyCaseReportModel | null>(null);
+  const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
+  const diagramRef = useRef<SafetyCaseReportDiagramRef>(null);
+  const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<SafetyCaseReportStatusModel[]>([]);
+
+  // Form state
+  const [reportTitle, setReportTitle] = useState("");
+  const [reportVersion, setReportVersion] = useState("0.0.1");
+  const [reviewerEmail, setReviewerEmail] = useState("");
+  const [reportDescription, setReportDescription] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!projectId) {
+      setSafetyCases([]);
+      setAllReports([]);
+      setExistingReport(null);
+      setReportTitle("");
+      setReportVersion("0.0.1");
+      setReviewerEmail("");
+      setReportDescription("");
+      setIsLoading(false);
+      return;
+    }
+
+    async function fetchData() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const [casesRes, reportsRes, statusesRes] = await Promise.all([
+          getSafetyCases(undefined, 1000, projectId),
+          getSafetyCaseReports(projectId).catch((err) => {
+            console.warn("Failed to fetch existing reports:", err);
+            return { success: false, safetyCaseReports: [] };
+          }),
+          getSafetyCaseReportStatuses().catch((err) => {
+            console.warn("Failed to fetch report statuses:", err);
+            return { safetyCaseReportStatuses: [] };
+          }),
+        ]);
+
+        if (isMounted) {
+          if (casesRes.safetyCases) {
+            setSafetyCases(casesRes.safetyCases);
+          } else if (casesRes.error) {
+            setError(casesRes.error);
+          }
+
+          if (statusesRes?.safetyCaseReportStatuses) {
+            setSafetyCaseReportStatuses(statusesRes.safetyCaseReportStatuses);
+          }
+
+          const reports = reportsRes?.safetyCaseReports || [];
+          setAllReports(reports);
+          const matched =
+            reports.find((r) => Number(r.project_id) === Number(projectId)) || reports[0] || null;
+          setExistingReport(matched);
+          if (matched) {
+            setReportTitle(matched.title || "");
+            setReportVersion(matched.version || "0.0.1");
+            setReviewerEmail(matched.reviewer_email || "");
+            setReportDescription(matched.description || "");
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load safety cases and reports:", err);
+        if (isMounted) {
+          setError("Failed to load safety cases for the report diagram.");
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    fetchData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
+
+  const handleOpenCreateReport = () => {
+    setExistingReport(null);
+    setReportTitle("");
+    const nextVer = getNextVersion(allReports.map((r) => r.version));
+    setReportVersion(nextVer);
+    setReviewerEmail("");
+    setReportDescription("");
+    setFormError(null);
+    setIsCreateReportOpen(true);
+  };
+
+  const handleClosePanel = () => {
+    if (isSubmitting) return;
+    setIsCreateReportOpen(false);
+    setFormError(null);
+    if (existingReport) {
+      setReportTitle(existingReport.title || "");
+      setReportVersion(existingReport.version || "0.0.1");
+      setReviewerEmail(existingReport.reviewer_email || "");
+      setReportDescription(existingReport.description || "");
+    } else {
+      setReportVersion(getNextVersion(allReports.map((r) => r.version)));
+    }
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTitle.trim()) {
+      setFormError("Title is required.");
+      return;
+    }
+    if (!reviewerEmail.trim()) {
+      setFormError("Reviewer email is required.");
+      return;
+    }
+    if (!projectId) {
+      setFormError("Project ID is required.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError(null);
+
+    const reportPayload = {
+      title: reportTitle.trim(),
+      version: reportVersion.trim() || "0.0.1",
+      reviewer_email: reviewerEmail.trim(),
+      description: reportDescription.trim(),
+      project_id: projectId,
+      reporter_id: userSetting?.user_id,
+      status_id: safetyCaseReportStatuses.find((s) => s.code === "SUBMITTED")?.id,
+    };
+
+    try {
+      // 1. Check existing report: Update if exists, else Create
+      let reportId: number;
+      let isUpdate = false;
+      const activeReportId = existingReport?.id;
+      if (activeReportId) {
+        isUpdate = true;
+        const updateRes = await updateSafetyCaseReport(activeReportId, reportPayload);
+        if (!updateRes.success || !updateRes.safetyCaseReport) {
+          setFormError(updateRes.error || "Failed to update safety case report.");
+          setIsSubmitting(false);
+          return;
+        }
+        reportId = updateRes.safetyCaseReport.id;
+        setExistingReport(updateRes.safetyCaseReport);
+        setAllReports((prev) =>
+          prev.map((r) =>
+            r.id === updateRes.safetyCaseReport!.id ? updateRes.safetyCaseReport! : r,
+          ),
+        );
+      } else {
+        const createRes = await createSafetyCaseReport(reportPayload);
+        if (!createRes.success || !createRes.safetyCaseReport) {
+          setFormError(createRes.error || "Failed to create safety case report.");
+          setIsSubmitting(false);
+          return;
+        }
+        reportId = createRes.safetyCaseReport.id;
+        setExistingReport(createRes.safetyCaseReport);
+        setAllReports((prev) => [...prev, createRes.safetyCaseReport!]);
+      }
+
+      // 2. Map safety case hierarchy to safety case report node hierarchy
+      const existingNodesRes = await getSafetyCaseReportNodes(
+        reportId,
+        projectId,
+      ).catch(() => null);
+      const existingReportNodes = existingNodesRes?.safetyCaseReportNodes || [];
+
+      // Match existing report nodes to current safety cases
+      const matchedExistingMap = new Map<number, SafetyCaseReportNodeModel>();
+      const usedExistingIds = new Set<number>();
+
+      safetyCases.forEach((sc) => {
+        const match = existingReportNodes.find(
+          (rn) =>
+            !usedExistingIds.has(rn.id) &&
+            ((rn as any).safety_case_id === sc.id ||
+              (rn.code &&
+                sc.code &&
+                rn.code.trim().toUpperCase() === sc.code.trim().toUpperCase()) ||
+              rn.id === sc.id),
+        );
+        if (match) {
+          matchedExistingMap.set(sc.id, match);
+          usedExistingIds.add(match.id);
+        }
+      });
+
+      // Delete report nodes whose safety cases no longer exist (clear parent_id first to prevent FK errors)
+      const nodesToDelete = existingReportNodes.filter(
+        (rn) => !usedExistingIds.has(rn.id),
+      );
+      if (nodesToDelete.length > 0) {
+        try {
+          await Promise.allSettled(
+            nodesToDelete.map((n) =>
+              updateSafetyCaseReportNode(n.id, { parent_id: null } as any),
+            ),
+          );
+          await Promise.allSettled(
+            nodesToDelete.map((n) => deleteSafetyCaseReportNode(n.id)),
+          );
+        } catch (cleanErr) {
+          console.warn("Failed to delete removed report nodes:", cleanErr);
+        }
+      }
+
+      // Build topological depth map to process parents before children
+      const scMap = new Map<number, SafetyCaseModel>(
+        safetyCases.map((sc) => [sc.id, sc]),
+      );
+      const getNodeDepth = (
+        sc: SafetyCaseModel,
+        visited = new Set<number>(),
+      ): number => {
+        if (
+          visited.has(sc.id) ||
+          sc.parent_id == null ||
+          !scMap.has(sc.parent_id)
+        ) {
+          return 0;
+        }
+        visited.add(sc.id);
+        const parent = scMap.get(sc.parent_id);
+        return parent ? 1 + getNodeDepth(parent, visited) : 0;
+      };
+
+      const depthBuckets = new Map<number, SafetyCaseModel[]>();
+      let maxDepth = 0;
+      safetyCases.forEach((sc) => {
+        const depth = getNodeDepth(sc);
+        if (depth > maxDepth) maxDepth = depth;
+        if (!depthBuckets.has(depth)) {
+          depthBuckets.set(depth, []);
+        }
+        depthBuckets.get(depth)!.push(sc);
+      });
+
+      // Map safetyCase.id -> safetyCaseReportNode.id
+      const scIdToReportNodeId = new Map<number, number>();
+      matchedExistingMap.forEach((rn, scId) => {
+        scIdToReportNodeId.set(scId, rn.id);
+      });
+
+      // Synchronize nodes level-by-level so parent_id is always resolved
+      if (safetyCases.length > 0) {
+        for (let depth = 0; depth <= maxDepth; depth++) {
+          const nodesAtDepth = depthBuckets.get(depth) || [];
+          if (nodesAtDepth.length === 0) continue;
+
+          await Promise.all(
+            nodesAtDepth.map(async (sc) => {
+              const existing = matchedExistingMap.get(sc.id);
+              const mappedParentId =
+                sc.parent_id != null
+                  ? (scIdToReportNodeId.get(sc.parent_id) ?? null)
+                  : null;
+
+              const nodePayload: any = {
+                safety_case_report_id: reportId,
+                project_id: projectId,
+                code: sc.code,
+                name: sc.name,
+                statement: sc.statement,
+                version: reportPayload.version,
+                type_id: sc.type_id,
+                level_id: sc.level_id,
+                status_id: sc.status_id,
+                parent_id: mappedParentId,
+                owner_id: sc.owner_id,
+                safety_case_id: sc.id,
+              };
+
+              if (existing?.id) {
+                await updateSafetyCaseReportNode(existing.id, nodePayload);
+                scIdToReportNodeId.set(sc.id, existing.id);
+              } else {
+                const createRes = await createSafetyCaseReportNode(nodePayload);
+                if (createRes.success && createRes.safetyCaseReportNode?.id) {
+                  scIdToReportNodeId.set(sc.id, createRes.safetyCaseReportNode.id);
+                }
+              }
+            }),
+          );
+        }
+      }
+
+      // 3. Save current diagram layout to safety case report layout
+      try {
+        const reportLayoutName = `safety_case_report_layout_${reportId}`;
+
+        // Get live layout positions and edges directly from the current diagram instance
+        const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
+        const autoLayout = layoutSafetyCases(safetyCases);
+
+        const rawPositions: Record<string, { x: number; y: number }> =
+          currentDiagramLayout?.positions &&
+          Object.keys(currentDiagramLayout.positions).length > 0
+            ? currentDiagramLayout.positions
+            : autoLayout.flowNodes.reduce<Record<string, { x: number; y: number }>>(
+                (acc, fn) => {
+                  acc[fn.id] = fn.position;
+                  return acc;
+                },
+                {},
+              );
+
+        const rawEdges: any[] =
+          currentDiagramLayout?.edges && currentDiagramLayout.edges.length > 0
+            ? currentDiagramLayout.edges
+            : autoLayout.flowEdges;
+
+        // Build code-to-reportNodeId mapping for code-based edge references
+        const scCodeToReportNodeId = new Map<string, number>();
+        safetyCases.forEach((sc) => {
+          const rnId = scIdToReportNodeId.get(sc.id);
+          if (rnId && sc.code) {
+            scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), rnId);
+          }
+        });
+
+        const resolveToReportNodeId = (identifier: string | number): number | undefined => {
+          const str = String(identifier).trim();
+          const num = Number(str);
+          if (!isNaN(num) && scIdToReportNodeId.has(num)) {
+            return scIdToReportNodeId.get(num);
+          }
+          const upper = str.toUpperCase();
+          if (scCodeToReportNodeId.has(upper)) {
+            return scCodeToReportNodeId.get(upper);
+          }
+          if (!isNaN(num) && Array.from(scIdToReportNodeId.values()).includes(num)) {
+            return num;
+          }
+          return undefined;
+        };
+
+        // Map positions to report node IDs (with fallback keys for safety case ID and code)
+        const mappedPositions: Record<string, { x: number; y: number }> = {};
+        safetyCases.forEach((sc) => {
+          const reportNodeId = scIdToReportNodeId.get(sc.id);
+          const pos =
+            rawPositions[String(sc.id)] ||
+            (sc.code ? rawPositions[sc.code] : undefined) ||
+            (sc.code ? rawPositions[sc.code.toUpperCase()] : undefined) ||
+            (sc.code ? rawPositions[sc.code.toLowerCase()] : undefined) ||
+            (reportNodeId ? rawPositions[String(reportNodeId)] : undefined);
+
+          if (pos) {
+            if (reportNodeId) {
+              mappedPositions[String(reportNodeId)] = pos;
+            }
+            mappedPositions[String(sc.id)] = pos;
+            if (sc.code) {
+              mappedPositions[sc.code] = pos;
+            }
+          }
+        });
+
+        // Translate edges to use report node IDs as source and target
+        const mappedEdges = rawEdges
+          .map((edge) => {
+            const sourceReportNodeId = resolveToReportNodeId(edge.source);
+            const targetReportNodeId = resolveToReportNodeId(edge.target);
+
+            const newSource = sourceReportNodeId
+              ? String(sourceReportNodeId)
+              : String(edge.source);
+            const newTarget = targetReportNodeId
+              ? String(targetReportNodeId)
+              : String(edge.target);
+
+            return {
+              ...edge,
+              id: `e-${newSource}-${newTarget}`,
+              source: newSource,
+              target: newTarget,
+            };
+          })
+          .filter((edge) => edge.source && edge.target);
+
+        const mappedLayout = {
+          positions: mappedPositions,
+          nodes: mappedPositions,
+          edges: mappedEdges,
+          ...mappedPositions,
+        };
+
+          // Check if report layout already exists for this report
+        const reportLayoutsRes = await getSafetyCaseReportLayouts(
+          projectId,
+          undefined,
+          100,
+          reportLayoutName,
+        ).catch(() => null);
+          let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
+            (l) => l.name === reportLayoutName || Number((l as any).safety_case_report_id) === Number(reportId),
+          );
+
+          if (!existingReportLayout) {
+            const allLayoutsRes = await getSafetyCaseReportLayouts(projectId, undefined, 100, undefined).catch(() => null);
+            existingReportLayout = allLayoutsRes?.safetyCaseLayouts?.find(
+              (l) =>
+                l.name === reportLayoutName ||
+                (reportId && Number((l as any).safety_case_report_id) === Number(reportId)),
+            );
+          }
+
+        const layoutPayload = {
+          name: reportLayoutName,
+          layout: mappedLayout,
+          project_id: projectId,
+          safety_case_report_id: reportId,
+        };
+
+          if (existingReportLayout?.id) {
+          await updateSafetyCaseReportLayout(existingReportLayout.id, layoutPayload as any);
+          } else {
+          await createSafetyCaseReportLayout(layoutPayload as any);
+          }
+
+          if (typeof window !== "undefined") {
+            localStorage.setItem(
+              reportLayoutName,
+            JSON.stringify(mappedLayout),
+            );
+          }
+      } catch (layoutErr) {
+        console.warn("Failed to save layout for safety case report:", layoutErr);
+      }
+
+      setIsCreateReportOpen(false);
+      setSuccessMessage(
+        isUpdate
+          ? "Safety case review report updated successfully!"
+          : "Safety case review report created successfully!",
+      );
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err) {
+      console.error("Error creating safety case review report:", err);
+      setFormError(
+        err instanceof Error ? err.message : "An unexpected error occurred while creating report.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4 p-4 h-full">
+      {successMessage && (
+        <div className="p-3 text-xs font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded-md shadow-xs">
+          {successMessage}
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold tracking-tight">Create Safety Case Review Report</h1>
+          <p className="text-sm text-muted-foreground">
+            Review the safety case argument structure below to prepare your review report.
+          </p>
+        </div>
+        <Button
+          onClick={handleOpenCreateReport}
+          disabled={isLoading || !projectId}
+        >
+          Create Review Report
+        </Button>
+      </div>
+
+      <div className="relative w-full h-[650px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
+        <div className="flex-1 h-full min-w-0 relative">
+          {isLoading ? (
+            <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+              Loading safety case diagram...
+            </div>
+          ) : error ? (
+            <div className="flex h-full w-full items-center justify-center text-sm text-destructive">
+              {error}
+            </div>
+          ) : !projectId ? (
+            <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+              Please select a project to view the safety case diagram.
+            </div>
+          ) : (
+            <SafetyCaseDiagram
+              ref={diagramRef}
+              safetyCases={safetyCases}
+              projectId={projectId}
+              storageKey={`safety_case_report_diagram_${projectId}`}
+              //onNodeClick={(node) => setSelectedNode(node)}
+            />
+          )}
+        </div>
+
+        {isCreateReportOpen && (
+          <div className="w-[360px] md:w-[400px] h-full border-l bg-card flex flex-col z-20 shrink-0 shadow-lg">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b bg-muted/40 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FontAwesomeIcon
+                  icon={faFileLines}
+                  className="h-3.5 w-3.5 text-primary shrink-0"
+                />
+                <h3 className="font-semibold text-xs truncate">
+                  {existingReport ? "Update Review Report" : "Create Review Report"}
+                </h3>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                onClick={handleClosePanel}
+                title="Close panel"
+              >
+                <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitReport}
+              className="flex-1 flex flex-col justify-between overflow-hidden"
+            >
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 text-xs">
+                {formError && (
+                  <div className="p-2 text-xs font-semibold text-destructive bg-destructive/10 rounded">
+                    {formError}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Title <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    value={reportTitle}
+                    onChange={(e) => setReportTitle(e.target.value)}
+                    placeholder="e.g. Safety Case Review Report"
+                    className="h-[34px] text-xs"
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Version
+                  </label>
+                  <Input
+                    value={reportVersion}
+                    onChange={(e) => setReportVersion(e.target.value)}
+                    placeholder="e.g. 0.0.1"
+                    className="h-[34px] text-xs font-mono"
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Reviewer Email <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    type="email"
+                    value={reviewerEmail}
+                    onChange={(e) => setReviewerEmail(e.target.value)}
+                    placeholder="reviewer@example.com"
+                    className="h-[34px] text-xs"
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Description
+                  </label>
+                  <textarea
+                    value={reportDescription}
+                    onChange={(e) => setReportDescription(e.target.value)}
+                    placeholder="Enter review report description..."
+                    rows={4}
+                    className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none"
+                    disabled={isSubmitting}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 p-3 border-t bg-muted/20 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClosePanel}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={isSubmitting}>
+                  {isSubmitting ? (existingReport ? "Updating..." : "Creating...") : existingReport ? "Update" : "Submit"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,33 +1,14 @@
-export interface SafetyCaseModel {
-  /** Primary key ID inherited from AuditBaseModel */
-  id: number;
+import { BaseModel } from "./base-model";
 
-  /** Unique safety case code (e.g., 'SC-001') */
+export interface SafetyCaseModel extends BaseModel {
   code: string;
-
-  /** Display name of the safety case */
+  level_id: number;
   name: string;
-
-  /** Primary argument statement / claim of the safety case */
-  statement: string;
-
-  /** Lifecycle status of the safety case (e.g., 'Draft', 'Under Review', 'Approved') */
-  status?: string | null;
-
-  /** Foreign key reference to SafetyCaseLevelModel */
-  level_id?: number | null;
-
-  /** Foreign key reference to User (owner) */
-  owner_id?: number | null;
-
-  /** Foreign key reference to SafetyCaseTypeModel */
-  type_id?: number | null;
-
+  owner_id: number;
   parent_id?: number | null;
-
-  /** Audit trail timestamps and user references inherited from AuditBaseModel */
-  created_at?: Date | string;
-  updated_at?: Date | string;
-  created_by?: number | null;
-  updated_by?: number | null;
+  project_id: number;
+  statement: string;
+  status_code: string;
+  status_id: number;
+  type_id: number;
 }

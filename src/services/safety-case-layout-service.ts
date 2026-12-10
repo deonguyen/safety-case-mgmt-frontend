@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -10,6 +11,7 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
  * Fetches a list of safety case layouts from the Django API.
  */
 export async function getSafetyCaseLayouts(
+  projectId: number,
   page?: number,
   pageSize?: number,
   search?: string,
@@ -28,6 +30,7 @@ export async function getSafetyCaseLayouts(
 
   try {
     const params = new URLSearchParams();
+    if (projectId) params.append("project_id", projectId.toString());
     if (page) params.append("page", page.toString());
     if (pageSize) params.append("page_size", pageSize.toString());
     if (search) params.append("search", search);
@@ -54,7 +57,11 @@ export async function getSafetyCaseLayouts(
 
     const data = await response.json();
     if (data.results) {
-      return { safetyCaseLayouts: data.results, count: data.count, status: 200 };
+      return {
+        safetyCaseLayouts: data.results,
+        count: data.count,
+        status: 200,
+      };
     }
     return {
       safetyCaseLayouts: Array.isArray(data) ? data : [],
@@ -83,13 +90,16 @@ export async function getSafetyCaseLayoutById(id: number): Promise<{
   }
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/safetycaselayouts/${id}/`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
+    const response = await fetch(
+      `${DJANGO_API_HOST}/safetycaselayouts/${id}/`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+    );
 
     if (!response.ok) {
       return {
@@ -125,15 +135,11 @@ export async function createSafetyCaseLayout(
   }
 
   const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
+  const payload = await withCreateAudit({
     ...data,
     user: data.user_id ?? userId,
     user_id: data.user_id ?? userId,
-    created_at: new Date(),
-    updated_at: new Date(),
-    created_by: userId,
-    updated_by: userId,
-  };
+  });
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycaselayouts/`, {
@@ -159,7 +165,11 @@ export async function createSafetyCaseLayout(
     return { success: true, safetyCaseLayout: created, status: 201 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { success: false, error: "An unexpected error occurred.", status: 500 };
+    return {
+      success: false,
+      error: "An unexpected error occurred.",
+      status: 500,
+    };
   }
 }
 
@@ -182,22 +192,20 @@ export async function updateSafetyCaseLayout(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  const userId = Number(sessionStore?.user?.id) || null;
-  const payload = {
-    ...data,
-    updated_at: new Date(),
-    updated_by: userId,
-  };
+  const payload = await withUpdateAudit(data);
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/safetycaselayouts/${id}/`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
+    const response = await fetch(
+      `${DJANGO_API_HOST}/safetycaselayouts/${id}/`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
+    );
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
@@ -213,7 +221,11 @@ export async function updateSafetyCaseLayout(
     return { success: true, safetyCaseLayout: updated, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { success: false, error: "An unexpected error occurred.", status: 500 };
+    return {
+      success: false,
+      error: "An unexpected error occurred.",
+      status: 500,
+    };
   }
 }
 
@@ -233,12 +245,15 @@ export async function deleteSafetyCaseLayout(id: number): Promise<{
   }
 
   try {
-    const response = await fetch(`${DJANGO_API_HOST}/safetycaselayouts/${id}/`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
+    const response = await fetch(
+      `${DJANGO_API_HOST}/safetycaselayouts/${id}/`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       return {
@@ -252,6 +267,10 @@ export async function deleteSafetyCaseLayout(id: number): Promise<{
     return { success: true, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
-    return { success: false, error: "An unexpected error occurred.", status: 500 };
+    return {
+      success: false,
+      error: "An unexpected error occurred.",
+      status: 500,
+    };
   }
 }

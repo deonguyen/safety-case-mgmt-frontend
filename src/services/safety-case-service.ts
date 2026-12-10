@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { withCreateAudit, withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -14,7 +15,7 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 export async function getSafetyCases(
   page?: number,
   pageSize?: number,
-  projectId?: number,
+  projectId: number,
   levelId?: number,
   typeId?: number,
   search?: string,
@@ -114,11 +115,11 @@ export async function createSafetyCase(data: Partial<SafetyCaseModel>): Promise<
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
-  data.created_at = new Date();
-  data.updated_at = new Date();
-  data.created_by = Number(sessionStore?.user?.id) || null;
-  data.updated_by = Number(sessionStore?.user?.id) || null;
-  data.owner_id= Number(sessionStore?.user?.id) || null;
+  const userId = Number(sessionStore?.user?.id) || null;
+  const payload = await withCreateAudit({
+    ...data,
+    owner_id: data.owner_id ?? userId,
+  });
 
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycases/`, {
@@ -127,7 +128,7 @@ export async function createSafetyCase(data: Partial<SafetyCaseModel>): Promise<
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -160,6 +161,8 @@ export async function updateSafetyCase(
     return { success: false, error: "Unauthorized", status: 401 };
   }
 
+  const payload = await withUpdateAudit(data);
+
   try {
     const response = await fetch(`${DJANGO_API_HOST}/safetycases/${id}/`, {
       method: "PATCH",
@@ -167,7 +170,7 @@ export async function updateSafetyCase(
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {

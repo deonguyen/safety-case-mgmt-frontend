@@ -11,7 +11,7 @@ export interface GsnCustomNodeData {
   shape?: string;
   typeName?: string;
   title: string;
-  description: string;
+  description?: string | null;
   isRootSelected?: boolean;
   isHighlighted?: boolean;
   isDimmed?: boolean;
