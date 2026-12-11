@@ -9,6 +9,7 @@ import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { updateSafetyCaseReportNode } from "@/src/services/safety-case-report-node-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { Button } from "@/src/components/ui/button";
 import { SafetyCaseReportNodeCommentsSection } from "./safety-case-report-node-comments-section";
@@ -23,6 +24,7 @@ import {
   MessageSquare,
   Maximize2,
   Minimize2,
+  Save,
 } from "lucide-react";
 
 interface SafetyCaseReportNodeDetailsPanelProps {
@@ -45,12 +47,19 @@ export function SafetyCaseReportNodeDetailsPanel({
   const [elements, setElements] = useState<GsnElementModel[]>([]);
   const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [isCommentsExpanded, setIsCommentsExpanded] = useState<boolean>(false);
+  const [statement, setStatement] = useState<string>(node.statement || "");
+  const [isSavingStatement, setIsSavingStatement] = useState<boolean>(false);
+  const [statementError, setStatementError] = useState<string | null>(null);
+  const [statementSuccess, setStatementSuccess] = useState<boolean>(false);
 
   const effectiveProjectId = projectId ?? node.project_id ?? contextProjectId;
 
   useEffect(() => {
     setIsCommentsExpanded(false);
-  }, [node?.id]);
+    setStatement(node.statement || "");
+    setStatementError(null);
+    setStatementSuccess(false);
+  }, [node?.id, node.statement]);
 
   useEffect(() => {
     let isMounted = true;
@@ -106,6 +115,48 @@ export function SafetyCaseReportNodeDetailsPanel({
     return String(raw);
   }, [node, matchedStatus]);
   const statusUpper = statusString.toUpperCase();
+
+  const isBlockedOrDefeated = useMemo(() => {
+    const matchedStatusCode = (matchedStatus?.code || "").toUpperCase();
+    const matchedStatusName = (matchedStatus?.name || "").toUpperCase();
+    return (
+      statusUpper.includes("BLOCK") ||
+      statusUpper.includes("DEFEAT") ||
+      matchedStatusCode.includes("BLOCK") ||
+      matchedStatusCode.includes("DEFEAT") ||
+      matchedStatusName.includes("BLOCK") ||
+      matchedStatusName.includes("DEFEAT") ||
+      Boolean((node as any).is_blocked) ||
+      Boolean((node as any).is_defeated) ||
+      Boolean((node as any).blocked) ||
+      Boolean((node as any).defeated)
+    );
+  }, [statusUpper, matchedStatus, node]);
+
+  const handleSaveStatement = async () => {
+    if (!node?.id) return;
+    setIsSavingStatement(true);
+    setStatementError(null);
+    setStatementSuccess(false);
+
+    try {
+      const payload = { statement: statement.trim() };
+      const res = await updateSafetyCaseReportNode(node.id, payload as any);
+      if (res?.error) {
+        setStatementError(res.error);
+        return;
+      }
+      const updatedNode = { ...node, statement: statement.trim(), ...(res?.safetyCaseReportNode || {}) };
+      onNodeUpdate?.(updatedNode);
+      setStatementSuccess(true);
+      setTimeout(() => setStatementSuccess(false), 3000);
+    } catch (err) {
+      console.error("Failed to update node statement:", err);
+      setStatementError("An unexpected error occurred while saving the statement.");
+    } finally {
+      setIsSavingStatement(false);
+    }
+  };
 
   const gsnTypeInfo = useMemo(() => {
     if (node.type_id != null) {
@@ -250,20 +301,80 @@ export function SafetyCaseReportNodeDetailsPanel({
             </div>
 
             {/* Statement / Description */}
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <FileText className="size-3" />
-                Statement / Description
-              </span>
-              <div className="p-2.5 rounded-md border bg-background min-h-[80px] max-h-[180px] overflow-y-auto leading-relaxed text-muted-foreground text-xs whitespace-pre-wrap break-words">
-                {node.statement ? (
-                  node.statement
-                ) : (
-                  <span className="italic text-muted-foreground/60">
-                    No statement or description provided.
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <FileText className="size-3" />
+                  Statement / Description
+                </span>
+                {isBlockedOrDefeated && (
+                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                    Editable
                   </span>
                 )}
               </div>
+              {isBlockedOrDefeated ? (
+                <div className="space-y-1.5">
+                  <textarea
+                    value={statement}
+                    onChange={(e) => {
+                      setStatement(e.target.value);
+                      if (statementError) setStatementError(null);
+                      if (statementSuccess) setStatementSuccess(false);
+                    }}
+                    placeholder="Enter revised statement or description..."
+                    rows={4}
+                    disabled={isSavingStatement}
+                    className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring leading-relaxed resize-none"
+                  />
+                  {statementError && (
+                    <p className="text-[10px] text-destructive">{statementError}</p>
+                  )}
+                  {statementSuccess && (
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                      <CheckCircle2 className="size-3" />
+                      Statement saved successfully.
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-1.5">
+                    {statement !== (node.statement || "") && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          setStatement(node.statement || "");
+                          setStatementError(null);
+                        }}
+                        disabled={isSavingStatement}
+                      >
+                        Reset
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-6 px-2.5 text-[11px] gap-1"
+                      onClick={handleSaveStatement}
+                      disabled={isSavingStatement || statement === (node.statement || "")}
+                    >
+                      <Save className="size-3" />
+                      {isSavingStatement ? "Saving..." : "Save Statement"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-md border bg-background min-h-[80px] max-h-[180px] overflow-y-auto leading-relaxed text-muted-foreground text-xs whitespace-pre-wrap break-words">
+                  {node.statement ? (
+                    node.statement
+                  ) : (
+                    <span className="italic text-muted-foreground/60">
+                      No statement or description provided.
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Hierarchy Information */}

@@ -13,7 +13,12 @@ import {
 import {
   deleteSafetyCaseReportNode,
   getSafetyCaseReportNodes,
+  updateSafetyCaseReportNode,
 } from "@/src/services/safety-case-report-node-service";
+import {
+  getSafetyCases,
+  updateSafetyCase,
+} from "@/src/services/safety-case-service";
 import { Button } from "@/src/components/ui/button";
 import {
   AlertCircle,
@@ -33,6 +38,8 @@ import {
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
 
 export default function SafetyCaseReportReviewingClientPage() {
@@ -57,6 +64,7 @@ export default function SafetyCaseReportReviewingClientPage() {
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
     SafetyCaseReportStatusModel[]
   >([]);
+  const [nodeStatuses, setNodeStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<
     SafetyCaseReportNodeModel[]
   >([]);
@@ -74,7 +82,15 @@ export default function SafetyCaseReportReviewingClientPage() {
       setIsLoading(true);
 
       try {
-        const resSafetyCaseReportStatuses = await getSafetyCaseReportStatuses();
+        const [resSafetyCaseReportStatuses, resNodeStatuses] =
+          await Promise.all([
+            getSafetyCaseReportStatuses(),
+            getSafetyCaseStatuses().catch((err) => {
+              console.warn("Failed to load node statuses:", err);
+              return { safetyCaseStatuses: [] };
+            }),
+          ]);
+
         setSafetyCaseReportStatuses(
           resSafetyCaseReportStatuses.safetyCaseReportStatuses || [],
         );
@@ -93,6 +109,67 @@ export default function SafetyCaseReportReviewingClientPage() {
             (s) => s.code === "REJECTED",
           ),
         );
+        if (resNodeStatuses.safetyCaseStatuses) {
+          setNodeStatuses(resNodeStatuses.safetyCaseStatuses);
+        }
+
+        // Synchronize updated statements from report nodes to project safety cases by level / id mapping
+        if (projectId && safetyCaseReportNodes.length > 0) {
+          try {
+            const projectSafetyCasesRes = await getSafetyCases(projectId);
+            const projectSafetyCases = projectSafetyCasesRes?.safetyCases || [];
+
+            if (projectSafetyCases.length > 0) {
+              const statementUpdates = safetyCaseReportNodes
+                .map((reportNode) => {
+                  const safetyCaseId = (reportNode as any).safety_case_id;
+                  const matchedSafetyCase =
+                    (safetyCaseId
+                      ? projectSafetyCases.find((sc) => sc.id === safetyCaseId)
+                      : null) ||
+                    (reportNode.code && reportNode.level_id != null
+                      ? projectSafetyCases.find(
+                          (sc) =>
+                            sc.code &&
+                            sc.code.trim().toUpperCase() ===
+                              reportNode.code.trim().toUpperCase() &&
+                            sc.level_id === reportNode.level_id,
+                        )
+                      : null) ||
+                    (reportNode.code
+                      ? projectSafetyCases.find(
+                          (sc) =>
+                            sc.code &&
+                            sc.code.trim().toUpperCase() ===
+                              reportNode.code.trim().toUpperCase(),
+                        )
+                      : null);
+
+                  if (
+                    matchedSafetyCase &&
+                    reportNode.statement !== undefined &&
+                    reportNode.statement !== null &&
+                    reportNode.statement !== matchedSafetyCase.statement
+                  ) {
+                    return updateSafetyCase(matchedSafetyCase.id, {
+                      statement: reportNode.statement,
+                    });
+                  }
+                  return null;
+                })
+                .filter(Boolean);
+
+              if (statementUpdates.length > 0) {
+                await Promise.allSettled(statementUpdates);
+              }
+            }
+          } catch (syncErr) {
+            console.warn(
+              "Failed to synchronize statements to safety cases:",
+              syncErr,
+            );
+          }
+        }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
       } finally {
@@ -231,11 +308,91 @@ export default function SafetyCaseReportReviewingClientPage() {
         safetyCaseReportId,
         payload as any,
       );
-
-      setSelectedSafetyCaseReport(res.safetyCaseReport || null);
-      setSuccessMessage(
-        `Safety case report marked as ${status.toLowerCase()} successfully.`,
+      const updatedReport = res.safetyCaseReport || ({ ...selectedSafetyCaseReport, ...payload } as SafetyCaseReportModel);
+      setSelectedSafetyCaseReport(updatedReport);
+      setSafetyCaseReports((prev) =>
+        prev.map((r) => (r.id === safetyCaseReportId ? updatedReport : r)),
       );
+
+      // When approved, set all "Ready for Verification" nodes to "VERIFIED"
+      if (status === "APPROVED") {
+        const verifiedStatus = nodeStatuses.find((s) => {
+          const code = (s.code || "").toUpperCase();
+          const name = (s.name || "").toUpperCase();
+          return (
+            code === "VERIFIED" ||
+            name === "VERIFIED" ||
+            (code.includes("VERIF") && !code.includes("READY")) ||
+            (name.includes("VERIF") && !name.includes("READY"))
+          );
+        });
+
+        const isReadyNode = (n: SafetyCaseReportNodeModel | SafetyCaseModel) => {
+          if ((n as any).is_defeated || (n as any).is_blocked) return false;
+          const rawStatus = (n as any).status;
+          const statusObjCode =
+            typeof rawStatus === "object" && rawStatus !== null
+              ? (rawStatus.code || rawStatus.name || "")
+              : "";
+          const statusString = typeof rawStatus === "string" ? rawStatus : "";
+          const statusUpper = `${n.status_code || ""} ${(n as any).status_name || ""} ${statusObjCode} ${statusString}`.trim().toUpperCase();
+
+          const hasReadyId =
+            n.status_id != null &&
+            nodeStatuses.some((s) => {
+              if (s.id !== n.status_id) return false;
+              const code = (s.code || "").toUpperCase();
+              const name = (s.name || "").toUpperCase();
+              return (
+                code === "READY_FOR_VERIFICATION" ||
+                name === "READY_FOR_VERIFICATION" ||
+                name === "READY FOR VERIFICATION" ||
+                (code.includes("READY") && code.includes("VERIF")) ||
+                (name.includes("READY") && name.includes("VERIF")) ||
+                code.includes("READY") ||
+                name.includes("READY")
+              );
+            });
+
+          return (
+            Boolean((n as any).is_ready_for_verification) ||
+            Boolean((n as any).ready_for_verification) ||
+            statusUpper === "READY_FOR_VERIFICATION" ||
+            statusUpper === "READY FOR VERIFICATION" ||
+            (statusUpper.includes("READY") && statusUpper.includes("VERIF")) ||
+            hasReadyId
+          );
+        };
+
+        const readyNodes = safetyCaseReportNodes.filter(isReadyNode);
+        if (readyNodes.length > 0) {
+          const verifiedPayload: any = {
+            status: verifiedStatus?.code || "VERIFIED",
+            status_code: verifiedStatus?.code || "VERIFIED",
+            is_ready_for_verification: false,
+            ready_for_verification: false,
+            ...(verifiedStatus?.id ? { status_id: verifiedStatus.id } : {}),
+          };
+
+          await Promise.allSettled(
+            readyNodes.map((n) => updateSafetyCaseReportNode(n.id, verifiedPayload)),
+          );
+
+          setSafetyCaseReportNodes((prev) =>
+            prev.map((n) => (isReadyNode(n) ? { ...n, ...verifiedPayload } : n)),
+          );
+
+          setSelectedNode((prev) =>
+            prev && isReadyNode(prev) ? ({ ...prev, ...verifiedPayload } as SafetyCaseModel) : prev,
+          );
+        }
+
+        setSuccessMessage(
+          `Safety case report approved and ${readyNodes.length} ready node(s) marked as verified successfully.`,
+        );
+      } else {
+        setSuccessMessage(`Safety case report marked as ${status.toLowerCase()} successfully.`);
+      }
       setTimeout(() => setSuccessMessage(null), 3500);
     } catch (err) {
       console.error("Failed to update safety case report status:", err);

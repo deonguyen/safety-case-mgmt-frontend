@@ -24,7 +24,7 @@ import ReactFlow, {
   getStraightPath,
 } from "reactflow";
 import "reactflow/dist/style.css";
-import { nodeTypes } from "./gsn-node";
+import { nodeTypes } from "@/src/app/controls/gsn-node";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
