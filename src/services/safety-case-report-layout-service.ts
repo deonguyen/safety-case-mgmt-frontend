@@ -15,7 +15,7 @@ export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
   projectId: number,
 ): Promise<{
   success: boolean;
-  safetyCaseLayout?: SafetyCaseReportLayoutModel;
+  safetyCaseReportLayout?: SafetyCaseReportLayoutModel;
   error?: string;
   status?: number;
 }> {
@@ -56,7 +56,7 @@ export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
     const data = await response.json();
     return {
       success: true,
-      safetyCaseLayout: data[0],
+      safetyCaseReportLayout: data[0],
       status: 200,
     };
   } catch (error) {
@@ -70,7 +70,7 @@ export async function getSafetyCaseReportLayoutBySafetyCaseReportId(
  */
 export async function getSafetyCaseReportLayoutById(id: number): Promise<{
   success: boolean;
-  safetyCaseLayout?: SafetyCaseReportLayoutModel;
+  safetyCaseReportLayout?: SafetyCaseReportLayoutModel;
   error?: string;
   status?: number;
 }> {
@@ -102,7 +102,7 @@ export async function getSafetyCaseReportLayoutById(id: number): Promise<{
     }
 
     const data = await response.json();
-    return { success: true, safetyCaseLayout: data, status: 200 };
+    return { success: true, safetyCaseReportLayout: data, status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return { success: false, error: "An unexpected error occurred.", status: 500 };
@@ -116,7 +116,7 @@ export async function createSafetyCaseReportLayout(
   data: Partial<SafetyCaseReportLayoutModel>,
 ): Promise<{
   success: boolean;
-  safetyCaseLayout?: SafetyCaseReportLayoutModel;
+  safetyCaseReportLayout?: SafetyCaseReportLayoutModel;
   error?: string;
   status?: number;
 }> {
@@ -155,7 +155,7 @@ export async function createSafetyCaseReportLayout(
 
     const created = await response.json();
     revalidatePath("/home");
-    return { success: true, safetyCaseLayout: created, status: 201 };
+    return { success: true, safetyCaseReportLayout: created, status: 201 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return {

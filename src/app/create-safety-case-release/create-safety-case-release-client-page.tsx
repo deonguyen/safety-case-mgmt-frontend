@@ -7,6 +7,7 @@ import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import {
   getSafetyCaseReports,
   getSafetyCaseReportById,
+  updateSafetyCaseReport,
 } from "@/src/services/safety-case-report-service";
 import {
   getSafetyCaseReportNodes,
@@ -48,28 +49,11 @@ import { getSafetyCaseReleaseStatuses } from "@/src/services/safety-case-release
 
 export default function CreateSafetyCaseReleaseClientPage() {
   const { projectId, userSetting } = useUserSettingContext();
-  //const [reports, setReports] = useState<SafetyCaseReportModel[]>([]);
-  const [selectedReport, setSelectedReport] =
-    useState<SafetyCaseReportModel | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [releases, setReleases] = useState<SafetyCaseReleaseModel[]>([]);
-  const [selectedRelease, setSelectedRelease] =
-    useState<SafetyCaseReleaseModel | null>(null);
-  const [isLoadingReleases, setIsLoadingReleases] = useState<boolean>(false);
-  const [releasesError, setReleasesError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"releases" | "reports">("releases");
-  const [reportSafetyCases, setReportSafetyCases] = useState<SafetyCaseModel[]>(
-    [],
-  );
-  const [reportLayout, setReportLayout] =
-    useState<SafetyCaseReportLayoutModel>();
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isLoadingDiagram, setIsLoadingDiagram] = useState<boolean>(false);
   const [diagramError, setDiagramError] = useState<string | null>(null);
-  const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(
-    null,
-  );
   const [isCreatingRelease, setIsCreatingRelease] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -77,36 +61,30 @@ export default function CreateSafetyCaseReleaseClientPage() {
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
     SafetyCaseReportStatusModel[]
   >([]);
-  const [safetyCaseReleaseStatuses, setSafetyCaseReleasetStatuses] = useState<
-    SafetyCaseReleaseStatusModel[]
-  >([]);
   const [approvedSafetyCaseReportStatus, setApprovedSafetyCaseReportStatus] =
     useState<SafetyCaseReportStatusModel>();
-  
+  const [releasedSafetyCaseReportStatus, setReleasedSafetyCaseReportStatus] =
+    useState<SafetyCaseReportStatusModel>();
+
   const [safetyCaseReports, setSafetyCaseReports] = useState<SafetyCaseReportModel[]>([]);
-  const [selectedSafetyCaseReport, setSelectedSafetyCaseReport]=useState<SafetyCaseReportModel|null>(null);
+  const [selectedSafetyCaseReport, setSelectedSafetyCaseReport] = useState<SafetyCaseReportModel | null>(null);
   const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<SafetyCaseReportNodeModel[]>([]);
   const [safetyCaseReportLayout, setSafetyCaseReportLayout] = useState<SafetyCaseReportLayoutModel>();
 
-  const [safetyCaseReleaseNodes, setSafetyCaseReleaseNodes] = useState<SafetyCaseReleaseNodeModel[]>();
-  const [safetyCaseReleaseLayout, setSafetyCaseReleaseLayout]=useState<SafetyCaseReleaseLayoutModel>();
-
-  const fetchReportDiagram = useCallback(
+  const fetchSafetyCaseReportDiagram = useCallback(
     async (reportToLoad?: SafetyCaseReportModel | null) => {
       const activeReport =
-        reportToLoad !== undefined ? reportToLoad : selectedReport;
-
-      if (!activeReport || !projectId) {
-        setReportSafetyCases([]);
-        setReportLayout(undefined);
-        return;
-      }
+        reportToLoad !== undefined ? reportToLoad : selectedSafetyCaseReport;
 
       setIsLoadingDiagram(true);
       setDiagramError(null);
+
+      if (!activeReport?.id) {
+        setIsLoadingDiagram(false);
+        return;
+      }
       try {
-        const [resReport, resNodes, resLayout] = await Promise.all([
-          getSafetyCaseReportById(activeReport.id),
+        const [resSafetyCaseReportNodes, resSafetyCaseReportLayout] = await Promise.all([
           getSafetyCaseReportNodes(activeReport.id, projectId),
           getSafetyCaseReportLayoutBySafetyCaseReportId(
             activeReport.id,
@@ -114,24 +92,15 @@ export default function CreateSafetyCaseReleaseClientPage() {
           ),
         ]);
 
-        if (resReport.success && resReport.safetyCaseReport) {
-          setSelectedReport(resReport.safetyCaseReport);
+        if (resSafetyCaseReportNodes.success && resSafetyCaseReportNodes.safetyCaseReportNodes) {
+          setSafetyCaseReportNodes(resSafetyCaseReportNodes.safetyCaseReportNodes);
+        }
+        else if (resSafetyCaseReportNodes.error) {
+          setError(resSafetyCaseReportNodes.error);
         }
 
-        if (resNodes.success && resNodes.safetyCaseReportNodes) {
-          setReportSafetyCases(
-            resNodes.safetyCaseReportNodes as unknown as SafetyCaseModel[],
-          );
-        } else if (resNodes.error) {
-          setDiagramError(resNodes.error);
-        } else {
-          setReportSafetyCases([]);
-        }
-
-        if (resLayout?.success && resLayout.safetyCaseLayout) {
-          setReportLayout(resLayout.safetyCaseLayout);
-        } else {
-          setReportLayout(undefined);
+        if (resSafetyCaseReportLayout.success && resSafetyCaseReportLayout.safetyCaseReportLayout) {
+          setSafetyCaseReportLayout(resSafetyCaseReportLayout.safetyCaseReportLayout);
         }
       } catch (err) {
         console.error("Failed to load safety case report diagram data:", err);
@@ -140,83 +109,8 @@ export default function CreateSafetyCaseReleaseClientPage() {
         setIsLoadingDiagram(false);
       }
     },
-    [projectId, selectedReport],
+    [projectId, selectedSafetyCaseReport],
   );
-
-  // const fetchReports = useCallback(async () => {
-  //   if (!projectId || !approvedSafetyCaseReportStatus?.id) {
-  //     setReports([]);
-  //     return;
-  //   }
-
-  //   setIsLoading(true);
-  //   setError(null);
-  //   try {
-  //     const reportRes = await getSafetyCaseReports(
-  //       approvedSafetyCaseReportStatus.id,
-  //       projectId,
-  //     );
-  //     if (reportRes.success && reportRes.safetyCaseReports) {
-  //       setReports(reportRes.safetyCaseReports);
-  //       setSelectedReport((curr) => {
-  //         if (!curr && reportRes.safetyCaseReports!.length > 0) {
-  //           const firstReport = reportRes.safetyCaseReports![0];
-  //           fetchReportDiagram(firstReport);
-  //           return firstReport;
-  //         }
-  //         return curr;
-  //       });
-  //     } else if (reportRes.error) {
-  //       setError(reportRes.error);
-  //     } else {
-  //       setReports([]);
-  //     }
-  //   } catch (err) {
-  //     console.error("Failed to load approved safety case reports:", err);
-  //     setError("Failed to load safety case reports.");
-  //   } finally {
-  //     setIsLoading(false);
-  //   }
-  // }, [approvedSafetyCaseReportStatus?.id, projectId, fetchReportDiagram]);
-
-  // const fetchReleases = useCallback(async () => {
-  //   if (!projectId) {
-  //     setReleases([]);
-  //     return;
-  //   }
-
-  //   setIsLoadingReleases(true);
-  //   setReleasesError(null);
-  //   try {
-  //     const res = await getSafetyCaseReleases(projectId);
-  //     if (res.success && res.safetyCaseReleases) {
-  //       setReleases(res.safetyCaseReleases);
-  //     } else if (res.error) {
-  //       setReleasesError(res.error);
-  //     } else {
-  //       setReleases([]);
-  //     }
-  //   } catch (err) {
-  //     console.error("Failed to load safety case releases:", err);
-  //     setReleasesError("Failed to load safety case releases.");
-  //   } finally {
-  //     setIsLoadingReleases(false);
-  //   }
-  // }, [projectId]);
-
-  // useEffect(() => {
-  //   fetchReleases();
-  // }, [fetchReleases]);
-
-  // useEffect(() => {
-  //   fetchReports();
-  // }, [fetchReports]);
-
-  useEffect(() => {
-    if (!selectedSafetyCaseReport) return;
-    fetchReportDiagram(selectedSafetyCaseReport);
-  }, [selectedSafetyCaseReport]);
-
 
   useEffect(() => {
     let isMounted = true;
@@ -226,7 +120,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
         return;
       }
 
-      if(!approvedSafetyCaseReportStatus?.id){
+      if (!approvedSafetyCaseReportStatus?.id) {
         return;
       }
 
@@ -237,9 +131,10 @@ export default function CreateSafetyCaseReleaseClientPage() {
         );
         if (isMounted && safetyCaseReports.success && safetyCaseReports.safetyCaseReports) {
           setSafetyCaseReports(safetyCaseReports.safetyCaseReports);
-          setSelectedReport((curr) => {
-            if (!curr && safetyCaseReports.safetyCaseReports!.length > 0) { 
+          setSelectedSafetyCaseReport((curr) => {
+            if (!curr && safetyCaseReports.safetyCaseReports!.length > 0) {
               const firstReport = safetyCaseReports.safetyCaseReports![0];
+              return firstReport;
             }
             return curr;
           });
@@ -275,11 +170,13 @@ export default function CreateSafetyCaseReleaseClientPage() {
               (status) => status.code === "APPROVED",
             ),
           );
-        }
-
-        const res2 = await getSafetyCaseReleaseStatuses();
-        if (isMounted && res2.safetyCaseReleaseStatuses) {
-          setSafetyCaseReleasetStatuses(res2.safetyCaseReleaseStatuses);
+          setReleasedSafetyCaseReportStatus(
+            res.safetyCaseReportStatuses.find(
+              (status) => status.code === "RELEASED",
+            ),
+          );
+        } else if (res.error) {
+          setError(res.error);
         }
       } catch (err) {
         console.error("Failed to load safety case report statuses:", err);
@@ -295,48 +192,42 @@ export default function CreateSafetyCaseReleaseClientPage() {
 
   const handleSelectReport = useCallback(
     async (report: SafetyCaseReportModel) => {
-      setSelectedReport(report);
-      setSelectedRelease(null);
-      fetchReportDiagram(report);
+      setSelectedSafetyCaseReport(report);
+      fetchSafetyCaseReportDiagram(report);
     },
-    [fetchReportDiagram],
-  );
-
-  const handleSelectRelease = useCallback(
-    async (release: SafetyCaseReleaseModel) => {
-      setSelectedRelease(release);
-      const reportId = (release as any).safety_case_report_id;
-      if (reportId) {
-        const matchedReport = reports.find((r) => r.id === reportId);
-        if (matchedReport) {
-          setSelectedReport(matchedReport);
-          fetchReportDiagram(matchedReport);
-        } else {
-          const reportRes = await getSafetyCaseReportById(reportId).catch(() => null);
-          if (reportRes?.success && reportRes.safetyCaseReport) {
-            setSelectedReport(reportRes.safetyCaseReport);
-            fetchReportDiagram(reportRes.safetyCaseReport);
-          }
-        }
-      }
-    },
-    [reports, fetchReportDiagram],
+    [fetchSafetyCaseReportDiagram],
   );
 
   const handleCreateRelease = async () => {
-    if (!selectedReport || !projectId) return;
+    if (!selectedSafetyCaseReport || !projectId) return;
 
     setIsCreatingRelease(true);
     setActionError(null);
     setSuccessMessage(null);
 
     try {
+      let releaseStatusId: number | undefined;
+      try {
+        const releaseStatusesRes = await getSafetyCaseReleaseStatuses();
+        if (releaseStatusesRes?.safetyCaseReleaseStatuses) {
+          const releasedRelStatus = releaseStatusesRes.safetyCaseReleaseStatuses.find(
+            (s) => (s.code || "").toUpperCase() === "RELEASED",
+          );
+          if (releasedRelStatus?.id) {
+            releaseStatusId = releasedRelStatus.id;
+          }
+        }
+      } catch (statusErr) {
+        console.warn("Failed to fetch release statuses:", statusErr);
+      }
+
       const releasePayload = {
-        description: selectedReport.description || "",
+        description: selectedSafetyCaseReport.description || "",
         project_id: projectId,
-        safety_case_report_id: selectedReport.id,
-        title: selectedReport.title || `Release - ${selectedReport.title}`,
-        version: selectedReport.version || "0.0.1",
+        safety_case_report_id: selectedSafetyCaseReport.id,
+        title: selectedSafetyCaseReport.title || `Release - ${selectedSafetyCaseReport.title}`,
+        version: selectedSafetyCaseReport.version || "0.0.1",
+        ...(releaseStatusId ? { status_id: releaseStatusId } : {}),
       };
 
       const res = await createSafetyCaseRelease(releasePayload as any);
@@ -347,41 +238,211 @@ export default function CreateSafetyCaseReleaseClientPage() {
 
       const releaseId = res.safetyCaseRelease.id;
 
-      if (reportSafetyCases.length > 0) {
-        const releaseNodesPayload = reportSafetyCases.map((node) => ({
-          code: node.code,
-          level_id: node.level_id,
-          name: node.name,
-          owner_id: node.owner_id,
-          parent_id: node.parent_id,
-          project_id: projectId,
-          safety_case_id: node.safety_case_id,
-          safety_case_release_id: releaseId,
-          safety_case_report_id: selectedReport.id,
-          safety_case_report_node_id: node.id,
-          statement: node.statement,
-          status_id: node.status_id
-          type_id: node.type_id,
-          version: releasePayload.version,
-        }));
+      if (safetyCaseReportNodes.length > 0) {
+        // 1. Build lookup tables to find parent report nodes by report node ID or safety case ID
+        const reportNodeById = new Map<string, SafetyCaseReportNodeModel>();
+        const reportNodeBySafetyCaseId = new Map<string, SafetyCaseReportNodeModel>();
 
-        try {
-          const bulkRes = await createSafetyCaseReleaseNodesBulk(releaseNodesPayload);
-          if (!bulkRes.success) {
-            await Promise.allSettled(
-              releaseNodesPayload.map((n) => createSafetyCaseReleaseNode(n)),
-            );
+        safetyCaseReportNodes.forEach((node) => {
+          reportNodeById.set(String(node.id), node);
+          if (node.safety_case_id != null) {
+            reportNodeBySafetyCaseId.set(String(node.safety_case_id), node);
           }
-        } catch {
-          await Promise.allSettled(
-            releaseNodesPayload.map((n) => createSafetyCaseReleaseNode(n)),
-          );
+        });
+
+        const findParentReportNode = (
+          node: SafetyCaseReportNodeModel,
+        ): SafetyCaseReportNodeModel | null => {
+          if (node.parent_id == null) return null;
+          const pId = String(node.parent_id);
+          const parent = reportNodeById.get(pId) || reportNodeBySafetyCaseId.get(pId);
+          if (parent && String(parent.id) === String(node.id)) return null;
+          return parent || null;
+        };
+
+        // 2. Compute depth for each node to ensure parent release nodes are created before children
+        const depthMap = new Map<string, number>();
+        const calculateDepth = (
+          node: SafetyCaseReportNodeModel,
+          visited = new Set<string>(),
+        ): number => {
+          const key = String(node.id);
+          if (depthMap.has(key)) return depthMap.get(key)!;
+          if (visited.has(key)) return 0;
+          visited.add(key);
+
+          const parent = findParentReportNode(node);
+          if (!parent) {
+            depthMap.set(key, 0);
+            return 0;
+          }
+
+          const depth = 1 + calculateDepth(parent, visited);
+          depthMap.set(key, depth);
+          return depth;
+        };
+
+        safetyCaseReportNodes.forEach((node) => calculateDepth(node));
+
+        // 3. Group nodes by hierarchy depth level
+        const depthGroups = new Map<number, SafetyCaseReportNodeModel[]>();
+        safetyCaseReportNodes.forEach((node) => {
+          const d = depthMap.get(String(node.id)) || 0;
+          if (!depthGroups.has(d)) depthGroups.set(d, []);
+          depthGroups.get(d)!.push(node);
+        });
+
+        const sortedDepths = Array.from(depthGroups.keys()).sort((a, b) => a - b);
+
+        // 4. Map created release node IDs back to original report node & safety case IDs
+        const releaseNodeIdByReportNodeId = new Map<string, number>();
+        const releaseNodeIdBySafetyCaseId = new Map<string, number>();
+
+        // 5. Create release nodes level-by-level from root (depth 0) to leaf nodes
+        for (const depth of sortedDepths) {
+          const levelNodes = depthGroups.get(depth) || [];
+          const levelPayloads = levelNodes.map((node) => {
+            let mappedParentId: number | null = null;
+            const parentReportNode = findParentReportNode(node);
+            if (parentReportNode) {
+              const releaseParentId =
+                releaseNodeIdByReportNodeId.get(String(parentReportNode.id)) ??
+                (parentReportNode.safety_case_id != null
+                  ? releaseNodeIdBySafetyCaseId.get(String(parentReportNode.safety_case_id))
+                  : undefined);
+              if (releaseParentId !== undefined) {
+                mappedParentId = releaseParentId;
+              }
+            }
+
+            return {
+              sourceNode: node,
+              payload: {
+                code: node.code,
+                level_id: node.level_id,
+                name: node.name,
+                owner_id: node.owner_id,
+                parent_id: mappedParentId,
+                project_id: projectId,
+                safety_case_id: node.safety_case_id,
+                safety_case_release_id: releaseId,
+                safety_case_report_id: selectedSafetyCaseReport.id,
+                safety_case_report_node_id: node.id,
+                statement: node.statement,
+                status_id: node.status_id,
+                type_id: node.type_id,
+                version: releasePayload.version,
+              },
+            };
+          });
+
+          let createdNodes: SafetyCaseReleaseNodeModel[] | null = null;
+
+          try {
+            const bulkRes = await createSafetyCaseReleaseNodesBulk(
+              levelPayloads.map((item) => item.payload),
+            );
+            if (
+              bulkRes.success &&
+              Array.isArray(bulkRes.safetyCaseReleaseNodes) &&
+              bulkRes.safetyCaseReleaseNodes.length > 0
+            ) {
+              createdNodes = bulkRes.safetyCaseReleaseNodes;
+            }
+          } catch (bulkErr) {
+            console.warn("Bulk release node creation failed at depth level", depth, bulkErr);
+          }
+
+          if (!createdNodes || createdNodes.length === 0) {
+            const settled = await Promise.allSettled(
+              levelPayloads.map(({ payload }) => createSafetyCaseReleaseNode(payload as any)),
+            );
+            createdNodes = settled
+              .filter(
+                (r): r is PromiseFulfilledResult<{ success: boolean; safetyCaseReleaseNode?: SafetyCaseReleaseNodeModel }> =>
+                  r.status === "fulfilled" && Boolean(r.value?.success && r.value?.safetyCaseReleaseNode),
+              )
+              .map((r) => r.value.safetyCaseReleaseNode!)
+              .filter(Boolean);
+          }
+
+          createdNodes.forEach((createdNode, index) => {
+            if (!createdNode?.id) return;
+            const releaseNodeId = createdNode.id;
+
+            if (createdNode.safety_case_report_node_id != null) {
+              releaseNodeIdByReportNodeId.set(String(createdNode.safety_case_report_node_id), releaseNodeId);
+            }
+            if (createdNode.safety_case_id != null) {
+              releaseNodeIdBySafetyCaseId.set(String(createdNode.safety_case_id), releaseNodeId);
+            }
+
+            const sourceNode = levelPayloads[index]?.sourceNode;
+            if (sourceNode) {
+              releaseNodeIdByReportNodeId.set(String(sourceNode.id), releaseNodeId);
+              if (sourceNode.safety_case_id != null) {
+                releaseNodeIdBySafetyCaseId.set(String(sourceNode.safety_case_id), releaseNodeId);
+              }
+            }
+          });
         }
       }
 
-      // await fetchReleases();
-      setSelectedRelease(res.safetyCaseRelease);
-      setActiveTab("releases");
+      // Update safety case report status to RELEASED in database
+      let targetReportStatusId = releasedSafetyCaseReportStatus?.id;
+      if (!targetReportStatusId) {
+        try {
+          const statusesRes = await getSafetyCaseReportStatuses();
+          const match = statusesRes?.safetyCaseReportStatuses?.find(
+            (s) => (s.code || "").toUpperCase() === "RELEASED",
+          );
+          if (match?.id) {
+            targetReportStatusId = match.id;
+          }
+        } catch (statusErr) {
+          console.warn("Failed to fetch report statuses fallback:", statusErr);
+        }
+      }
+
+      if (targetReportStatusId) {
+        const updateReportPayload: Partial<SafetyCaseReportModel> = {
+          ...selectedSafetyCaseReport,
+          status_id: targetReportStatusId,
+          status_code: "RELEASED",
+        };
+
+        try {
+          if (typeof updateSafetyCaseReport === "function") {
+            if (updateSafetyCaseReport.length === 1) {
+              await (updateSafetyCaseReport as any)(updateReportPayload);
+            } else {
+              await (updateSafetyCaseReport as any)(
+                selectedSafetyCaseReport.id,
+                updateReportPayload,
+                projectId,
+              );
+            }
+          }
+        } catch (updateErr) {
+          console.warn("Failed to update safety case report status in database:", updateErr);
+        }
+      }
+
+      // Remove released report from right panel list and update selection
+      const releasedReportId = selectedSafetyCaseReport.id;
+      const remainingReports = safetyCaseReports.filter((r) => r.id !== releasedReportId);
+      setSafetyCaseReports(remainingReports);
+
+      if (remainingReports.length > 0) {
+        const nextReport = remainingReports[0];
+        setSelectedSafetyCaseReport(nextReport);
+        fetchSafetyCaseReportDiagram(nextReport);
+      } else {
+        setSelectedSafetyCaseReport(null);
+        setSafetyCaseReportNodes([]);
+        setSafetyCaseReportLayout(undefined);
+      }
+
       setSuccessMessage(
         `Safety case release "${res.safetyCaseRelease.title || `#${releaseId}`}" created successfully!`,
       );
@@ -393,7 +454,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
       setIsCreatingRelease(false);
     }
   };
-  
+
   return (
     <div className="flex flex-col gap-4 p-4 h-full">
       {successMessage && (
@@ -418,7 +479,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {selectedReport && (
+          {selectedSafetyCaseReport && (
             <Button
               size="sm"
               className="gap-1.5 text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -454,7 +515,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
       <div className="relative w-full h-[650px] min-h-[600px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
         {/* Main Content View */}
         <div className="flex-1 h-full min-w-0 flex flex-col relative">
-          {selectedReport ? (
+          {selectedSafetyCaseReport ? (
             <>
               {/* Diagram Canvas */}
               <div className="flex-1 w-full min-h-0 relative">
@@ -466,20 +527,20 @@ export default function CreateSafetyCaseReleaseClientPage() {
                   <div className="flex h-full w-full items-center justify-center text-sm text-destructive">
                     {diagramError}
                   </div>
-                ) : reportSafetyCases.length === 0 ? (
+                ) : safetyCaseReportNodes.length === 0 ? (
                   <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
                     No safety case elements found for this report.
                   </div>
                 ) : (
                   <SafetyCaseReleaseDiagram
-                    key={`report-diagram-${selectedReport.id}`}
-                    safetyCaseReportId={selectedReport.id}
+                    key={`report-diagram-${selectedSafetyCaseReport.id}`}
+                    safetyCaseReportId={selectedSafetyCaseReport.id}
                     projectId={projectId}
-                    safetyCaseReportNodes={reportSafetyCases}
-                    safetyCaseReportLayout={reportLayout}
-                    onNodeClick={(node) =>
-                      setSelectedNode((prev) => (prev?.id === node.id ? null : node))
-                    }
+                    safetyCaseReportNodes={safetyCaseReportNodes}
+                    safetyCaseReportLayout={safetyCaseReportLayout}
+                  // onNodeClick={(node) =>
+                  //   setSelectedSafetyCaseReportNode((prev) => (prev?.id === node.id ? null : node))
+                  // }
                   />
                 )}
               </div>
@@ -495,58 +556,31 @@ export default function CreateSafetyCaseReleaseClientPage() {
           )}
         </div>
 
-        {/* Right Sidebar: Releases and Reports Panel */}
+        {/* Right Sidebar: Reports Panel */}
         {isSidebarOpen && (
           <div className="w-[320px] md:w-[360px] h-full border-l bg-card flex flex-col z-10 shrink-0 shadow-xs">
-            {/* Panel Tabs Header */}
-            <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/30 shrink-0">
-              <div className="flex items-center gap-1 bg-muted/60 p-0.5 rounded-md">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("releases")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-sm transition-all ${
-                    activeTab === "releases"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Package className="size-3.5 text-primary" />
-                  <span>Releases</span>
-                  <span className="text-[10px] font-semibold px-1 rounded-full bg-muted text-muted-foreground">
-                    {releases.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("reports")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-sm transition-all ${
-                    activeTab === "reports"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <FileText className="size-3.5 text-primary" />
-                  <span>Reports</span>
-                  <span className="text-[10px] font-semibold px-1 rounded-full bg-muted text-muted-foreground">
-                    {reports.length}
-                  </span>
-                </button>
+            {/* Panel Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30 shrink-0">
+              <div className="flex items-center gap-2">
+                <FileText className="size-4 text-primary shrink-0" />
+                <h3 className="font-semibold text-sm">Reports</h3>
+                <span className="text-xs font-medium px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
+                  {safetyCaseReports.length}
+                </span>
               </div>
               <div className="flex items-center gap-1">
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                  //onClick={activeTab === "releases" ? fetchReleases : fetchReports}
-                  disabled={(activeTab === "releases" ? isLoadingReleases : isLoading) || !projectId}
-                  title={`Refresh ${activeTab}`}
+                  onClick={() => {
+                    if (selectedSafetyCaseReport) fetchSafetyCaseReportDiagram(selectedSafetyCaseReport);
+                  }}
+                  disabled={isLoading || !projectId}
+                  title="Refresh reports"
                 >
                   <RefreshCw
-                    className={`size-3.5 ${
-                      (activeTab === "releases" ? isLoadingReleases : isLoading)
-                        ? "animate-spin"
-                        : ""
-                    }`}
+                    className={`size-3.5 ${isLoading ? "animate-spin" : ""}`}
                   />
                 </Button>
                 <Button
@@ -563,84 +597,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
 
             {/* Panel Content */}
             <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-              {activeTab === "releases" ? (
-                isLoadingReleases ? (
-                  <div className="p-4 text-center text-xs text-muted-foreground">
-                    Loading releases...
-                  </div>
-                ) : releasesError ? (
-                  <div className="p-3 text-xs text-destructive bg-destructive/10 rounded flex items-center gap-2">
-                    <AlertCircle className="size-4 shrink-0" />
-                    <span>{releasesError}</span>
-                  </div>
-                ) : !projectId ? (
-                  <div className="p-4 text-center text-xs text-muted-foreground">
-                    Select a project to see releases.
-                  </div>
-                ) : releases.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">
-                    No safety case releases found for this project.
-                  </div>
-                ) : (
-                  releases.map((release) => {
-                    const isSelected = selectedRelease?.id === release.id;
-                    const releaseDate =
-                      release.created_at || (release as any).created_time;
-                    let formattedDate = "";
-                    if (releaseDate) {
-                      try {
-                        const d = new Date(releaseDate);
-                        if (!isNaN(d.getTime())) {
-                          formattedDate = d.toLocaleDateString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          });
-                        }
-                      } catch {
-                        formattedDate = String(releaseDate);
-                      }
-                    }
-
-                    return (
-                      <button
-                        key={release.id}
-                        type="button"
-                        onClick={() => handleSelectRelease(release)}
-                        className={`w-full text-left p-3 rounded-md border transition-all cursor-pointer flex flex-col gap-1.5 ${
-                          isSelected
-                            ? "border-primary bg-primary/5 shadow-xs"
-                            : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-xs text-foreground line-clamp-1">
-                            {release.title || `Release #${release.id}`}
-                          </span>
-                          {release.version && (
-                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 shrink-0">
-                              v{release.version}
-                            </span>
-                          )}
-                        </div>
-
-                        {formattedDate && (
-                          <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                            <Calendar className="size-3 shrink-0" />
-                            <span>{formattedDate}</span>
-                          </div>
-                        )}
-
-                        {release.description && (
-                          <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
-                            {release.description}
-                          </p>
-                        )}
-                      </button>
-                    );
-                  })
-                )
-              ) : isLoading ? (
+              {isLoading ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   Loading reports...
                 </div>
@@ -653,13 +610,38 @@ export default function CreateSafetyCaseReleaseClientPage() {
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   Select a project to see reports.
                 </div>
-              ) : reports.length === 0 ? (
+              ) : safetyCaseReports.length === 0 ? (
                 <div className="p-6 text-center text-xs text-muted-foreground">
                   No safety case review reports found.
                 </div>
               ) : (
-                reports.map((report) => {
-                  const isSelected = selectedReport?.id === report.id;
+                safetyCaseReports.map((report) => {
+                  const isSelected = selectedSafetyCaseReport?.id === report.id;
+                  const rawStatus = (report as any).status;
+                  const statusCode =
+                    report.status_code ||
+                    (typeof rawStatus === "string"
+                      ? rawStatus
+                      : rawStatus?.code || rawStatus?.name || "");
+                  const statusUpper = statusCode.toUpperCase();
+
+                  const reportDate =
+                    report.created_at || (report as any).created_time || report.updated_at;
+                  let formattedDate = "";
+                  if (reportDate) {
+                    try {
+                      const d = new Date(reportDate);
+                      if (!isNaN(d.getTime())) {
+                        formattedDate = d.toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        });
+                      }
+                    } catch {
+                      formattedDate = String(reportDate);
+                    }
+                  }
 
                   return (
                     <button
@@ -667,33 +649,39 @@ export default function CreateSafetyCaseReleaseClientPage() {
                       type="button"
                       onClick={() => handleSelectReport(report)}
                       className={`w-full text-left p-3 rounded-md border transition-all cursor-pointer flex flex-col gap-1.5 ${isSelected
-                          ? "border-primary bg-primary/5 shadow-xs"
-                          : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
+                        ? "border-primary bg-primary/5 shadow-xs"
+                        : "border-border hover:bg-muted/50 hover:border-muted-foreground/30"
                         }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-semibold text-xs text-foreground line-clamp-1">
-                          {report.title}
+                          {report.title || `Report #${report.id}`}
                         </span>
                         {report.version && (
                           <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
                             v{report.version}
                           </span>
                         )}
-                        {(report as any).status && (
+                        {statusUpper && (
                           <span
-                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${report.status_code === "APPROVED"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                : (report as any).status.toUpperCase() ===
-                                  "REJECTED"
-                                  ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
-                                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+                            className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${statusUpper === "APPROVED"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : statusUpper === "REJECTED"
+                                ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300"
+                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
                               }`}
                           >
-                            {report.status_code}
+                            {statusUpper}
                           </span>
                         )}
                       </div>
+
+                      {formattedDate && (
+                        <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Calendar className="size-3 shrink-0" />
+                          <span>{formattedDate}</span>
+                        </div>
+                      )}
 
                       {report.reviewer_email && (
                         <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
