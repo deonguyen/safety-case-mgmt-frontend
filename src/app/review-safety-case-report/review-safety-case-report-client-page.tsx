@@ -28,7 +28,7 @@ import {
   XCircle,
   Trash2,
 } from "lucide-react";
-import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-review-diagram";
+import { ReviewSafetyCaseReportDiagram } from "./review-safety-case-report-diagram";
 import { SafetyCaseReportNodeDetailsPanel } from "./safety-case-report-node-details-panel";
 import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
@@ -42,7 +42,7 @@ import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
 
-export default function SafetyCaseReportReviewingClientPage() {
+export default function ReviewSafetyCaseReportClientPage() {
   const { projectId } = useUserSettingContext();
   const [safetyCaseReports, setSafetyCaseReports] = useState<
     SafetyCaseReportModel[]
@@ -592,7 +592,7 @@ export default function SafetyCaseReportReviewingClientPage() {
                     No safety case elements found for this report.
                   </div>
                 ) : (
-                  <SafetyCaseReportReviewingDiagram
+                  <ReviewSafetyCaseReportDiagram
                     key={`report-diagram-${selectedSafetyCaseReport.id}`}
                     safetyCaseReportId={selectedSafetyCaseReport.id}
                     projectId={projectId}

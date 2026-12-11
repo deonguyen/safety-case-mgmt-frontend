@@ -111,7 +111,7 @@ export default function Header() {
             <DropdownMenuContent align="start" className="min-w-[200px]">
               <DropdownMenuItem asChild>
                 <Link
-                  href="/create-safety-case-review-report"
+                  href="/create-safety-case-report"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
                   <FileText className="size-4" /> Create Review Report
@@ -119,7 +119,7 @@ export default function Header() {
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link
-                  href="/safety-case-report-reviewing"
+                  href="/review-safety-case-report"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
                   <FileSearch className="size-4" /> Review Report
@@ -137,10 +137,18 @@ export default function Header() {
             <DropdownMenuContent align="start" className="min-w-[200px]">
               <DropdownMenuItem asChild>
                 <Link
-                  href="/safety-case-release"
+                  href="/create-safety-case-release"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
                   <ShieldCheck className="size-4" /> Released Safety Case
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link
+                  href="/view-safety-case-release"
+                  className="flex items-center gap-2 whitespace-nowrap"
+                >
+                  <ShieldCheck className="size-4" /> View Safety Case
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>

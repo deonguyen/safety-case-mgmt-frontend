@@ -1042,7 +1042,7 @@ interface SafetyCaseReportReviewingDiagramProps {
   onPaneClick?: () => void;
 }
 
-export const SafetyCaseReportReviewingDiagram = ({
+export const ReviewSafetyCaseReportDiagram = ({
   safetyCaseReportId,
   projectId: propProjectId,
   safetyCaseReportNodes: propReportNodes,
