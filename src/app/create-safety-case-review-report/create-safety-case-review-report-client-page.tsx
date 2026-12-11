@@ -22,6 +22,7 @@ import {
 import {
   createSafetyCaseReportLayout,
 } from "@/src/services/safety-case-report-layout-service";
+import { getUserByEmail } from "@/src/services/user-service";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
@@ -78,6 +79,12 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   const [reportTitle, setReportTitle] = useState("");
   const [reportVersion, setReportVersion] = useState("0.0.1");
   const [reviewerEmail, setReviewerEmail] = useState("");
+  const [reviewerId, setReviewerId] = useState<number | null>(null);
+  const [isSearchingReviewer, setIsSearchingReviewer] = useState(false);
+  const [reviewerStatusMsg, setReviewerStatusMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [reportDescription, setReportDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -146,6 +153,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     const nextVer = getNextVersion(allReports.map((r) => r.version));
     setReportVersion(nextVer);
     setReviewerEmail("");
+    setReviewerId(null);
+    setReviewerStatusMsg(null);
     setReportDescription("");
     setFormError(null);
     setIsCreateReportOpen(true);
@@ -155,13 +164,63 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     if (isSubmitting) return;
     setIsCreateReportOpen(false);
     setFormError(null);
+    setReviewerStatusMsg(null);
     if (existingReport) {
       setReportTitle(existingReport.title || "");
       setReportVersion(existingReport.version || "0.0.1");
       setReviewerEmail(existingReport.reviewer_email || "");
+      setReviewerId((existingReport as any).reviewer_id ?? null);
       setReportDescription(existingReport.description || "");
     } else {
+      setReviewerId(null);
       setReportVersion(getNextVersion(allReports.map((r) => r.version)));
+    }
+  };
+
+  const handleReviewerEmailKeyDown = async (
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+
+    const email = reviewerEmail.trim();
+    if (!email) {
+      setReviewerId(null);
+      setReviewerStatusMsg({
+        type: "error",
+        text: "Please enter a valid email address.",
+      });
+      return;
+    }
+
+    setIsSearchingReviewer(true);
+    setReviewerStatusMsg(null);
+    try {
+      const res = await getUserByEmail(email);
+      if (res.user?.id) {
+        setReviewerId(res.user.id);
+        const displayName = [res.user.first_name, res.user.last_name]
+          .filter(Boolean)
+          .join(" ");
+        setReviewerStatusMsg({
+          type: "success",
+          text: `Found user: ${displayName || email} (ID: ${res.user.id})`,
+        });
+      } else {
+        setReviewerId(null);
+        setReviewerStatusMsg({
+          type: "error",
+          text: res.error || "No user found with this email.",
+        });
+      }
+    } catch (err) {
+      setReviewerId(null);
+      setReviewerStatusMsg({
+        type: "error",
+        text: "Error searching for user.",
+      });
+    } finally {
+      setIsSearchingReviewer(false);
     }
   };
 
@@ -183,10 +242,24 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     setIsSubmitting(true);
     setFormError(null);
 
+    let resolvedReviewerId = reviewerId;
+    if (!resolvedReviewerId && reviewerEmail.trim()) {
+      try {
+        const userRes = await getUserByEmail(reviewerEmail.trim());
+        if (userRes.user?.id) {
+          resolvedReviewerId = userRes.user.id;
+          setReviewerId(userRes.user.id);
+        }
+      } catch {
+        // Continue with submission even if optional lookup fallback fails
+      }
+    }
+
     const reportPayload = {
       title: reportTitle.trim(),
       version: reportVersion.trim() || "0.0.1",
       reviewer_email: reviewerEmail.trim(),
+      reviewer_id: resolvedReviewerId ?? undefined,
       description: reportDescription.trim(),
       project_id: projectId,
       reporter_id: userSetting.user_id,
@@ -596,17 +669,40 @@ export default function CreateSafetyCaseReviewReportClientPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                    Reviewer Email <span className="text-destructive">*</span>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                    <span>
+                      Reviewer Email <span className="text-destructive">*</span>
+                    </span>
+                    <span className="text-[9px] font-normal lowercase text-muted-foreground">
+                      (press Enter to search)
+                    </span>
                   </label>
                   <Input
                     type="email"
                     value={reviewerEmail}
-                    onChange={(e) => setReviewerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setReviewerEmail(e.target.value);
+                      if (reviewerStatusMsg) setReviewerStatusMsg(null);
+                    }}
+                    onKeyDown={handleReviewerEmailKeyDown}
                     placeholder="reviewer@example.com"
                     className="h-[34px] text-xs"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isSearchingReviewer}
                   />
+                  {isSearchingReviewer && (
+                    <p className="text-[10px] text-muted-foreground">Searching user by email...</p>
+                  )}
+                  {reviewerStatusMsg && (
+                    <p
+                      className={`text-[10px] ${
+                        reviewerStatusMsg.type === "success"
+                          ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                          : "text-destructive"
+                      }`}
+                    >
+                      {reviewerStatusMsg.text}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">

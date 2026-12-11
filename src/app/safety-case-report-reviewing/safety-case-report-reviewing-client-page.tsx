@@ -452,6 +452,7 @@ export default function SafetyCaseReportReviewingClientPage() {
           <SafetyCaseReportNodeDetailsPanel
             node={selectedNode}
             allNodes={safetyCaseReportNodes}
+            projectId={projectId}
             onClose={() => setSelectedNode(null)}
           />
         )}
