@@ -49,7 +49,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [setUserProfile, updateUserSettings, setUserSettingUserId]);
+  }, []);
 
   return (
     <Pagelayout>

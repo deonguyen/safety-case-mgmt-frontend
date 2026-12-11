@@ -70,23 +70,58 @@ export function parseSavedLayout(rawLayout: any): {
     return { positions: null, edges: null };
   }
 
+  // Handle array of layout records (e.g., API returning [ { layout: ... } ])
   if (Array.isArray(parsed)) {
+    if (
+      parsed.length > 0 &&
+      (parsed[0]?.layout ||
+        parsed[0]?.positions ||
+        parsed[0]?.nodes ||
+        parsed[0]?.safety_case_release_id ||
+        parsed[0]?.safety_case_report_id)
+    ) {
+      const nested = parseSavedLayout(parsed[0]);
+      if (nested.positions || nested.edges) {
+        return nested;
+      }
+    }
+
     const extracted: Record<string, { x: number; y: number }> = {};
     parsed.forEach((n: any) => {
-      if (
-        n &&
-        n.id &&
-        n.position &&
-        typeof n.position.x === "number" &&
-        typeof n.position.y === "number"
-      ) {
-        extracted[String(n.id)] = { x: n.position.x, y: n.position.y };
+      if (n && n.id) {
+        const x = typeof n.x === "number" ? n.x : Number(n.x ?? n.position?.x);
+        const y = typeof n.y === "number" ? n.y : Number(n.y ?? n.position?.y);
+        if (!isNaN(x) && !isNaN(y)) {
+          extracted[String(n.id)] = { x, y };
+        }
       }
     });
     return {
       positions: Object.keys(extracted).length > 0 ? extracted : null,
       edges: null,
     };
+  }
+
+  // Unwrap common API envelope wrappers
+  if (parsed.safetyCaseReleaseLayout) {
+    const nested = parseSavedLayout(parsed.safetyCaseReleaseLayout);
+    if (nested.positions || nested.edges) return nested;
+  }
+  if (Array.isArray(parsed.safetyCaseReleaseLayouts) && parsed.safetyCaseReleaseLayouts.length > 0) {
+    const nested = parseSavedLayout(parsed.safetyCaseReleaseLayouts[0]);
+    if (nested.positions || nested.edges) return nested;
+  }
+  if (parsed.safetyCaseLayout) {
+    const nested = parseSavedLayout(parsed.safetyCaseLayout);
+    if (nested.positions || nested.edges) return nested;
+  }
+  if (Array.isArray(parsed.safetyCaseLayouts) && parsed.safetyCaseLayouts.length > 0) {
+    const nested = parseSavedLayout(parsed.safetyCaseLayouts[0]);
+    if (nested.positions || nested.edges) return nested;
+  }
+  if (parsed.data && typeof parsed.data === "object") {
+    const nested = parseSavedLayout(parsed.data);
+    if (nested.positions || nested.edges) return nested;
   }
 
   if (parsed.layout) {
@@ -125,9 +160,53 @@ export function parseSavedLayout(rawLayout: any): {
 
   let positions: Record<string, { x: number; y: number }> | null = null;
   if (parsed.positions && typeof parsed.positions === "object" && !Array.isArray(parsed.positions)) {
-    positions = parsed.positions;
+    const extracted: Record<string, { x: number; y: number }> = {};
+    for (const [key, val] of Object.entries(parsed.positions)) {
+      if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
+        extracted[key] = { x: (val as any).x, y: (val as any).y };
+      } else if (
+        val &&
+        (val as any).position &&
+        typeof (val as any).position.x === "number" &&
+        typeof (val as any).position.y === "number"
+      ) {
+        extracted[key] = { x: (val as any).position.x, y: (val as any).position.y };
+      }
+    }
+    if (Object.keys(extracted).length > 0) {
+      positions = extracted;
+    }
+  } else if (Array.isArray(parsed.positions)) {
+    const extracted: Record<string, { x: number; y: number }> = {};
+    parsed.positions.forEach((p: any) => {
+      if (p && p.id) {
+        if (p.position && typeof p.position.x === "number" && typeof p.position.y === "number") {
+          extracted[String(p.id)] = { x: p.position.x, y: p.position.y };
+        } else if (typeof p.x === "number" && typeof p.y === "number") {
+          extracted[String(p.id)] = { x: p.x, y: p.y };
+        }
+      }
+    });
+    if (Object.keys(extracted).length > 0) {
+      positions = extracted;
+    }
   } else if (parsed.nodes && typeof parsed.nodes === "object" && !Array.isArray(parsed.nodes)) {
-    positions = parsed.nodes;
+    const extracted: Record<string, { x: number; y: number }> = {};
+    for (const [key, val] of Object.entries(parsed.nodes)) {
+      if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
+        extracted[key] = { x: (val as any).x, y: (val as any).y };
+      } else if (
+        val &&
+        (val as any).position &&
+        typeof (val as any).position.x === "number" &&
+        typeof (val as any).position.y === "number"
+      ) {
+        extracted[key] = { x: (val as any).position.x, y: (val as any).position.y };
+      }
+    }
+    if (Object.keys(extracted).length > 0) {
+      positions = extracted;
+    }
   } else if (Array.isArray(parsed.nodes)) {
     const extracted: Record<string, { x: number; y: number }> = {};
     parsed.nodes.forEach((n: any) => {
@@ -139,6 +218,8 @@ export function parseSavedLayout(rawLayout: any): {
         typeof n.position.y === "number"
       ) {
         extracted[String(n.id)] = { x: n.position.x, y: n.position.y };
+      } else if (n && n.id && typeof n.x === "number" && typeof n.y === "number") {
+        extracted[String(n.id)] = { x: n.x, y: n.y };
       }
     });
     if (Object.keys(extracted).length > 0) {
@@ -155,12 +236,25 @@ export function parseSavedLayout(rawLayout: any): {
         key === "name" ||
         key === "project_id" ||
         key === "safety_case_release_id" ||
+        key === "safety_case_report_id" ||
         key === "created_at" ||
-        key === "updated_at"
+        key === "updated_at" ||
+        key === "created_time" ||
+        key === "updated_time" ||
+        key === "status" ||
+        key === "status_id" ||
+        key === "version"
       )
         continue;
       if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
         extracted[key] = { x: (val as any).x, y: (val as any).y };
+      } else if (
+        val &&
+        (val as any).position &&
+        typeof (val as any).position.x === "number" &&
+        typeof (val as any).position.y === "number"
+      ) {
+        extracted[key] = { x: (val as any).position.x, y: (val as any).position.y };
       }
     }
     if (Object.keys(extracted).length > 0) {
@@ -636,28 +730,35 @@ export function getSavedNodePosition(
   savedPositions?: Record<string, { x: number; y: number }> | null,
 ): { x: number; y: number } | undefined {
   if (!savedPositions) return undefined;
+  const codeTrimmed = node.code ? node.code.trim() : undefined;
+  const idStr = node.id != null ? String(node.id) : undefined;
+  const scIdStr = (node as any).safety_case_id != null ? String((node as any).safety_case_id) : undefined;
+  const reportNodeIdStr = (node as any).safety_case_report_node_id != null ? String((node as any).safety_case_report_node_id) : undefined;
+
   const candidates: (string | undefined)[] = [
-    String(node.id),
-    node.code,
-    node.code ? node.code.toUpperCase() : undefined,
-    node.code ? node.code.toLowerCase() : undefined,
-    (node as any).safety_case_id != null ? String((node as any).safety_case_id) : undefined,
-    (node as any).safety_case_report_node_id != null
-      ? String((node as any).safety_case_report_node_id)
-      : undefined,
+    idStr,
+    idStr ? `SC-${idStr}` : undefined,
+    idStr ? `node-${idStr}` : undefined,
+    idStr ? `node_${idStr}` : undefined,
+    codeTrimmed,
+    codeTrimmed ? codeTrimmed.toUpperCase() : undefined,
+    codeTrimmed ? codeTrimmed.toLowerCase() : undefined,
+    scIdStr,
+    scIdStr ? `SC-${scIdStr}` : undefined,
+    scIdStr ? `node-${scIdStr}` : undefined,
+    reportNodeIdStr,
+    reportNodeIdStr ? `node-${reportNodeIdStr}` : undefined,
   ];
 
   for (const cand of candidates) {
     if (!cand) continue;
     const pos = savedPositions[cand];
-    if (
-      pos &&
-      typeof pos.x === "number" &&
-      !isNaN(pos.x) &&
-      typeof pos.y === "number" &&
-      !isNaN(pos.y)
-    ) {
-      return { x: pos.x, y: pos.y };
+    if (pos) {
+      const x = typeof pos.x === "number" ? pos.x : Number(pos.x ?? (pos as any).position?.x);
+      const y = typeof pos.y === "number" ? pos.y : Number(pos.y ?? (pos as any).position?.y);
+      if (!isNaN(x) && !isNaN(y)) {
+        return { x, y };
+      }
     }
   }
   return undefined;
@@ -686,6 +787,24 @@ export function layoutSafetyCases(
 
   const nodeById = new Map<string, SafetyCaseModel>();
   nodes.forEach((n) => nodeById.set(String(n.id), n));
+
+  const releaseNodeByAnyId = new Map<string, string>();
+  nodes.forEach((n) => {
+    const rId = String(n.id);
+    releaseNodeByAnyId.set(rId, rId);
+    if (n.code) {
+      const trimmed = n.code.trim();
+      releaseNodeByAnyId.set(trimmed, rId);
+      releaseNodeByAnyId.set(trimmed.toUpperCase(), rId);
+      releaseNodeByAnyId.set(trimmed.toLowerCase(), rId);
+    }
+    if ((n as any).safety_case_id != null) {
+      releaseNodeByAnyId.set(String((n as any).safety_case_id), rId);
+    }
+    if ((n as any).safety_case_report_node_id != null) {
+      releaseNodeByAnyId.set(String((n as any).safety_case_report_node_id), rId);
+    }
+  });
 
   let topGoal = nodes.find((n) => (n.code || "").trim().toUpperCase() === "G0");
   if (!topGoal) {
@@ -747,20 +866,24 @@ export function layoutSafetyCases(
       return 1;
     }
 
+    const parentIdStr =
+      node.parent_id !== null && node.parent_id !== undefined
+        ? releaseNodeByAnyId.get(String(node.parent_id)) || String(node.parent_id)
+        : null;
+
     if (
-      node.parent_id === null ||
-      node.parent_id === undefined ||
-      !nodeById.has(String(node.parent_id))
+      !parentIdStr ||
+      !nodeById.has(parentIdStr)
     ) {
       const defaultRootDepth = hasTopStructure ? 2 : 0;
       depthMap.set(nodeId, defaultRootDepth);
       return defaultRootDepth;
     }
 
-    const parentDepth = calculateDepth(String(node.parent_id), visited);
+    const parentDepth = calculateDepth(parentIdStr, visited);
     const el = resolveGsnElement(node, elements);
 
-    if (String(node.parent_id) === String(topGoal?.id)) {
+    if (parentIdStr === String(topGoal?.id)) {
       if (isContextualElement(el.type)) {
         depthMap.set(nodeId, 0);
         return 0;
@@ -938,14 +1061,8 @@ export function layoutSafetyCases(
     });
   }
 
-  // 2. Override positions with saved release layout if available
-  const hasMatchingPositions = Boolean(
-    savedPositions &&
-      Object.keys(savedPositions).length > 0 &&
-      nodes.some((n) => Boolean(getSavedNodePosition(n, savedPositions))),
-  );
-
-  if (hasMatchingPositions && savedPositions) {
+  // 2. Override positions with saved release layout when available
+  if (savedPositions && Object.keys(savedPositions).length > 0) {
     nodes.forEach((n) => {
       const pos = getSavedNodePosition(n, savedPositions);
       if (pos) {
@@ -953,11 +1070,24 @@ export function layoutSafetyCases(
       }
     });
 
-    Object.entries(savedPositions).forEach(([id, pos]) => {
-      if (pos && typeof pos.x === "number" && !isNaN(pos.x) && typeof pos.y === "number" && !isNaN(pos.y)) {
-        if (!positionMap.has(id)) {
-          positionMap.set(id, pos);
-        }
+    Object.entries(savedPositions).forEach(([key, rawPos]) => {
+      if (!rawPos) return;
+      const x = typeof rawPos.x === "number" ? rawPos.x : Number(rawPos.x ?? (rawPos as any).position?.x);
+      const y = typeof rawPos.y === "number" ? rawPos.y : Number(rawPos.y ?? (rawPos as any).position?.y);
+      if (isNaN(x) || isNaN(y)) return;
+
+      const pos = { x, y };
+      const matchedNodeId =
+        releaseNodeByAnyId.get(key) ||
+        releaseNodeByAnyId.get(key.trim()) ||
+        releaseNodeByAnyId.get(key.trim().toUpperCase()) ||
+        releaseNodeByAnyId.get(key.trim().toLowerCase());
+
+      if (matchedNodeId) {
+        positionMap.set(matchedNodeId, pos);
+      }
+      if (!positionMap.has(key)) {
+        positionMap.set(key, pos);
       }
     });
   }
@@ -1009,13 +1139,17 @@ export function layoutSafetyCases(
 
   const validNodeIds = new Set(nodes.map((n) => String(n.id)));
   const flowEdges: Edge[] = nodes
-    .filter((n) => n.parent_id !== null && validNodeIds.has(String(n.parent_id)))
+    .filter((n) => {
+      if (n.parent_id === null || n.parent_id === undefined) return false;
+      const pid = releaseNodeByAnyId.get(String(n.parent_id)) || String(n.parent_id);
+      return validNodeIds.has(pid);
+    })
     .map((n) => {
       const elementInfo = resolveGsnElement(n, elements);
       const isContext = isContextualElement(elementInfo.type);
       const edgeAnnotations = resolveEdgeAnnotations(n);
       const isEdgeDefeated = edgeAnnotations.isDefeated;
-      const sourceId = String(n.parent_id);
+      const sourceId = releaseNodeByAnyId.get(String(n.parent_id)) || String(n.parent_id);
       const targetId = String(n.id);
       const sourcePos = positionMap.get(sourceId);
       const targetPos = positionMap.get(targetId);
@@ -1080,9 +1214,10 @@ export function layoutSafetyCases(
       const releaseNodeId = String(n.id);
       idMap.set(releaseNodeId, releaseNodeId);
       if (n.code) {
-        idMap.set(n.code, releaseNodeId);
-        idMap.set(n.code.toUpperCase(), releaseNodeId);
-        idMap.set(n.code.toLowerCase(), releaseNodeId);
+        const trimmed = n.code.trim();
+        idMap.set(trimmed, releaseNodeId);
+        idMap.set(trimmed.toUpperCase(), releaseNodeId);
+        idMap.set(trimmed.toLowerCase(), releaseNodeId);
       }
       if ((n as any).safety_case_id != null) {
         idMap.set(String((n as any).safety_case_id), releaseNodeId);
@@ -1094,14 +1229,30 @@ export function layoutSafetyCases(
 
     const mappedSavedEdges: Edge[] = [];
     savedEdges.forEach((e) => {
-      const src = idMap.get(String(e.source));
-      const tgt = idMap.get(String(e.target));
+      const rawSrc = String(e.source).trim();
+      const rawTgt = String(e.target).trim();
+      const src = idMap.get(rawSrc) || idMap.get(rawSrc.toUpperCase()) || idMap.get(rawSrc.toLowerCase());
+      const tgt = idMap.get(rawTgt) || idMap.get(rawTgt.toUpperCase()) || idMap.get(rawTgt.toLowerCase());
       if (src && tgt && validNodeIds.has(src) && validNodeIds.has(tgt)) {
+        const matchingFlowEdge = flowEdges.find(
+          (fe) => fe.source === src && fe.target === tgt,
+        );
+        const mergedData = {
+          ...(matchingFlowEdge?.data || {}),
+          ...(e.data || {}),
+        };
         mappedSavedEdges.push({
+          ...(matchingFlowEdge || {}),
           ...e,
           id: `e-${src}-${tgt}`,
           source: src,
           target: tgt,
+          type: e.type || matchingFlowEdge?.type || "gsnEdge",
+          sourceHandle: e.sourceHandle || matchingFlowEdge?.sourceHandle,
+          targetHandle: e.targetHandle || matchingFlowEdge?.targetHandle,
+          style: e.style || matchingFlowEdge?.style,
+          markerEnd: e.markerEnd || matchingFlowEdge?.markerEnd,
+          data: mergedData,
         });
       }
     });
@@ -1147,8 +1298,14 @@ export const ViewSafetyCaseReleaseDiagram = ({
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const [savedPositions, setSavedPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
-  const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
+  const [savedPositions, setSavedPositions] = useState<Record<string, { x: number; y: number }> | null>(() => {
+    if (!layoutProp) return null;
+    return parseSavedLayout(layoutProp).positions;
+  });
+  const [savedEdges, setSavedEdges] = useState<Edge[] | null>(() => {
+    if (!layoutProp) return null;
+    return parseSavedLayout(layoutProp).edges;
+  });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const memoizedNodeTypes = useMemo(() => customNodeTypes, []);
   const memoizedEdgeTypes = useMemo(() => customEdgeTypes, []);
@@ -1236,7 +1393,7 @@ export const ViewSafetyCaseReleaseDiagram = ({
       safety_case_report_node_id: (rn as any).safety_case_report_node_id,
       safety_case_release_id: (rn as any).safety_case_release_id,
       safety_case_report_id: (rn as any).safety_case_report_id,
-    } as SafetyCaseModel));
+    } as unknown as SafetyCaseModel));
   }, [rawNodes]);
 
   // Generate React Flow nodes and edges from report nodes & layout
