@@ -112,64 +112,6 @@ export default function SafetyCaseReportReviewingClientPage() {
         if (resNodeStatuses.safetyCaseStatuses) {
           setNodeStatuses(resNodeStatuses.safetyCaseStatuses);
         }
-
-        // Synchronize updated statements from report nodes to project safety cases by level / id mapping
-        if (projectId && safetyCaseReportNodes.length > 0) {
-          try {
-            const projectSafetyCasesRes = await getSafetyCases(projectId);
-            const projectSafetyCases = projectSafetyCasesRes?.safetyCases || [];
-
-            if (projectSafetyCases.length > 0) {
-              const statementUpdates = safetyCaseReportNodes
-                .map((reportNode) => {
-                  const safetyCaseId = (reportNode as any).safety_case_id;
-                  const matchedSafetyCase =
-                    (safetyCaseId
-                      ? projectSafetyCases.find((sc) => sc.id === safetyCaseId)
-                      : null) ||
-                    (reportNode.code && reportNode.level_id != null
-                      ? projectSafetyCases.find(
-                          (sc) =>
-                            sc.code &&
-                            sc.code.trim().toUpperCase() ===
-                              reportNode.code.trim().toUpperCase() &&
-                            sc.level_id === reportNode.level_id,
-                        )
-                      : null) ||
-                    (reportNode.code
-                      ? projectSafetyCases.find(
-                          (sc) =>
-                            sc.code &&
-                            sc.code.trim().toUpperCase() ===
-                              reportNode.code.trim().toUpperCase(),
-                        )
-                      : null);
-
-                  if (
-                    matchedSafetyCase &&
-                    reportNode.statement !== undefined &&
-                    reportNode.statement !== null &&
-                    reportNode.statement !== matchedSafetyCase.statement
-                  ) {
-                    return updateSafetyCase(matchedSafetyCase.id, {
-                      statement: reportNode.statement,
-                    });
-                  }
-                  return null;
-                })
-                .filter(Boolean);
-
-              if (statementUpdates.length > 0) {
-                await Promise.allSettled(statementUpdates);
-              }
-            }
-          } catch (syncErr) {
-            console.warn(
-              "Failed to synchronize statements to safety cases:",
-              syncErr,
-            );
-          }
-        }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
       } finally {
@@ -387,8 +329,63 @@ export default function SafetyCaseReportReviewingClientPage() {
           );
         }
 
+        // Synchronize updated statements from report nodes to project safety cases by level / id mapping
+        if (projectId && safetyCaseReportNodes.length > 0) {
+          try {
+            const projectSafetyCasesRes = await getSafetyCases(projectId);
+            const projectSafetyCases = projectSafetyCasesRes?.safetyCases || [];
+
+            if (projectSafetyCases.length > 0) {
+              const statementUpdates = safetyCaseReportNodes
+                .map((reportNode) => {
+                  const safetyCaseId = (reportNode as any).safety_case_id;
+                  const matchedSafetyCase =
+                    (safetyCaseId
+                      ? projectSafetyCases.find((sc) => sc.id === safetyCaseId)
+                      : null) ||
+                    (reportNode.code && reportNode.level_id != null
+                      ? projectSafetyCases.find(
+                          (sc) =>
+                            sc.code &&
+                            sc.code.trim().toUpperCase() ===
+                              reportNode.code.trim().toUpperCase() &&
+                            sc.level_id === reportNode.level_id,
+                        )
+                      : null) ||
+                    (reportNode.code
+                      ? projectSafetyCases.find(
+                          (sc) =>
+                            sc.code &&
+                            sc.code.trim().toUpperCase() ===
+                              reportNode.code.trim().toUpperCase(),
+                        )
+                      : null);
+
+                  if (
+                    matchedSafetyCase &&
+                    reportNode.statement !== undefined &&
+                    reportNode.statement !== null &&
+                    reportNode.statement !== matchedSafetyCase.statement
+                  ) {
+                    return updateSafetyCase(matchedSafetyCase.id, {
+                      statement: reportNode.statement,
+                    });
+                  }
+                  return null;
+                })
+                .filter(Boolean);
+
+              if (statementUpdates.length > 0) {
+                await Promise.allSettled(statementUpdates);
+              }
+            }
+          } catch (syncErr) {
+            console.warn("Failed to synchronize statements to safety cases:", syncErr);
+          }
+        }
+
         setSuccessMessage(
-          `Safety case report approved and ${readyNodes.length} ready node(s) marked as verified successfully.`,
+          `Safety case report approved, node statements synchronized, and ${readyNodes.length} ready node(s) marked as verified successfully.`,
         );
       } else {
         setSuccessMessage(`Safety case report marked as ${status.toLowerCase()} successfully.`);

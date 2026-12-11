@@ -1,18 +1,22 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import {
   getUserSetting,
   saveUserSetting,
 } from "@/src/services/user-settings-service";
+import { getUserProfile } from "@/src/services/user-service";
 import { UserSettingModel } from "@/src/types/user-setting-model";
+import { UserModel } from "@/src/types/user-model";
 
 interface UserSettingContextType {
   pageSize: number;
   projectId: number;
   theme: string;
   userId: number;
+  userProfile: UserModel | null;
   userSetting: UserSettingModel;
+  setUserProfile: (profile: UserModel | null) => void;
   setUserSettingPageSize: (pageSize: number) => void;
   setUserSettingProjectId: (projectId: number) => void;
   setUserSettingUserId: (userId: number) => void;
@@ -38,17 +42,59 @@ export function UserSettingProvider({
   const [userId, setUserId] = useState<number>(0);
   const [theme, setTheme] = useState<string>("light");
   const [pageSize, setPageSize] = useState<number>(25);
-
+  const [userProfile, setUserProfile] = useState<UserModel | null>(null);
+  
   useEffect(() => {
-    getUserSetting().then((response: { userSettings?: UserSettingModel }) => {
-      if (response?.userSettings) {
-        setPageSize(response.userSettings.page_size);
-        setProjectId(response.userSettings.project_id);
-        setTheme(response.userSettings.theme);
-        setUserSetting(response.userSettings);
-        setUserId(response.userSettings.user_id);
+    let isMounted = true;
+
+    async function loadUserData() {
+      try {
+        const [profileRes, settingRes] = await Promise.all([
+          getUserProfile().catch((err) => {
+            console.error("Failed to load user profile:", err);
+            return null;
+          }),
+          getUserSetting().catch((err) => {
+            console.error("Failed to load user settings:", err);
+            return null;
+          }),
+        ]);
+
+        if (!isMounted) return;
+
+        if (profileRes?.user) {
+          setUserProfile(profileRes.user);
+          if (profileRes.user.id) {
+            setUserId(Number(profileRes.user.id));
+          }
+        }
+
+        if (settingRes?.userSettings) {
+          const settings = settingRes.userSettings;
+          if (settings.page_size) {
+            setPageSize(settings.page_size);
+          }
+          if (settings.project_id) {
+            setProjectId(settings.project_id);
+          }
+          if (settings.theme) {
+            setTheme(settings.theme);
+          }
+          if (settings.user_id) {
+            setUserId(settings.user_id);
+          }
+          setUserSetting(settings);
+        }
+      } catch (error) {
+        console.error("Failed to load user profile or settings:", error);
       }
-    });
+    }
+
+    loadUserData();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const updateUserSettings = async (newSettings: Partial<UserSettingModel>) => {
@@ -67,6 +113,8 @@ export function UserSettingProvider({
       setProjectId(newSettings.project_id);
     if (newSettings.theme)
       setTheme(newSettings.theme);
+    if (newSettings.user_id)
+      setUserId(newSettings.user_id);
     setUserSetting(updatedSetting);
 
     await saveUserSetting(updatedSetting);
@@ -107,7 +155,9 @@ export function UserSettingProvider({
         projectId,
         theme,
         userId,
+        userProfile,
         userSetting,
+        setUserProfile,
         setUserSettingPageSize,
         setUserSettingProjectId,
         setUserSettingUserId,

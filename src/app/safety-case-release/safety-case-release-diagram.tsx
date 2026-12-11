@@ -153,16 +153,24 @@ export function isContextualElement(type: string): boolean {
 export function resolveNodeDecorators(
   node: SafetyCaseModel,
   readyStatusIds: Set<number> = new Set(),
+  verifiedStatusIds: Set<number> = new Set(),
 ): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
   isReadyForVerification: boolean;
+  isVerified: boolean;
 } {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${(node as any).status || ""}`.trim().toUpperCase();
+  const rawStatus = (node as any).status;
+  const statusObjCode =
+    typeof rawStatus === "object" && rawStatus !== null
+      ? (rawStatus.code || rawStatus.name || "")
+      : "";
+  const statusString = typeof rawStatus === "string" ? rawStatus : "";
+  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${statusObjCode} ${statusString}`.trim().toUpperCase();
 
   const isDefeated =
     Boolean((node as any).is_defeated) ||
@@ -193,11 +201,20 @@ export function resolveNodeDecorators(
     (statusUpper.includes("READY") && statusUpper.includes("VERIF")) ||
     /\[(?:ready-for-verification|ready_for_verification|ready-verification)\]/i.test(combinedText);
 
+  const isVerified =
+    (node.status_id !== undefined && node.status_id !== null && verifiedStatusIds.has(Number(node.status_id))) ||
+    Boolean((node as any).is_verified) ||
+    Boolean((node as any).verified) ||
+    statusUpper === "VERIFIED" ||
+    ((statusUpper.includes("VERIF") || statusUpper.includes("APPROV")) && !statusUpper.includes("READY")) ||
+    /\[(?:verified|approved)\]/i.test(combinedText);
+
   return {
     isUndeveloped,
     isUninstantiated,
     isDefeated,
     isReadyForVerification,
+    isVerified,
   };
 }
 
@@ -255,8 +272,12 @@ function DecoratedGsnNode(props: any) {
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
+  const isVerified = Boolean(data?.isVerified);
   const isDimmed = Boolean(data?.isDimmed);
-  const isNotReady = !isReadyForVerification;
+  const isRootSelected = Boolean(data?.isRootSelected);
+  const isHighlighted = Boolean(data?.isHighlighted);
+  const isHighlightedStatus = isReadyForVerification || isVerified;
+  const isNotReady = !isHighlightedStatus && !isRootSelected && !isHighlighted;
 
   return (
     <div
@@ -268,7 +289,7 @@ function DecoratedGsnNode(props: any) {
     >
       <OriginalGsnNode {...props} />
 
-      {isReadyForVerification && (
+      {isReadyForVerification && !isVerified && !isDefeated && (
         <div
           className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
             data?.isDimmed ? "opacity-25" : "opacity-100"
@@ -277,6 +298,22 @@ function DecoratedGsnNode(props: any) {
           <span className="flex items-center gap-1 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-emerald-300">
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
             Ready for Verification
+          </span>
+        </div>
+      )}
+
+      {/* Verified Badge */}
+      {isVerified && !isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-teal-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-teal-300">
+            <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            Verified
           </span>
         </div>
       )}
@@ -572,6 +609,7 @@ export function layoutSafetyCases(
   savedEdges?: Edge[] | null,
   readyStatusIds: Set<number> = new Set(),
   filterReadyOnly: boolean = false,
+  verifiedStatusIds: Set<number> = new Set(),
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -811,8 +849,8 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: defaultY };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification } =
-      resolveNodeDecorators(node, readyStatusIds);
+    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification, isVerified } =
+      resolveNodeDecorators(node, readyStatusIds, verifiedStatusIds);
     const matchedLevel = levels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -846,6 +884,7 @@ export function layoutSafetyCases(
         isUninstantiated,
         isDefeated,
         isReadyForVerification,
+        isVerified,
       },
     };
   });
@@ -1002,16 +1041,27 @@ export const SafetyCaseReleaseDiagram = ({
     };
   }, []);
 
-  const readyStatusIds = useMemo(() => {
-    const ids = new Set<number>();
+  const { readyStatusIds, verifiedStatusIds } = useMemo(() => {
+    const ready = new Set<number>();
+    const verified = new Set<number>();
     statuses.forEach((s) => {
       const code = (s.code || "").toUpperCase();
       const name = (s.name || "").toUpperCase();
+      const id = Number(s.id);
       if (code.includes("READY") || name.includes("READY")) {
-        ids.add(Number(s.id));
+        ready.add(id);
+      }
+      if (
+        code === "VERIFIED" ||
+        name === "VERIFIED" ||
+        ((code.includes("VERIF") || name.includes("VERIF")) &&
+          !code.includes("READY") &&
+          !name.includes("READY"))
+      ) {
+        verified.add(id);
       }
     });
-    return ids;
+    return { readyStatusIds: ready, verifiedStatusIds: verified };
   }, [statuses]);
 
   // Apply prop nodes when provided
@@ -1170,6 +1220,11 @@ export const SafetyCaseReleaseDiagram = ({
       status_id: rn.status_id,
       parent_id: rn.parent_id,
       owner_id: rn.owner_id,
+      status: (rn as any).status || rn.status_code,
+      status_code: rn.status_code || (rn as any).status,
+      is_defeated: (rn as any).is_defeated,
+      is_ready_for_verification: (rn as any).is_ready_for_verification || (rn as any).ready_for_verification,
+      is_verified: (rn as any).is_verified || (rn as any).verified,
     } as SafetyCaseModel));
   }, [reportNodes]);
 
@@ -1183,11 +1238,12 @@ export const SafetyCaseReleaseDiagram = ({
       savedEdges,
       readyStatusIds,
       false,
+      verifiedStatusIds,
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
     setSelectedNodeId(null);
-  }, [reportSafetyCases, levels, elements, savedPositions, savedEdges, readyStatusIds, setNodes, setEdges]);
+  }, [reportSafetyCases, levels, elements, savedPositions, savedEdges, readyStatusIds, verifiedStatusIds, setNodes, setEdges]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, flowNode: Node) => {
@@ -1363,6 +1419,9 @@ export const SafetyCaseReleaseDiagram = ({
         </span>
         <span className="flex items-center gap-1" title="Dialectic challenge refuted">
           <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
+        </span>
+        <span className="flex items-center gap-1" title="Node is verified">
+          <span className="w-2 h-2 rounded-full bg-teal-600 inline-block" /> Verified
         </span>
         <span className="flex items-center gap-1" title="Choice branch selection">
           <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice
