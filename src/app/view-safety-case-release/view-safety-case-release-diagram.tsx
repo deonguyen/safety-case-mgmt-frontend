@@ -990,7 +990,7 @@ interface SafetyCaseReleaseDiagramProps {
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
 }
 
-export const SafetyCaseReleaseDiagram = ({
+export const ViewSafetyCaseReleaseDiagram = ({
   safetyCaseReportId,
   projectId: propProjectId,
   safetyCaseReportNodes: propReportNodes,
