@@ -13,9 +13,9 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
    ========================================================================= */
 
 export async function getSafetyCases(
+  projectId: number,
   page?: number,
   pageSize?: number,
-  projectId: number,
   levelId?: number,
   typeId?: number,
   search?: string,

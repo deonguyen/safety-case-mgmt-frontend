@@ -74,3 +74,47 @@ export async function getUserProfile(): Promise<{
     return { error: `An unexpected error occurred: ${error}`, status: 500 };
   }
 }
+
+/**
+ * Retrieves a user by their email address.
+ * @param email The user's email address.
+ * @returns A promise that resolves to the user or an error message.
+ */
+export async function getUserByEmail(email: string): Promise<{
+  user?: UserModel | null;
+  error?: string;
+  status?: number;
+}> {
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
+  const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
+  if (!accessToken) {
+    return { error: "Unauthorized", status: 401 };
+  }
+
+  try {
+    const response = await fetch(
+      `${DJANGO_API_HOST}/users/get_user_by_email/?email=${encodeURIComponent(email)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+      },
+    );
+
+    if (!response.ok) {
+      return {
+        error: "User not found with the provided email.",
+        status: response.status,
+      };
+    }
+
+    const user: UserModel = await response.json();
+    return { user, status: 200 };
+  } catch (error) {
+    console.error("Cannot connect to backend API:", error);
+    return { error: `An unexpected error occurred: ${error}`, status: 500 };
+  }
+}

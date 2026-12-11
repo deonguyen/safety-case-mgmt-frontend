@@ -14,7 +14,6 @@ import {
 } from "@/src/services/safety-case-report-service";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import {
-  createSafetyCaseReportNodesBulk,
   createSafetyCaseReportNode,
   updateSafetyCaseReportNode,
   getSafetyCaseReportNodes,
@@ -22,10 +21,8 @@ import {
 } from "@/src/services/safety-case-report-node-service";
 import {
   createSafetyCaseReportLayout,
-  updateSafetyCaseReportLayout,
-  getSafetyCaseReportLayouts,
-  deleteSafetyCaseReportLayout,
 } from "@/src/services/safety-case-report-layout-service";
+import { getUserByEmail } from "@/src/services/user-service";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
@@ -82,6 +79,12 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   const [reportTitle, setReportTitle] = useState("");
   const [reportVersion, setReportVersion] = useState("0.0.1");
   const [reviewerEmail, setReviewerEmail] = useState("");
+  const [reviewerId, setReviewerId] = useState<number | null>(null);
+  const [isSearchingReviewer, setIsSearchingReviewer] = useState(false);
+  const [reviewerStatusMsg, setReviewerStatusMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [reportDescription, setReportDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -106,12 +109,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const [casesRes, reportsRes, statusesRes] = await Promise.all([
-          getSafetyCases(undefined, 1000, projectId),
-          getSafetyCaseReports(projectId).catch((err) => {
-            console.warn("Failed to fetch existing reports:", err);
-            return { success: false, safetyCaseReports: [] };
-          }),
+        const [casesRes, statusesRes] = await Promise.all([
+          getSafetyCases(projectId),
           getSafetyCaseReportStatuses().catch((err) => {
             console.warn("Failed to fetch report statuses:", err);
             return { safetyCaseReportStatuses: [] };
@@ -127,18 +126,6 @@ export default function CreateSafetyCaseReviewReportClientPage() {
 
           if (statusesRes?.safetyCaseReportStatuses) {
             setSafetyCaseReportStatuses(statusesRes.safetyCaseReportStatuses);
-          }
-
-          const reports = reportsRes?.safetyCaseReports || [];
-          setAllReports(reports);
-          const matched =
-            reports.find((r) => Number(r.project_id) === Number(projectId)) || reports[0] || null;
-          setExistingReport(matched);
-          if (matched) {
-            setReportTitle(matched.title || "");
-            setReportVersion(matched.version || "0.0.1");
-            setReviewerEmail(matched.reviewer_email || "");
-            setReportDescription(matched.description || "");
           }
         }
       } catch (err) {
@@ -166,6 +153,8 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     const nextVer = getNextVersion(allReports.map((r) => r.version));
     setReportVersion(nextVer);
     setReviewerEmail("");
+    setReviewerId(null);
+    setReviewerStatusMsg(null);
     setReportDescription("");
     setFormError(null);
     setIsCreateReportOpen(true);
@@ -175,13 +164,63 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     if (isSubmitting) return;
     setIsCreateReportOpen(false);
     setFormError(null);
+    setReviewerStatusMsg(null);
     if (existingReport) {
       setReportTitle(existingReport.title || "");
       setReportVersion(existingReport.version || "0.0.1");
       setReviewerEmail(existingReport.reviewer_email || "");
+      setReviewerId((existingReport as any).reviewer_id ?? null);
       setReportDescription(existingReport.description || "");
     } else {
+      setReviewerId(null);
       setReportVersion(getNextVersion(allReports.map((r) => r.version)));
+    }
+  };
+
+  const handleReviewerEmailKeyDown = async (
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+
+    const email = reviewerEmail.trim();
+    if (!email) {
+      setReviewerId(null);
+      setReviewerStatusMsg({
+        type: "error",
+        text: "Please enter a valid email address.",
+      });
+      return;
+    }
+
+    setIsSearchingReviewer(true);
+    setReviewerStatusMsg(null);
+    try {
+      const res = await getUserByEmail(email);
+      if (res.user?.id) {
+        setReviewerId(res.user.id);
+        const displayName = [res.user.first_name, res.user.last_name]
+          .filter(Boolean)
+          .join(" ");
+        setReviewerStatusMsg({
+          type: "success",
+          text: `Found user: ${displayName || email} (ID: ${res.user.id})`,
+        });
+      } else {
+        setReviewerId(null);
+        setReviewerStatusMsg({
+          type: "error",
+          text: res.error || "No user found with this email.",
+        });
+      }
+    } catch (err) {
+      setReviewerId(null);
+      setReviewerStatusMsg({
+        type: "error",
+        text: "Error searching for user.",
+      });
+    } finally {
+      setIsSearchingReviewer(false);
     }
   };
 
@@ -203,13 +242,27 @@ export default function CreateSafetyCaseReviewReportClientPage() {
     setIsSubmitting(true);
     setFormError(null);
 
+    let resolvedReviewerId = reviewerId;
+    if (!resolvedReviewerId && reviewerEmail.trim()) {
+      try {
+        const userRes = await getUserByEmail(reviewerEmail.trim());
+        if (userRes.user?.id) {
+          resolvedReviewerId = userRes.user.id;
+          setReviewerId(userRes.user.id);
+        }
+      } catch {
+        // Continue with submission even if optional lookup fallback fails
+      }
+    }
+
     const reportPayload = {
       title: reportTitle.trim(),
       version: reportVersion.trim() || "0.0.1",
       reviewer_email: reviewerEmail.trim(),
+      reviewer_id: resolvedReviewerId ?? undefined,
       description: reportDescription.trim(),
       project_id: projectId,
-      reporter_id: userSetting?.user_id,
+      reporter_id: userSetting.user_id,
       status_id: safetyCaseReportStatuses.find((s) => s.code === "SUBMITTED")?.id,
     };
 
@@ -472,26 +525,6 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           ...mappedPositions,
         };
 
-          // Check if report layout already exists for this report
-        const reportLayoutsRes = await getSafetyCaseReportLayouts(
-          projectId,
-          undefined,
-          100,
-          reportLayoutName,
-        ).catch(() => null);
-          let existingReportLayout = reportLayoutsRes?.safetyCaseLayouts?.find(
-            (l) => l.name === reportLayoutName || Number((l as any).safety_case_report_id) === Number(reportId),
-          );
-
-          if (!existingReportLayout) {
-            const allLayoutsRes = await getSafetyCaseReportLayouts(projectId, undefined, 100, undefined).catch(() => null);
-            existingReportLayout = allLayoutsRes?.safetyCaseLayouts?.find(
-              (l) =>
-                l.name === reportLayoutName ||
-                (reportId && Number((l as any).safety_case_report_id) === Number(reportId)),
-            );
-          }
-
         const layoutPayload = {
           name: reportLayoutName,
           layout: mappedLayout,
@@ -499,11 +532,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
           safety_case_report_id: reportId,
         };
 
-          if (existingReportLayout?.id) {
-          await updateSafetyCaseReportLayout(existingReportLayout.id, layoutPayload as any);
-          } else {
-          await createSafetyCaseReportLayout(layoutPayload as any);
-          }
+        await createSafetyCaseReportLayout(layoutPayload as any);
 
           if (typeof window !== "undefined") {
             localStorage.setItem(
@@ -533,7 +562,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4 p-4 h-full">
+    <div className="flex flex-col w-full h-[calc(100vh-5rem)] p-4 gap-3">
       {successMessage && (
         <div className="p-3 text-xs font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded-md shadow-xs">
           {successMessage}
@@ -554,7 +583,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
         </Button>
       </div>
 
-      <div className="relative w-full h-[650px] border rounded-lg overflow-hidden bg-background shadow-xs flex">
+      <div className="relative w-full flex-1 border rounded-lg overflow-hidden bg-background shadow-xs flex">
         <div className="flex-1 h-full min-w-0 relative">
           {isLoading ? (
             <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
@@ -640,17 +669,40 @@ export default function CreateSafetyCaseReviewReportClientPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                    Reviewer Email <span className="text-destructive">*</span>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                    <span>
+                      Reviewer Email <span className="text-destructive">*</span>
+                    </span>
+                    <span className="text-[9px] font-normal lowercase text-muted-foreground">
+                      (press Enter to search)
+                    </span>
                   </label>
                   <Input
                     type="email"
                     value={reviewerEmail}
-                    onChange={(e) => setReviewerEmail(e.target.value)}
+                    onChange={(e) => {
+                      setReviewerEmail(e.target.value);
+                      if (reviewerStatusMsg) setReviewerStatusMsg(null);
+                    }}
+                    onKeyDown={handleReviewerEmailKeyDown}
                     placeholder="reviewer@example.com"
                     className="h-[34px] text-xs"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isSearchingReviewer}
                   />
+                  {isSearchingReviewer && (
+                    <p className="text-[10px] text-muted-foreground">Searching user by email...</p>
+                  )}
+                  {reviewerStatusMsg && (
+                    <p
+                      className={`text-[10px] ${
+                        reviewerStatusMsg.type === "success"
+                          ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                          : "text-destructive"
+                      }`}
+                    >
+                      {reviewerStatusMsg.text}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
