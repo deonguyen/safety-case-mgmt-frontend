@@ -40,10 +40,15 @@ import { SafetyCaseReleaseDiagram } from "./safety-case-release-diagram";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
+import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
+import { SafetyCaseReleaseStatusModel } from "@/src/types/safety-case-release-status-model";
+import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
+import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
+import { getSafetyCaseReleaseStatuses } from "@/src/services/safety-case-release-status-service";
 
 export default function SafetyCaseReleaseClientPage() {
   const { projectId, userSetting } = useUserSettingContext();
-  const [reports, setReports] = useState<SafetyCaseReportModel[]>([]);
+  //const [reports, setReports] = useState<SafetyCaseReportModel[]>([]);
   const [selectedReport, setSelectedReport] =
     useState<SafetyCaseReportModel | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -68,11 +73,23 @@ export default function SafetyCaseReleaseClientPage() {
   const [isCreatingRelease, setIsCreatingRelease] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
     SafetyCaseReportStatusModel[]
   >([]);
+  const [safetyCaseReleaseStatuses, setSafetyCaseReleasetStatuses] = useState<
+    SafetyCaseReleaseStatusModel[]
+  >([]);
   const [approvedSafetyCaseReportStatus, setApprovedSafetyCaseReportStatus] =
     useState<SafetyCaseReportStatusModel>();
+  
+  const [safetyCaseReports, setSafetyCaseReports] = useState<SafetyCaseReportModel[]>([]);
+  const [selectedSafetyCaseReport, setSelectedSafetyCaseReport]=useState<SafetyCaseReportModel|null>(null);
+  const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<SafetyCaseReportNodeModel[]>([]);
+  const [safetyCaseReportLayout, setSafetyCaseReportLayout] = useState<SafetyCaseReportLayoutModel>();
+
+  const [safetyCaseReleaseNodes, setSafetyCaseReleaseNodes] = useState<SafetyCaseReleaseNodeModel[]>();
+  const [safetyCaseReleaseLayout, setSafetyCaseReleaseLayout]=useState<SafetyCaseReleaseLayoutModel>();
 
   const fetchReportDiagram = useCallback(
     async (reportToLoad?: SafetyCaseReportModel | null) => {
@@ -126,81 +143,126 @@ export default function SafetyCaseReleaseClientPage() {
     [projectId, selectedReport],
   );
 
-  const fetchReports = useCallback(async () => {
-    if (!projectId || !approvedSafetyCaseReportStatus?.id) {
-      setReports([]);
-      return;
-    }
+  // const fetchReports = useCallback(async () => {
+  //   if (!projectId || !approvedSafetyCaseReportStatus?.id) {
+  //     setReports([]);
+  //     return;
+  //   }
 
-    setIsLoading(true);
-    setError(null);
-    try {
-      const reportRes = await getSafetyCaseReports(
-        approvedSafetyCaseReportStatus.id,
-        projectId,
-      );
-      if (reportRes.success && reportRes.safetyCaseReports) {
-        setReports(reportRes.safetyCaseReports);
-        setSelectedReport((curr) => {
-          if (!curr && reportRes.safetyCaseReports!.length > 0) {
-            const firstReport = reportRes.safetyCaseReports![0];
-            fetchReportDiagram(firstReport);
-            return firstReport;
-          }
-          return curr;
-        });
-      } else if (reportRes.error) {
-        setError(reportRes.error);
-      } else {
-        setReports([]);
-      }
-    } catch (err) {
-      console.error("Failed to load approved safety case reports:", err);
-      setError("Failed to load safety case reports.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [approvedSafetyCaseReportStatus?.id, projectId, fetchReportDiagram]);
+  //   setIsLoading(true);
+  //   setError(null);
+  //   try {
+  //     const reportRes = await getSafetyCaseReports(
+  //       approvedSafetyCaseReportStatus.id,
+  //       projectId,
+  //     );
+  //     if (reportRes.success && reportRes.safetyCaseReports) {
+  //       setReports(reportRes.safetyCaseReports);
+  //       setSelectedReport((curr) => {
+  //         if (!curr && reportRes.safetyCaseReports!.length > 0) {
+  //           const firstReport = reportRes.safetyCaseReports![0];
+  //           fetchReportDiagram(firstReport);
+  //           return firstReport;
+  //         }
+  //         return curr;
+  //       });
+  //     } else if (reportRes.error) {
+  //       setError(reportRes.error);
+  //     } else {
+  //       setReports([]);
+  //     }
+  //   } catch (err) {
+  //     console.error("Failed to load approved safety case reports:", err);
+  //     setError("Failed to load safety case reports.");
+  //   } finally {
+  //     setIsLoading(false);
+  //   }
+  // }, [approvedSafetyCaseReportStatus?.id, projectId, fetchReportDiagram]);
 
-  const fetchReleases = useCallback(async () => {
-    if (!projectId) {
-      setReleases([]);
-      return;
-    }
+  // const fetchReleases = useCallback(async () => {
+  //   if (!projectId) {
+  //     setReleases([]);
+  //     return;
+  //   }
 
-    setIsLoadingReleases(true);
-    setReleasesError(null);
-    try {
-      const res = await getSafetyCaseReleases(projectId);
-      if (res.success && res.safetyCaseReleases) {
-        setReleases(res.safetyCaseReleases);
-      } else if (res.error) {
-        setReleasesError(res.error);
-      } else {
-        setReleases([]);
-      }
-    } catch (err) {
-      console.error("Failed to load safety case releases:", err);
-      setReleasesError("Failed to load safety case releases.");
-    } finally {
-      setIsLoadingReleases(false);
-    }
-  }, [projectId]);
+  //   setIsLoadingReleases(true);
+  //   setReleasesError(null);
+  //   try {
+  //     const res = await getSafetyCaseReleases(projectId);
+  //     if (res.success && res.safetyCaseReleases) {
+  //       setReleases(res.safetyCaseReleases);
+  //     } else if (res.error) {
+  //       setReleasesError(res.error);
+  //     } else {
+  //       setReleases([]);
+  //     }
+  //   } catch (err) {
+  //     console.error("Failed to load safety case releases:", err);
+  //     setReleasesError("Failed to load safety case releases.");
+  //   } finally {
+  //     setIsLoadingReleases(false);
+  //   }
+  // }, [projectId]);
+
+  // useEffect(() => {
+  //   fetchReleases();
+  // }, [fetchReleases]);
+
+  // useEffect(() => {
+  //   fetchReports();
+  // }, [fetchReports]);
 
   useEffect(() => {
-    fetchReleases();
-  }, [fetchReleases]);
+    if (!selectedSafetyCaseReport) return;
+    fetchReportDiagram(selectedSafetyCaseReport);
+  }, [selectedSafetyCaseReport]);
 
-  useEffect(() => {
-    fetchReports();
-  }, [fetchReports]);
 
   useEffect(() => {
     let isMounted = true;
 
-    async function loadSafetyCaseReportStatuses() {
+    async function fetchData() {
       if (!projectId) {
-        setSafetyCaseReportStatuses([]);
+        return;
+      }
+
+      if(!approvedSafetyCaseReportStatus?.id){
+        return;
+      }
+
+      try {
+        const safetyCaseReports = await getSafetyCaseReports(
+          approvedSafetyCaseReportStatus?.id,
+          projectId,
+        );
+        if (isMounted && safetyCaseReports.success && safetyCaseReports.safetyCaseReports) {
+          setSafetyCaseReports(safetyCaseReports.safetyCaseReports);
+          setSelectedReport((curr) => {
+            if (!curr && safetyCaseReports.safetyCaseReports!.length > 0) { 
+              const firstReport = safetyCaseReports.safetyCaseReports![0];
+            }
+            return curr;
+          });
+        } else if (safetyCaseReports.error) {
+          setError(safetyCaseReports.error);
+        }
+      } catch (err) {
+        console.error("Failed to load safety case report statuses:", err);
+      }
+    }
+
+    fetchData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId, approvedSafetyCaseReportStatus?.id]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchData() {
+      if (!projectId) {
         return;
       }
 
@@ -214,17 +276,22 @@ export default function SafetyCaseReleaseClientPage() {
             ),
           );
         }
+
+        const res2 = await getSafetyCaseReleaseStatuses();
+        if (isMounted && res2.safetyCaseReleaseStatuses) {
+          setSafetyCaseReleasetStatuses(res2.safetyCaseReleaseStatuses);
+        }
       } catch (err) {
         console.error("Failed to load safety case report statuses:", err);
       }
     }
 
-    loadSafetyCaseReportStatuses();
+    fetchData();
 
     return () => {
       isMounted = false;
     };
-  }, [projectId]);
+  }, []);
 
   const handleSelectReport = useCallback(
     async (report: SafetyCaseReportModel) => {
@@ -265,12 +332,11 @@ export default function SafetyCaseReleaseClientPage() {
 
     try {
       const releasePayload = {
-        title: selectedReport.title || `Release - ${selectedReport.id}`,
-        version: selectedReport.version || "1.0.0",
         description: selectedReport.description || "",
         project_id: projectId,
         safety_case_report_id: selectedReport.id,
-        released_by_id: userSetting?.user_id,
+        title: selectedReport.title || `Release - ${selectedReport.title}`,
+        version: selectedReport.version || "0.0.1",
       };
 
       const res = await createSafetyCaseRelease(releasePayload as any);
@@ -283,17 +349,20 @@ export default function SafetyCaseReleaseClientPage() {
 
       if (reportSafetyCases.length > 0) {
         const releaseNodesPayload = reportSafetyCases.map((node) => ({
-          safety_case_release_id: releaseId,
-          safety_case_report_node_id: node.id,
-          project_id: projectId,
           code: node.code,
-          name: node.name,
-          statement: node.statement,
-          type_id: node.type_id,
           level_id: node.level_id,
-          status_id: node.status_id,
-          parent_id: node.parent_id,
+          name: node.name,
           owner_id: node.owner_id,
+          parent_id: node.parent_id,
+          project_id: projectId,
+          safety_case_id: node.safety_case_id,
+          safety_case_release_id: releaseId,
+          safety_case_report_id: selectedReport.id,
+          safety_case_report_node_id: node.id,
+          statement: node.statement,
+          status_id: node.status_id
+          type_id: node.type_id,
+          version: releasePayload.version,
         }));
 
         try {
@@ -310,7 +379,7 @@ export default function SafetyCaseReleaseClientPage() {
         }
       }
 
-      await fetchReleases();
+      // await fetchReleases();
       setSelectedRelease(res.safetyCaseRelease);
       setActiveTab("releases");
       setSuccessMessage(
@@ -468,7 +537,7 @@ export default function SafetyCaseReleaseClientPage() {
                   variant="ghost"
                   size="sm"
                   className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                  onClick={activeTab === "releases" ? fetchReleases : fetchReports}
+                  //onClick={activeTab === "releases" ? fetchReleases : fetchReports}
                   disabled={(activeTab === "releases" ? isLoadingReleases : isLoading) || !projectId}
                   title={`Refresh ${activeTab}`}
                 >

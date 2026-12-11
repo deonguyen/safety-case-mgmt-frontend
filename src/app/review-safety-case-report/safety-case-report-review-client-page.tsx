@@ -28,7 +28,7 @@ import {
   XCircle,
   Trash2,
 } from "lucide-react";
-import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-reviewing-diagram";
+import { SafetyCaseReportReviewingDiagram } from "./safety-case-report-review-diagram";
 import { SafetyCaseReportNodeDetailsPanel } from "./safety-case-report-node-details-panel";
 import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
