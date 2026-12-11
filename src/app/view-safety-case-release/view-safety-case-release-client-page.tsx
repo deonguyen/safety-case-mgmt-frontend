@@ -3,26 +3,22 @@
 import { useEffect, useState, useCallback } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import {
-  createSafetyCaseRelease,
   getSafetyCaseReleases,
 } from "@/src/services/safety-case-release-service";
 import { SafetyCaseReleaseModel } from "@/src/types/safety-case-release-model";
 import {
-  createSafetyCaseReleaseNodesBulk,
-  createSafetyCaseReleaseNode,
   getSafetyCaseReleaseNodes,
 } from "@/src/services/safety-case-release-node-service";
+import { getSafetyCaseReleaseLayoutBySafetyCaseReleaseId } from "@/src/services/safety-case-release-layout-service";
 import { Button } from "@/src/components/ui/button";
 import {
   FileText,
   RefreshCw,
-  User,
   AlertCircle,
   PanelRightClose,
   PanelRightOpen,
   CheckCircle2,
   Calendar,
-  ShieldCheck,
   Package,
 } from "lucide-react";
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
@@ -30,13 +26,12 @@ import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-la
 import ViewSafetyCaseReleaseDiagram from "./view-safety-case-release-diagram";
 
 export default function ViewSafetyCaseReleaseClientPage() {
-  const { projectId, userSetting } = useUserSettingContext();
+  const { projectId } = useUserSettingContext();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isLoadingDiagram, setIsLoadingDiagram] = useState<boolean>(false);
   const [diagramError, setDiagramError] = useState<string | null>(null);
-  const [isCreatingRelease, setIsCreatingRelease] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -70,11 +65,14 @@ export default function ViewSafetyCaseReleaseClientPage() {
           setSafetyCaseReleaseNodes(resSafetyCaseReleaseNodes.safetyCaseReleaseNodes);
         }
         else if (resSafetyCaseReleaseNodes.error) {
-          setError(resSafetyCaseReleaseNodes.error);
+          setDiagramError(resSafetyCaseReleaseNodes.error);
         }
 
-        if (resSafetyCaseReleaseLayout.success && resSafetyCaseReleaseLayout.safetyCaseReleaseLayout) {
-          setSafetyCaseReleaseLayout(resSafetyCaseReleaseLayout.safetyCaseReleaseLayout);
+        const layoutData =
+          resSafetyCaseReleaseLayout.safetyCaseReleaseLayout ||
+          (resSafetyCaseReleaseLayout as any).safetyCaseLayout;
+        if (resSafetyCaseReleaseLayout.success && layoutData) {
+          setSafetyCaseReleaseLayout(layoutData);
         }
       } catch (err) {
         console.error("Failed to load safety case Release diagram data:", err);
@@ -102,20 +100,21 @@ export default function ViewSafetyCaseReleaseClientPage() {
           projectId,
         );
         if (isMounted && resReleases.success && resReleases.safetyCaseReleases) {
-          setSafetyCaseReleases(resReleases.safetyCaseReleases);
-          setSelectedSafetyCaseRelease((curr) => {
-            if (!curr && resReleases.safetyCaseReleases!.length > 0) {
-              const first = resReleases.safetyCaseReleases![0];
-              fetchSafetyCaseReleaseDiagram(first);
-              return first;
-            }
-            if (curr) {
-              return resReleases.safetyCaseReleases!.find((r) => r.id === curr.id) || curr;
-            }
-            return curr;
-          });
-        } else if (safetyCaseReleases.error) {
-          setError(safetyCaseReleases.error);
+          const releases = resReleases.safetyCaseReleases;
+          setSafetyCaseReleases(releases);
+          if (releases.length > 0) {
+            setSelectedSafetyCaseRelease((curr) => {
+              return curr ? releases.find((r) => r.id === curr.id) || releases[0] : releases[0];
+            });
+            const initialRelease = selectedSafetyCaseRelease
+              ? releases.find((r) => r.id === selectedSafetyCaseRelease.id) || releases[0]
+              : releases[0];
+            fetchSafetyCaseReleaseDiagram(initialRelease);
+          } else {
+            setSelectedSafetyCaseRelease(null);
+            setSafetyCaseReleaseNodes([]);
+            setSafetyCaseReleaseLayout(undefined);
+          }
         }
       } catch (err) {
         console.error("Failed to load safety case releases:", err);
@@ -135,9 +134,9 @@ export default function ViewSafetyCaseReleaseClientPage() {
   }, [projectId]);
 
   const handleSelectRelease = useCallback(
-    async (Release: SafetyCaseReleaseModel) => {
-      setSelectedSafetyCaseRelease(Release);
-      fetchSafetyCaseReleaseDiagram(Release);
+    async (release: SafetyCaseReleaseModel) => {
+      setSelectedSafetyCaseRelease(release);
+      fetchSafetyCaseReleaseDiagram(release);
     },
     [fetchSafetyCaseReleaseDiagram],
   );
@@ -162,7 +161,7 @@ export default function ViewSafetyCaseReleaseClientPage() {
             Safety Case Releases
           </h1>
           <p className="text-sm text-muted-foreground">
-            View released baselines and create new releases from approved review Releases.
+            View released baselines and associated safety case diagrams.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -204,7 +203,7 @@ export default function ViewSafetyCaseReleaseClientPage() {
                   </div>
                 ) : safetyCaseReleaseNodes.length === 0 ? (
                   <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
-                    No safety case elements found for this Release.
+                    No safety case elements found for this release.
                   </div>
                 ) : (
                   <ViewSafetyCaseReleaseDiagram
@@ -213,9 +212,6 @@ export default function ViewSafetyCaseReleaseClientPage() {
                     projectId={projectId}
                     safetyCaseReleaseNodes={safetyCaseReleaseNodes}
                     safetyCaseReleaseLayout={safetyCaseReleaseLayout}
-                  // onNodeClick={(node) =>
-                  //   setSelectedSafetyCaseReleaseNode((prev) => (prev?.id === node.id ? null : node))
-                  // }
                   />
                 )}
               </div>
@@ -223,10 +219,10 @@ export default function ViewSafetyCaseReleaseClientPage() {
           ) : (
             <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
               {!projectId
-                ? "Please select a project to view review Releases."
+                ? "Please select a project to view releases."
                 : isLoading
-                  ? "Loading Releases..."
-                  : "Select a Release from the list on the right to review."}
+                  ? "Loading releases..."
+                  : "Select a release from the list on the right to view."}
             </div>
           )}
         </div>
@@ -308,13 +304,6 @@ export default function ViewSafetyCaseReleaseClientPage() {
               ) : (
                 safetyCaseReleases.map((release) => {
                   const isSelected = selectedSafetyCaseRelease?.id === release.id;
-                  const rawStatus = (release as any).status;
-                  const statusCode =
-                    release.status_code ||
-                    (typeof rawStatus === "string"
-                      ? rawStatus
-                      : rawStatus?.code || rawStatus?.name || "");
-                  const statusUpper = statusCode.toUpperCase();
 
                   const releaseDate =
                     release.created_at || (release as any).created_time || release.updated_at;
@@ -334,13 +323,6 @@ export default function ViewSafetyCaseReleaseClientPage() {
                     }
                   }
 
-                  const userDisplay =
-                    (release as any).released_by_email ||
-                    release.reviewer_email ||
-                    (release as any).creator_email ||
-                    (release as any).created_by_name ||
-                    (release as any).created_by;
-
                   return (
                     <button
                       key={release.id}
@@ -355,48 +337,30 @@ export default function ViewSafetyCaseReleaseClientPage() {
                         <span className="font-semibold text-xs text-foreground line-clamp-1">
                           {release.title || `Release #${release.id}`}
                         </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {release.version && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
-                              v{release.version}
-                            </span>
+                        {release.version && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground border shrink-0">
+                            v{release.version}
+                          </span>
+                        )}
+                      </div>
+
+                      {(formattedDate || release.safety_case_report_id) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                          {formattedDate && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Calendar className="size-3 shrink-0" />
+                              <span>{formattedDate}</span>
+                            </div>
                           )}
-                          {statusUpper && (
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
-                                statusUpper === "RELEASED"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                  : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300"
-                              }`}
-                            >
-                              {statusUpper}
-                            </span>
+
+                          {release.safety_case_report_id && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <FileText className="size-3 shrink-0" />
+                              <span>Report #{release.safety_case_report_id}</span>
+                            </div>
                           )}
                         </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                        {formattedDate && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Calendar className="size-3 shrink-0" />
-                            <span>{formattedDate}</span>
-                          </div>
-                        )}
-
-                        {userDisplay && (
-                          <div className="truncate flex items-center gap-1">
-                            <User className="size-3 shrink-0" />
-                            <span className="truncate">{userDisplay}</span>
-                          </div>
-                        )}
-
-                        {release.safety_case_report_id && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <FileText className="size-3 shrink-0" />
-                            <span>Report #{release.safety_case_report_id}</span>
-                          </div>
-                        )}
-                      </div>
+                      )}
 
                       {release.description && (
                         <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
@@ -413,7 +377,4 @@ export default function ViewSafetyCaseReleaseClientPage() {
       </div>
     </div>
   );
-}
-function getSafetyCaseReleaseLayoutBySafetyCaseReleaseId(id: number, projectId: number): any {
-  throw new Error("Function not implemented.");
 }

@@ -9,8 +9,6 @@ const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 export interface SafetyCaseReleaseLayoutResponse {
   success: boolean;
   safetyCaseReleaseLayout?: SafetyCaseReleaseLayoutModel;
-  safetyCaseReleaseLayouts?: SafetyCaseReleaseLayoutModel[];
-  count?: number;
   error?: string;
   status?: number;
 }
@@ -58,28 +56,22 @@ function extractErrorMessage(error: any): string {
   return error?.message || "An unexpected error occurred.";
 }
 
-export async function getSafetyCaseReleaseLayouts(
+export async function getSafetyCaseReleaseLayoutBySafetyCaseReleaseId(
+  safetyCaseReleaseId: number,
   projectId: number,
-  safetyCaseReleaseId?: number,
-  page?: number,
-  limit?: number,
 ): Promise<SafetyCaseReleaseLayoutResponse> {
   const authHeader = await getAuthHeaders();
   if (authHeader.error) {
     return {
       success: false,
-      safetyCaseReleaseLayouts: [],
       error: authHeader.error,
       status: authHeader.status,
     };
   }
-
   const params = new URLSearchParams();
   if (projectId) params.append("project_id", String(projectId));
   if (safetyCaseReleaseId)
     params.append("safety_case_release_id", String(safetyCaseReleaseId));
-  if (page) params.append("page", String(page));
-  if (limit) params.append("limit", String(limit));
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
 
@@ -97,7 +89,6 @@ export async function getSafetyCaseReleaseLayouts(
       const errData = await response.json().catch(() => ({}));
       return {
         success: false,
-        safetyCaseReleaseLayouts: [],
         error:
           errData.detail ||
           errData.message ||
@@ -107,69 +98,10 @@ export async function getSafetyCaseReleaseLayouts(
     }
 
     const data = await response.json();
-    const layouts: SafetyCaseReleaseLayoutModel[] = Array.isArray(data)
-      ? data
-      : Array.isArray(data?.results)
-      ? data.results
-      : Array.isArray(data?.safetyCaseReleaseLayouts)
-      ? data.safetyCaseReleaseLayouts
-      : [];
 
     return {
       success: true,
-      safetyCaseReleaseLayouts: layouts,
-      count: typeof data?.count === "number" ? data.count : layouts.length,
-      status: response.status,
-    };
-  } catch (error: any) {
-    return {
-      success: false,
-      safetyCaseReleaseLayouts: [],
-      error: extractErrorMessage(error),
-      status: 500,
-    };
-  }
-}
-
-export async function getSafetyCaseReleaseLayoutById(
-  layoutId: number,
-): Promise<SafetyCaseReleaseLayoutResponse> {
-  const authHeader = await getAuthHeaders();
-  if (authHeader.error) {
-    return {
-      success: false,
-      error: authHeader.error,
-      status: authHeader.status,
-    };
-  }
-
-  try {
-    const response = await fetch(
-      `${DJANGO_API_HOST}/safetycasereleaselayouts/${layoutId}/`,
-      {
-        method: "GET",
-        headers: authHeader.headers,
-        cache: "no-store",
-      },
-    );
-
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      return {
-        success: false,
-        error:
-          errData.detail ||
-          errData.message ||
-          `Failed to fetch release layout #${layoutId}.`,
-        status: response.status,
-      };
-    }
-
-    const data = await response.json();
-    const layout = data?.safetyCaseReleaseLayout || data;
-    return {
-      success: true,
-      safetyCaseReleaseLayout: layout,
+      safetyCaseReleaseLayout: data[0],
       status: response.status,
     };
   } catch (error: any) {
@@ -179,24 +111,6 @@ export async function getSafetyCaseReleaseLayoutById(
       status: 500,
     };
   }
-}
-
-export async function getSafetyCaseReleaseLayoutByReleaseId(
-  safetyCaseReleaseId: number,
-  projectId: number,
-): Promise<SafetyCaseReleaseLayoutResponse> {
-  const res = await getSafetyCaseReleaseLayouts(
-    projectId,
-    safetyCaseReleaseId,
-    1,
-    1,
-  );
-  return {
-    success: res.success,
-    safetyCaseReleaseLayout: res.safetyCaseReleaseLayouts?.[0] || undefined,
-    error: res.error,
-    status: res.status,
-  };
 }
 
 export async function createSafetyCaseReleaseLayout(
