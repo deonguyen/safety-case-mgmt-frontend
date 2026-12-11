@@ -195,6 +195,22 @@ export default function SafetyCaseReportReviewingClientPage() {
     fetchSafetyCaseReportDiagram(report);
   };
 
+  const handleNodeUpdate = useCallback(
+    (updatedNode: SafetyCaseModel | SafetyCaseReportNodeModel) => {
+      setSelectedNode((prev) =>
+        prev && prev.id === updatedNode.id
+          ? ({ ...prev, ...updatedNode } as SafetyCaseModel)
+          : prev,
+      );
+      setSafetyCaseReportNodes((prev) =>
+        prev.map((n) =>
+          n.id === updatedNode.id ? ({ ...n, ...updatedNode } as SafetyCaseReportNodeModel) : n,
+        ),
+      );
+    },
+    [],
+  );
+
   const handleUpdateReportStatus = async (
     safetyCaseReportId: number,
     status: "APPROVED" | "REJECTED",
@@ -454,6 +470,7 @@ export default function SafetyCaseReportReviewingClientPage() {
             allNodes={safetyCaseReportNodes}
             projectId={projectId}
             onClose={() => setSelectedNode(null)}
+            onNodeUpdate={handleNodeUpdate}
           />
         )}
 

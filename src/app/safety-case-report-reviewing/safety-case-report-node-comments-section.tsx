@@ -9,7 +9,11 @@ import { getCommentTypes } from "@/src/services/comment-type-service";
 import {
   getSafetyCaseReportNodeComments,
   createSafetyCaseReportNodeComment,
+  updateSafetyCaseReportNodeComment,
 } from "@/src/services/safety-case-report-node-comment-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { updateSafetyCaseReportNode } from "@/src/services/safety-case-report-node-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { Button } from "@/src/components/ui/button";
 import {
@@ -27,6 +31,8 @@ import {
   Maximize2,
   Minimize2,
   AlertCircle,
+  CheckCircle2,
+  Check,
 } from "lucide-react";
 
 interface SafetyCaseReportNodeCommentsSectionProps {
@@ -34,6 +40,7 @@ interface SafetyCaseReportNodeCommentsSectionProps {
   projectId?: number;
   isCommentsExpanded?: boolean;
   onToggleExpand?: () => void;
+  onNodeUpdate?: (updatedNode: SafetyCaseModel | SafetyCaseReportNodeModel) => void;
 }
 
 export function SafetyCaseReportNodeCommentsSection({
@@ -41,17 +48,20 @@ export function SafetyCaseReportNodeCommentsSection({
   projectId,
   isCommentsExpanded = false,
   onToggleExpand,
+  onNodeUpdate,
 }: SafetyCaseReportNodeCommentsSectionProps) {
   const { userSetting, projectId: contextProjectId } = useUserSettingContext();
   const [comments, setComments] = useState<SafetyCaseReportNodeCommentModel[]>([]);
   const [commentTypes, setCommentTypes] = useState<CommentTypeModel[]>([]);
   const [selectedCommentTypeId, setSelectedCommentTypeId] = useState<number | undefined>();
+  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState<boolean>(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [isAddingComment, setIsAddingComment] = useState<boolean>(false);
   const [newCommentText, setNewCommentText] = useState<string>("");
   const [isSubmittingComment, setIsSubmittingComment] = useState<boolean>(false);
   const [commentSubmitError, setCommentSubmitError] = useState<string | null>(null);
+  const [resolvingCommentId, setResolvingCommentId] = useState<number | null>(null);
 
   const effectiveProjectId = projectId ?? node.project_id ?? contextProjectId;
 
@@ -67,6 +77,16 @@ export function SafetyCaseReportNodeCommentsSection({
       })
       .catch((err) => {
         console.error("Failed to load comment types:", err);
+      });
+
+    getSafetyCaseStatuses()
+      .then((res) => {
+        if (res?.safetyCaseStatuses) {
+          setStatuses(res.safetyCaseStatuses);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load safety case statuses:", err);
       });
   }, []);
 
@@ -129,6 +149,34 @@ export function SafetyCaseReportNodeCommentsSection({
         setComments((prev) => [res.comment!, ...prev]);
         setNewCommentText("");
         setIsAddingComment(false);
+
+        // Determine status based on selected comment type
+        const selectedType = commentTypes.find((t) => t.id === selectedCommentTypeId);
+        const typeNameOrCode = `${selectedType?.name || ""} ${selectedType?.code || ""}`.toLowerCase();
+        const isDefeat = typeNameOrCode.includes("defeat");
+        const targetStatusCode = isDefeat ? "DEFEATED" : "BLOCKED";
+
+        const matchedStatus = statuses.find(
+          (s) =>
+            (s.code && s.code.toUpperCase() === targetStatusCode) ||
+            (s.name && s.name.toUpperCase().includes(targetStatusCode)),
+        );
+
+        const nodeUpdatePayload: any = {
+          status: targetStatusCode,
+          status_code: targetStatusCode,
+          is_defeated: isDefeat,
+          is_blocked: !isDefeat,
+          ...(matchedStatus?.id ? { status_id: matchedStatus.id } : {}),
+        };
+
+        try {
+          const updateRes = await updateSafetyCaseReportNode(node.id, nodeUpdatePayload);
+          const updatedNode = { ...node, ...nodeUpdatePayload, ...(updateRes?.safetyCaseReportNode || {}) };
+          onNodeUpdate?.(updatedNode);
+        } catch (updateErr) {
+          console.warn("Failed to update node status after comment:", updateErr);
+        }
       } else {
         setCommentSubmitError(res.error || "Failed to post comment.");
       }
@@ -137,6 +185,103 @@ export function SafetyCaseReportNodeCommentsSection({
       setCommentSubmitError("An error occurred while posting your comment.");
     } finally {
       setIsSubmittingComment(false);
+    }
+  };
+
+  const handleToggleResolve = async (commentId: number, currentResolved: boolean) => {
+    if (!commentId || !node?.id) return;
+    setResolvingCommentId(commentId);
+
+    const newResolved = !currentResolved;
+    const payload: any = {
+      is_resolved: newResolved,
+      resolved: newResolved,
+      ...(newResolved && userSetting?.user_id ? { resolved_by_id: userSetting.user_id } : {}),
+      ...(newResolved ? { resolved_time: new Date().toISOString() } : { resolved_time: null }),
+    };
+
+    try {
+      const res = await updateSafetyCaseReportNodeComment(commentId, payload);
+      if (res?.error) {
+        setCommentsError(res.error);
+        return;
+      }
+
+      const updatedComments = comments.map((c) =>
+        c.id === commentId
+          ? {
+              ...c,
+              is_resolved: newResolved,
+              resolved: newResolved,
+              ...(res.comment || {}),
+            }
+          : c,
+      );
+      setComments(updatedComments);
+
+      // Recalculate node flags based on remaining unresolved comments
+      const unresolvedComments = updatedComments.filter(
+        (c) => !c.is_resolved && !(c as any).resolved,
+      );
+
+      let nodeUpdatePayload: any;
+      if (unresolvedComments.length === 0) {
+        const readyStatus = statuses.find((s) => {
+          const code = (s.code || "").toUpperCase();
+          const name = (s.name || "").toUpperCase();
+          return (
+            code === "READY_FOR_VERIFICATION" ||
+            name === "READY_FOR_VERIFICATION" ||
+            (code.includes("READY") && code.includes("VERIF")) ||
+            (name.includes("READY") && name.includes("VERIF")) ||
+            code.includes("READY") ||
+            name.includes("READY")
+          );
+        });
+
+        nodeUpdatePayload = {
+          is_defeated: false,
+          is_blocked: false,
+          status: readyStatus?.code || "READY_FOR_VERIFICATION",
+          status_code: readyStatus?.code || "READY_FOR_VERIFICATION",
+          ...(readyStatus?.id ? { status_id: readyStatus.id } : {}),
+        };
+      } else {
+        const hasUnresolvedDefeat = unresolvedComments.some((c) => {
+          const cTypeId =
+            c.comment_type_id ??
+            (typeof c.comment_type === "object" ? (c.comment_type as any)?.id : undefined);
+          const selectedType = commentTypes.find((t) => t.id === cTypeId);
+          const typeText = `${selectedType?.name || ""} ${selectedType?.code || ""} ${
+            typeof c.comment_type === "string" ? c.comment_type : ""
+          }`.toLowerCase();
+          return typeText.includes("defeat");
+        });
+
+        const targetStatusCode = hasUnresolvedDefeat ? "DEFEATED" : "BLOCKED";
+        const matchedStatus = statuses.find(
+          (s) =>
+            (s.code && s.code.toUpperCase() === targetStatusCode) ||
+            (s.name && s.name.toUpperCase().includes(targetStatusCode)),
+        );
+
+        nodeUpdatePayload = {
+          status: targetStatusCode,
+          status_code: targetStatusCode,
+          is_defeated: hasUnresolvedDefeat,
+          is_blocked: !hasUnresolvedDefeat,
+          ...(matchedStatus?.id ? { status_id: matchedStatus.id } : {}),
+        };
+      }
+
+      const updateRes = await updateSafetyCaseReportNode(node.id, nodeUpdatePayload);
+      const updatedNode = { ...node, ...nodeUpdatePayload, ...(updateRes?.safetyCaseReportNode || {}) };
+      onNodeUpdate?.(updatedNode);
+    } catch (err) {
+      console.error("Failed to toggle resolved state for comment:", err);
+      setCommentsError("Failed to update comment resolution status.");
+    } finally {
+      setResolvingCommentId(null);
     }
   };
 
@@ -314,6 +459,9 @@ export function SafetyCaseReportNodeCommentsSection({
 
             const commentText =
               comment.comment || comment.statement || (comment as any).content || "";
+            const isResolved = Boolean(
+              comment.is_resolved || (comment as any).resolved,
+            );
 
             const commentTypeLabel =
               (typeof comment.comment_type === "object"
@@ -323,9 +471,20 @@ export function SafetyCaseReportNodeCommentsSection({
               commentTypes.find((t) => t.id === comment.comment_type_id)?.code;
 
             return (
-              <div key={comment.id ?? index} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+              <div
+                key={comment.id ?? index}
+                className={`py-2.5 first:pt-0 last:pb-0 space-y-1.5 transition-opacity ${
+                  isResolved ? "opacity-75 hover:opacity-100" : ""
+                }`}
+              >
                 <div className="flex items-center justify-between gap-1 text-[11px]">
                   <span className="font-semibold text-foreground flex items-center gap-1.5 truncate">
+                    {isResolved && (
+                      <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 flex items-center gap-0.5 shrink-0">
+                        <CheckCircle2 className="size-2.5" />
+                        Resolved
+                      </span>
+                    )}
                     <User className="size-3 text-muted-foreground shrink-0" />
                     <span className="truncate">{author}</span>
                   </span>
@@ -342,9 +501,36 @@ export function SafetyCaseReportNodeCommentsSection({
                     )}
                   </div>
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
+                <p className={`text-xs leading-relaxed whitespace-pre-wrap break-words ${
+                  isResolved ? "text-muted-foreground/80" : "text-muted-foreground"
+                }`}>
                   {commentText}
                 </p>
+                <div className="flex justify-end pt-0.5">
+                  <Button
+                    type="button"
+                    variant={isResolved ? "ghost" : "outline"}
+                    size="sm"
+                    className={`h-5 px-1.5 text-[10px] gap-1 ${
+                      isResolved
+                        ? "text-muted-foreground hover:text-foreground"
+                        : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-emerald-300"
+                    }`}
+                    onClick={() => handleToggleResolve(comment.id, isResolved)}
+                    disabled={resolvingCommentId === comment.id}
+                  >
+                    {resolvingCommentId === comment.id ? (
+                      <RefreshCw className="size-2.5 animate-spin" />
+                    ) : isResolved ? (
+                      "Reopen"
+                    ) : (
+                      <>
+                        <Check className="size-2.5" />
+                        Mark Resolved
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
             );
           })}

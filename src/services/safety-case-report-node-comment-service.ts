@@ -2,6 +2,7 @@
 
 import { auth } from "@/auth";
 import { SafetyCaseReportNodeCommentModel } from "../types/safety-case-report-node-comment-model";
+import { withUpdateAudit } from "./base-service";
 
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
@@ -109,5 +110,64 @@ export async function createSafetyCaseReportNodeComment(
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return { error: `An unexpected error occurred: ${error}`, status: 500 };
+  }
+}
+
+export async function updateSafetyCaseReportNodeComment(
+  id: number,
+  data: Partial<SafetyCaseReportNodeCommentModel> | Record<string, unknown>,
+): Promise<{
+  success: boolean;
+  comment?: SafetyCaseReportNodeCommentModel;
+  error?: string;
+  status?: number;
+}> {
+  const sessionStore = await auth();
+  const accessToken = sessionStore?.accessToken;
+
+  if (!accessToken) {
+    return { success: false, error: "Unauthorized", status: 401 };
+  }
+
+  if (!id) {
+    return { success: false, error: "Comment ID is required.", status: 400 };
+  }
+
+  const payload = await withUpdateAudit(data as any);
+
+  try {
+    const response = await fetch(
+      `${DJANGO_API_HOST}/safetycasereportnodecomments/${id}/`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return {
+        success: false,
+        error:
+          errorData.detail ||
+          errorData.message ||
+          "Failed to update safety case report node comment.",
+        status: response.status,
+      };
+    }
+
+    const updated = await response.json();
+    return { success: true, comment: updated, status: 200 };
+  } catch (error) {
+    console.error("Cannot connect to backend API:", error);
+    return {
+      success: false,
+      error: "An unexpected error occurred while updating the comment.",
+      status: 500,
+    };
   }
 }

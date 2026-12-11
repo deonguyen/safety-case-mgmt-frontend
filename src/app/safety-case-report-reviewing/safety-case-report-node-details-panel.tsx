@@ -30,6 +30,7 @@ interface SafetyCaseReportNodeDetailsPanelProps {
   allNodes?: (SafetyCaseModel | SafetyCaseReportNodeModel)[];
   projectId?: number;
   onClose: () => void;
+  onNodeUpdate?: (updatedNode: SafetyCaseModel | SafetyCaseReportNodeModel) => void;
 }
 
 export function SafetyCaseReportNodeDetailsPanel({
@@ -37,6 +38,7 @@ export function SafetyCaseReportNodeDetailsPanel({
   allNodes = [],
   projectId,
   onClose,
+  onNodeUpdate,
 }: SafetyCaseReportNodeDetailsPanelProps) {
   const { projectId: contextProjectId } = useUserSettingContext();
   const [levels, setLevels] = useState<SafetyCaseLevelModel[]>([]);
@@ -88,11 +90,22 @@ export function SafetyCaseReportNodeDetailsPanel({
     return statuses.find((s) => s.id === node.status_id);
   }, [node.status_id, statuses]);
 
-  const statusCode =
-    (node as any).status_code ||
-    matchedStatus?.code ||
-    matchedStatus?.name ||
-    (node as any).status;
+  const statusString = useMemo(() => {
+    const raw =
+      (typeof node.status_code === "string" ? node.status_code : "") ||
+      (typeof (node as any).status === "string" ? (node as any).status : "") ||
+      (typeof (node as any).status === "object" && (node as any).status !== null
+        ? (node as any).status.name || (node as any).status.code || ""
+        : "") ||
+      (typeof node.status_code === "object" && node.status_code !== null
+        ? (node.status_code as any).name || (node.status_code as any).code || ""
+        : "") ||
+      matchedStatus?.name ||
+      matchedStatus?.code ||
+      "";
+    return String(raw);
+  }, [node, matchedStatus]);
+  const statusUpper = statusString.toUpperCase();
 
   const gsnTypeInfo = useMemo(() => {
     if (node.type_id != null) {
@@ -219,19 +232,19 @@ export function SafetyCaseReportNodeDetailsPanel({
               <div className="p-2.5 rounded-md border bg-background flex items-center gap-2">
                 <span
                   className={`w-2 h-2 rounded-full inline-block ${
-                    statusCode?.toUpperCase().includes("APPROV") ||
-                    statusCode?.toUpperCase().includes("VERIF")
+                    statusUpper.includes("APPROV") ||
+                    statusUpper.includes("VERIF")
                       ? "bg-emerald-500"
-                      : statusCode?.toUpperCase().includes("REJECT") ||
-                          statusCode?.toUpperCase().includes("DEFEAT")
+                      : statusUpper.includes("REJECT") ||
+                          statusUpper.includes("DEFEAT")
                         ? "bg-rose-500"
-                        : statusCode?.toUpperCase().includes("BLOCK")
+                        : statusUpper.includes("BLOCK")
                           ? "bg-amber-500"
                           : "bg-slate-400"
                   }`}
                 />
                 <span className="font-medium text-xs text-foreground">
-                  {matchedStatus?.name || statusCode || "Undeveloped"}
+                  {matchedStatus?.name || statusString || "Undeveloped"}
                 </span>
               </div>
             </div>
@@ -341,6 +354,7 @@ export function SafetyCaseReportNodeDetailsPanel({
           projectId={effectiveProjectId}
           isCommentsExpanded={isCommentsExpanded}
           onToggleExpand={() => setIsCommentsExpanded((prev) => !prev)}
+          onNodeUpdate={onNodeUpdate}
         />
       </div>
 

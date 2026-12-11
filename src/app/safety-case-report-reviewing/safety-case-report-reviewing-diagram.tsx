@@ -39,7 +39,6 @@ import { getSafetyCaseReportById } from "@/src/services/safety-case-report-servi
 import { getSafetyCaseReportNodes } from "@/src/services/safety-case-report-node-service";
 import { getSafetyCaseLayouts } from "@/src/services/safety-case-layout-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
-import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 
 function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
@@ -162,22 +161,41 @@ export function isContextualElement(type: string): boolean {
 export function resolveNodeDecorators(
   node: SafetyCaseModel,
   readyStatusIds: Set<number> = new Set(),
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
 ): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
+  isBlocked: boolean;
   isReadyForVerification: boolean;
 } {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${(node as any).status || ""}`.trim().toUpperCase();
+  const rawStatus = (node as any).status;
+  const statusObjCode =
+    typeof rawStatus === "object" && rawStatus !== null
+      ? (rawStatus.code || rawStatus.name || "")
+      : "";
+  const statusString = typeof rawStatus === "string" ? rawStatus : "";
+  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${statusObjCode} ${statusString}`.trim().toUpperCase();
 
   const isDefeated =
+    (node.status_id !== undefined && node.status_id !== null && defeatedStatusIds.has(Number(node.status_id))) ||
     Boolean((node as any).is_defeated) ||
     Boolean((node as any).defeated) ||
     statusUpper === "DEFEATED" ||
+    statusUpper.includes("DEFEAT") ||
     /\[defeated\]/i.test(combinedText);
+
+  const isBlocked =
+    (node.status_id !== undefined && node.status_id !== null && blockedStatusIds.has(Number(node.status_id))) ||
+    Boolean((node as any).is_blocked) ||
+    Boolean((node as any).blocked) ||
+    statusUpper === "BLOCKED" ||
+    statusUpper.includes("BLOCK") ||
+    /\[blocked\]/i.test(combinedText);
 
   const isUndeveloped =
     Boolean((node as any).is_undeveloped) ||
@@ -206,6 +224,7 @@ export function resolveNodeDecorators(
     isUndeveloped,
     isUninstantiated,
     isDefeated,
+    isBlocked,
     isReadyForVerification,
   };
 }
@@ -263,9 +282,13 @@ function DecoratedGsnNode(props: any) {
   const isUndeveloped = Boolean(data?.isUndeveloped);
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
+  const isBlocked = Boolean(data?.isBlocked);
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
   const isDimmed = Boolean(data?.isDimmed);
-  const isNotReady = !isReadyForVerification;
+  const isRootSelected = Boolean(data?.isRootSelected);
+  const isHighlighted = Boolean(data?.isHighlighted);
+  const isHighlightedStatus = isReadyForVerification || isDefeated || isBlocked;
+  const isNotReady = !isHighlightedStatus && !isRootSelected && !isHighlighted;
 
   return (
     <div
@@ -277,7 +300,36 @@ function DecoratedGsnNode(props: any) {
     >
       <OriginalGsnNode {...props} />
 
-      {isReadyForVerification && (
+      {/* Blocked Badge */}
+      {isBlocked && !isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-amber-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Blocked
+          </span>
+        </div>
+      )}
+
+      {/* Defeated Badge */}
+      {isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-red-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Defeated
+          </span>
+        </div>
+      )}
+
+      {/* Ready for Verification Badge */}
+      {isReadyForVerification && !isDefeated && !isBlocked && (
         <div
           className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
             data?.isDimmed ? "opacity-25" : "opacity-100"
@@ -581,6 +633,8 @@ export function layoutSafetyCases(
   savedEdges?: Edge[] | null,
   readyStatusIds: Set<number> = new Set(),
   filterReadyOnly: boolean = false,
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -815,8 +869,8 @@ export function layoutSafetyCases(
       { x: centerX, y: defaultY };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification } =
-      resolveNodeDecorators(node, readyStatusIds);
+    const { isUndeveloped, isUninstantiated, isDefeated, isBlocked, isReadyForVerification } =
+      resolveNodeDecorators(node, readyStatusIds, defeatedStatusIds, blockedStatusIds);
     const matchedLevel = levels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -849,7 +903,9 @@ export function layoutSafetyCases(
         isUndeveloped,
         isUninstantiated,
         isDefeated,
+        isBlocked,
         isReadyForVerification,
+        status: (node as any).status || node.status_code,
       },
     };
   });
@@ -991,13 +1047,13 @@ export const SafetyCaseReportReviewingDiagram = ({
     Promise.all([
       getSafetyCaseLevels(),
       getGsnElements(),
-      getSafetyCaseReportStatuses(),
+      getSafetyCaseStatuses(),
     ])
       .then(([levelsRes, elementsRes, statusesRes]) => {
         if (!isMounted) return;
         if (levelsRes.safetyCaseLevels) setLevels(levelsRes.safetyCaseLevels);
         if (elementsRes.gsnElements) setElements(elementsRes.gsnElements);
-        if (statusesRes.safetyCaseReportStatuses) setStatuses(statusesRes.safetyCaseReportStatuses);
+        if (statusesRes.safetyCaseStatuses) setStatuses(statusesRes.safetyCaseStatuses);
       })
       .catch((err) => {
         console.error("Failed to load diagram metadata:", err);
@@ -1008,16 +1064,33 @@ export const SafetyCaseReportReviewingDiagram = ({
     };
   }, []);
 
-  const readyStatusIds = useMemo(() => {
-    const ids = new Set<number>();
+  const { readyStatusIds, defeatedStatusIds, blockedStatusIds } = useMemo(() => {
+    const ready = new Set<number>();
+    const defeated = new Set<number>();
+    const blocked = new Set<number>();
     statuses.forEach((s) => {
       const code = (s.code || "").toUpperCase();
       const name = (s.name || "").toUpperCase();
-      if (code.includes("READY") || name.includes("READY")) {
-        ids.add(Number(s.id));
+      const id = Number(s.id);
+      if (
+        code === "READY_FOR_VERIFICATION" ||
+        name === "READY_FOR_VERIFICATION" ||
+        name === "READY FOR VERIFICATION" ||
+        (code.includes("READY") && code.includes("VERIF")) ||
+        (name.includes("READY") && name.includes("VERIF")) ||
+        code.includes("READY") ||
+        name.includes("READY")
+      ) {
+        ready.add(id);
+      }
+      if (code.includes("DEFEAT") || name.includes("DEFEAT")) {
+        defeated.add(id);
+      }
+      if (code.includes("BLOCK") || name.includes("BLOCK")) {
+        blocked.add(id);
       }
     });
-    return ids;
+    return { readyStatusIds: ready, defeatedStatusIds: defeated, blockedStatusIds: blocked };
   }, [statuses]);
 
   // Apply prop nodes when provided
@@ -1202,6 +1275,7 @@ export const SafetyCaseReportReviewingDiagram = ({
   // Convert SafetyCaseReportNodeModel into SafetyCaseModel for diagram renderer
   const reportSafetyCases: SafetyCaseModel[] = useMemo(() => {
     return reportNodes.map((rn) => ({
+      ...rn,
       id: rn.id,
       project_id: rn.project_id,
       code: rn.code,
@@ -1212,6 +1286,11 @@ export const SafetyCaseReportReviewingDiagram = ({
       status_id: rn.status_id,
       parent_id: rn.parent_id,
       owner_id: rn.owner_id,
+      status: (rn as any).status || rn.status_code,
+      status_code: rn.status_code || (rn as any).status,
+      is_defeated: (rn as any).is_defeated,
+      is_blocked: (rn as any).is_blocked,
+      is_ready_for_verification: (rn as any).is_ready_for_verification || (rn as any).ready_for_verification,
     } as SafetyCaseModel));
   }, [reportNodes]);
 
@@ -1225,11 +1304,23 @@ export const SafetyCaseReportReviewingDiagram = ({
       savedEdges,
       readyStatusIds,
       false,
+      defeatedStatusIds,
+      blockedStatusIds,
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
     setSelectedNodeId(null);
-  }, [reportSafetyCases, levels, elements, savedPositions, savedEdges, readyStatusIds, setNodes, setEdges]);
+  }, [
+    reportSafetyCases,
+    levels,
+    elements,
+    savedPositions,
+    savedEdges,
+    readyStatusIds,
+    defeatedStatusIds,
+    blockedStatusIds,
+    setNodes,
+    setEdges]);
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, flowNode: Node) => {
@@ -1406,6 +1497,12 @@ export const SafetyCaseReportReviewingDiagram = ({
         </span>
         <span className="flex items-center gap-1" title="Dialectic challenge refuted">
           <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
+        </span>
+        <span className="flex items-center gap-1" title="Node has blocking comments">
+          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Blocked
+        </span>
+        <span className="flex items-center gap-1" title="Node is ready for verification">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Ready for Verification
         </span>
         <span className="flex items-center gap-1" title="Choice branch selection">
           <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice
