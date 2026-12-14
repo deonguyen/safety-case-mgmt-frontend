@@ -33,8 +33,8 @@ if (!process.env.AUTH_URL && process.env.NEXT_PUBLIC_AUTH_URL) {
   process.env.AUTH_URL = process.env.NEXT_PUBLIC_AUTH_URL;
 }
 
-const ENTRA_API_SCOPE =
-  "openid profile email offline_access api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user";
+// const ENTRA_API_SCOPE = "openid profile email offline_access api://0703cc04-4aae-486f-a0db-ca610521cf13/access_as_user";
+const ENTRA_API_SCOPE = "openid profile email offline_access";
 
 function decodeJwt(token?: string): Record<string, any> | null {
   if (!token) return null;

@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import ReactFlow, {
@@ -12,6 +15,8 @@ import ReactFlow, {
   Panel,
   useNodesState,
   useEdgesState,
+  addEdge,
+  Connection,
   Edge,
   Node,
   MarkerType,
@@ -24,20 +29,27 @@ import ReactFlow, {
   getStraightPath,
 } from "reactflow";
 import "reactflow/dist/style.css";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faTrash } from "@fortawesome/free-solid-svg-icons";
 import { nodeTypes } from "@/src/app/controls/gsn-node";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
-import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
-import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
-import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
 import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import {
+  getSafetyCaseLayouts,
+  createSafetyCaseLayout,
+  updateSafetyCaseLayout,
+  deleteSafetyCaseLayout,
+} from "@/src/services/safety-case-layout-service";
+import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 
-function getDefaultShape(type: string): string {
+export function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
   if (typeLower.includes("strat")) return "parallelogram";
   if (typeLower.includes("evid")) return "circle";
@@ -70,20 +82,13 @@ export function parseSavedLayout(rawLayout: any): {
     return { positions: null, edges: null };
   }
 
-  // Handle array of layout records (e.g., API returning [ { layout: ... } ])
   if (Array.isArray(parsed)) {
     if (
       parsed.length > 0 &&
-      (parsed[0]?.layout ||
-        parsed[0]?.positions ||
-        parsed[0]?.nodes ||
-        parsed[0]?.safety_case_release_id ||
-        parsed[0]?.safety_case_report_id)
+      parsed[0] &&
+      (parsed[0].layout || parsed[0].positions || parsed[0].nodes)
     ) {
-      const nested = parseSavedLayout(parsed[0]);
-      if (nested.positions || nested.edges) {
-        return nested;
-      }
+      return parseSavedLayout(parsed[0].layout || parsed[0]);
     }
 
     const extracted: Record<string, { x: number; y: number }> = {};
@@ -102,33 +107,17 @@ export function parseSavedLayout(rawLayout: any): {
     };
   }
 
-  // Unwrap common API envelope wrappers
   if (parsed.safetyCaseReleaseLayout) {
     const nested = parseSavedLayout(parsed.safetyCaseReleaseLayout);
-    if (nested.positions || nested.edges) return nested;
-  }
-  if (Array.isArray(parsed.safetyCaseReleaseLayouts) && parsed.safetyCaseReleaseLayouts.length > 0) {
-    const nested = parseSavedLayout(parsed.safetyCaseReleaseLayouts[0]);
     if (nested.positions || nested.edges) return nested;
   }
   if (parsed.safetyCaseLayout) {
     const nested = parseSavedLayout(parsed.safetyCaseLayout);
     if (nested.positions || nested.edges) return nested;
   }
-  if (Array.isArray(parsed.safetyCaseLayouts) && parsed.safetyCaseLayouts.length > 0) {
-    const nested = parseSavedLayout(parsed.safetyCaseLayouts[0]);
-    if (nested.positions || nested.edges) return nested;
-  }
-  if (parsed.data && typeof parsed.data === "object") {
-    const nested = parseSavedLayout(parsed.data);
-    if (nested.positions || nested.edges) return nested;
-  }
-
   if (parsed.layout) {
     const nested = parseSavedLayout(parsed.layout);
-    if (nested.positions || nested.edges) {
-      return nested;
-    }
+    if (nested.positions || nested.edges) return nested;
   }
 
   let edges: Edge[] | null = null;
@@ -143,25 +132,11 @@ export function parseSavedLayout(rawLayout: any): {
     edges = parsed.edges;
   }
 
-  if (typeof parsed.positions === "string") {
-    try {
-      parsed.positions = JSON.parse(parsed.positions);
-    } catch {
-      parsed.positions = null;
-    }
-  }
-  if (typeof parsed.nodes === "string") {
-    try {
-      parsed.nodes = JSON.parse(parsed.nodes);
-    } catch {
-      parsed.nodes = null;
-    }
-  }
-
   let positions: Record<string, { x: number; y: number }> | null = null;
-  if (parsed.positions && typeof parsed.positions === "object" && !Array.isArray(parsed.positions)) {
+  const posObj = parsed.positions || parsed.nodes;
+  if (posObj && typeof posObj === "object" && !Array.isArray(posObj)) {
     const extracted: Record<string, { x: number; y: number }> = {};
-    for (const [key, val] of Object.entries(parsed.positions)) {
+    for (const [key, val] of Object.entries(posObj)) {
       if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
         extracted[key] = { x: (val as any).x, y: (val as any).y };
       } else if (
@@ -176,50 +151,15 @@ export function parseSavedLayout(rawLayout: any): {
     if (Object.keys(extracted).length > 0) {
       positions = extracted;
     }
-  } else if (Array.isArray(parsed.positions)) {
+  } else if (Array.isArray(posObj)) {
     const extracted: Record<string, { x: number; y: number }> = {};
-    parsed.positions.forEach((p: any) => {
-      if (p && p.id) {
-        if (p.position && typeof p.position.x === "number" && typeof p.position.y === "number") {
-          extracted[String(p.id)] = { x: p.position.x, y: p.position.y };
-        } else if (typeof p.x === "number" && typeof p.y === "number") {
-          extracted[String(p.id)] = { x: p.x, y: p.y };
+    posObj.forEach((n: any) => {
+      if (n && n.id) {
+        const x = typeof n.x === "number" ? n.x : Number(n.x ?? n.position?.x);
+        const y = typeof n.y === "number" ? n.y : Number(n.y ?? n.position?.y);
+        if (!isNaN(x) && !isNaN(y)) {
+          extracted[String(n.id)] = { x, y };
         }
-      }
-    });
-    if (Object.keys(extracted).length > 0) {
-      positions = extracted;
-    }
-  } else if (parsed.nodes && typeof parsed.nodes === "object" && !Array.isArray(parsed.nodes)) {
-    const extracted: Record<string, { x: number; y: number }> = {};
-    for (const [key, val] of Object.entries(parsed.nodes)) {
-      if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
-        extracted[key] = { x: (val as any).x, y: (val as any).y };
-      } else if (
-        val &&
-        (val as any).position &&
-        typeof (val as any).position.x === "number" &&
-        typeof (val as any).position.y === "number"
-      ) {
-        extracted[key] = { x: (val as any).position.x, y: (val as any).position.y };
-      }
-    }
-    if (Object.keys(extracted).length > 0) {
-      positions = extracted;
-    }
-  } else if (Array.isArray(parsed.nodes)) {
-    const extracted: Record<string, { x: number; y: number }> = {};
-    parsed.nodes.forEach((n: any) => {
-      if (
-        n &&
-        n.id &&
-        n.position &&
-        typeof n.position.x === "number" &&
-        typeof n.position.y === "number"
-      ) {
-        extracted[String(n.id)] = { x: n.position.x, y: n.position.y };
-      } else if (n && n.id && typeof n.x === "number" && typeof n.y === "number") {
-        extracted[String(n.id)] = { x: n.x, y: n.y };
       }
     });
     if (Object.keys(extracted).length > 0) {
@@ -235,26 +175,13 @@ export function parseSavedLayout(rawLayout: any): {
         key === "id" ||
         key === "name" ||
         key === "project_id" ||
-        key === "safety_case_release_id" ||
         key === "safety_case_report_id" ||
-        key === "created_at" ||
-        key === "updated_at" ||
-        key === "created_time" ||
-        key === "updated_time" ||
-        key === "status" ||
-        key === "status_id" ||
-        key === "version"
-      )
+        key === "safety_case_release_id"
+      ) {
         continue;
+      }
       if (val && typeof (val as any).x === "number" && typeof (val as any).y === "number") {
         extracted[key] = { x: (val as any).x, y: (val as any).y };
-      } else if (
-        val &&
-        (val as any).position &&
-        typeof (val as any).position.x === "number" &&
-        typeof (val as any).position.y === "number"
-      ) {
-        extracted[key] = { x: (val as any).position.x, y: (val as any).position.y };
       }
     }
     if (Object.keys(extracted).length > 0) {
@@ -277,11 +204,14 @@ export function isContextualElement(type: string): boolean {
 export function resolveNodeDecorators(
   node: SafetyCaseModel,
   readyStatusIds: Set<number> = new Set(),
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
   verifiedStatusIds: Set<number> = new Set(),
 ): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
+  isBlocked: boolean;
   isReadyForVerification: boolean;
   isVerified: boolean;
 } {
@@ -297,10 +227,20 @@ export function resolveNodeDecorators(
   const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${statusObjCode} ${statusString}`.trim().toUpperCase();
 
   const isDefeated =
+    (node.status_id !== undefined && node.status_id !== null && defeatedStatusIds.has(Number(node.status_id))) ||
     Boolean((node as any).is_defeated) ||
     Boolean((node as any).defeated) ||
     statusUpper === "DEFEATED" ||
+    statusUpper.includes("DEFEAT") ||
     /\[defeated\]/i.test(combinedText);
+
+  const isBlocked =
+    (node.status_id !== undefined && node.status_id !== null && blockedStatusIds.has(Number(node.status_id))) ||
+    Boolean((node as any).is_blocked) ||
+    Boolean((node as any).blocked) ||
+    statusUpper === "BLOCKED" ||
+    statusUpper.includes("BLOCK") ||
+    /\[blocked\]/i.test(combinedText);
 
   const isUndeveloped =
     Boolean((node as any).is_undeveloped) ||
@@ -337,6 +277,7 @@ export function resolveNodeDecorators(
     isUndeveloped,
     isUninstantiated,
     isDefeated,
+    isBlocked,
     isReadyForVerification,
     isVerified,
   };
@@ -395,12 +336,13 @@ function DecoratedGsnNode(props: any) {
   const isUndeveloped = Boolean(data?.isUndeveloped);
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
+  const isBlocked = Boolean(data?.isBlocked);
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
   const isVerified = Boolean(data?.isVerified);
   const isDimmed = Boolean(data?.isDimmed);
   const isRootSelected = Boolean(data?.isRootSelected);
   const isHighlighted = Boolean(data?.isHighlighted);
-  const isHighlightedStatus = isReadyForVerification || isVerified;
+  const isHighlightedStatus = isReadyForVerification || isDefeated || isBlocked || isVerified;
   const isNotReady = !isHighlightedStatus && !isRootSelected && !isHighlighted;
 
   return (
@@ -413,7 +355,36 @@ function DecoratedGsnNode(props: any) {
     >
       <OriginalGsnNode {...props} />
 
-      {isReadyForVerification && !isVerified && !isDefeated && (
+      {/* Blocked Badge */}
+      {isBlocked && !isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-amber-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Blocked
+          </span>
+        </div>
+      )}
+
+      {/* Defeated Badge */}
+      {isDefeated && (
+        <div
+          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
+        >
+          <span className="flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-red-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            Defeated
+          </span>
+        </div>
+      )}
+
+      {/* Ready for Verification Badge */}
+      {isReadyForVerification && !isDefeated && !isBlocked && !isVerified && (
         <div
           className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
             data?.isDimmed ? "opacity-25" : "opacity-100"
@@ -427,7 +398,7 @@ function DecoratedGsnNode(props: any) {
       )}
 
       {/* Verified Badge */}
-      {isVerified && !isDefeated && (
+      {isVerified && !isDefeated && !isBlocked && (
         <div
           className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
             data?.isDimmed ? "opacity-25" : "opacity-100"
@@ -442,6 +413,7 @@ function DecoratedGsnNode(props: any) {
         </div>
       )}
 
+      {/* Defeated Cross Overlay */}
       {isDefeated && (
         <div
           className={`absolute inset-0 pointer-events-none z-30 flex items-center justify-center overflow-hidden ${
@@ -456,6 +428,7 @@ function DecoratedGsnNode(props: any) {
         </div>
       )}
 
+      {/* Undeveloped / Uninstantiated Decorator */}
       {(isUndeveloped || isUninstantiated) && (
         <div
           className={`absolute left-1/2 -bottom-4.5 -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none drop-shadow-xs ${
@@ -507,7 +480,6 @@ function DecoratedGsnNode(props: any) {
 }
 
 function GsnDecoratedEdge({
-  id,
   sourceX,
   sourceY,
   targetX,
@@ -518,7 +490,6 @@ function GsnDecoratedEdge({
   markerEnd,
   data,
 }: EdgeProps) {
-  const isContext = Boolean(data?.isContext);
   const isDefeated = Boolean(data?.isDefeated);
   const isChoice = Boolean(data?.isChoice);
   const choiceLabel = data?.choiceLabel as string | undefined;
@@ -634,7 +605,7 @@ function getSubtreeNodeAndEdgeIds(
   return { nodeIds, edgeIds };
 }
 
-function resolveGsnElement(
+export function resolveGsnElement(
   node: SafetyCaseModel,
   elements: GsnElementModel[] = [],
 ): { type: string; shape: string; typeName: string } {
@@ -725,45 +696,6 @@ export function mapPillarColumns(
   return columnMap;
 }
 
-export function getSavedNodePosition(
-  node: SafetyCaseModel,
-  savedPositions?: Record<string, { x: number; y: number }> | null,
-): { x: number; y: number } | undefined {
-  if (!savedPositions) return undefined;
-  const codeTrimmed = node.code ? node.code.trim() : undefined;
-  const idStr = node.id != null ? String(node.id) : undefined;
-  const scIdStr = (node as any).safety_case_id != null ? String((node as any).safety_case_id) : undefined;
-  const reportNodeIdStr = (node as any).safety_case_report_node_id != null ? String((node as any).safety_case_report_node_id) : undefined;
-
-  const candidates: (string | undefined)[] = [
-    idStr,
-    idStr ? `SC-${idStr}` : undefined,
-    idStr ? `node-${idStr}` : undefined,
-    idStr ? `node_${idStr}` : undefined,
-    codeTrimmed,
-    codeTrimmed ? codeTrimmed.toUpperCase() : undefined,
-    codeTrimmed ? codeTrimmed.toLowerCase() : undefined,
-    scIdStr,
-    scIdStr ? `SC-${scIdStr}` : undefined,
-    scIdStr ? `node-${scIdStr}` : undefined,
-    reportNodeIdStr,
-    reportNodeIdStr ? `node-${reportNodeIdStr}` : undefined,
-  ];
-
-  for (const cand of candidates) {
-    if (!cand) continue;
-    const pos = savedPositions[cand];
-    if (pos) {
-      const x = typeof pos.x === "number" ? pos.x : Number(pos.x ?? (pos as any).position?.x);
-      const y = typeof pos.y === "number" ? pos.y : Number(pos.y ?? (pos as any).position?.y);
-      if (!isNaN(x) && !isNaN(y)) {
-        return { x, y };
-      }
-    }
-  }
-  return undefined;
-}
-
 export function layoutSafetyCases(
   nodes: SafetyCaseModel[],
   levels: SafetyCaseLevelModel[] = [],
@@ -772,13 +704,56 @@ export function layoutSafetyCases(
   savedEdges?: Edge[] | null,
   readyStatusIds: Set<number> = new Set(),
   filterReadyOnly: boolean = false,
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
   verifiedStatusIds: Set<number> = new Set(),
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
 } {
-  const columnMap = mapPillarColumns(levels);
-  const sortedLevels = [...levels].sort(
+  let effectiveLevels = levels;
+  if (effectiveLevels.length === 0 && nodes.length > 0) {
+    const discovered = new Set<string>();
+    nodes.forEach((n) => {
+      const codeUpper = (n.code || "").trim().toUpperCase();
+      if (codeUpper === "G0" || codeUpper === "S0" || codeUpper === "C0") return;
+      if (n.level_id !== null && n.level_id !== undefined) {
+        const num = parseInt(String(n.level_id).replace(/\D/g, ""), 10);
+        discovered.add(Number.isFinite(num) && num > 0 ? `P${num}` : String(n.level_id));
+      } else {
+        const match = (n.code || "").match(/^[A-Za-z]+(\d+)/);
+        if (match && match[1] !== "0") {
+          discovered.add(`P${match[1]}`);
+        }
+      }
+    });
+
+    if (discovered.size > 0) {
+      effectiveLevels = Array.from(discovered)
+        .sort((a, b) => {
+          const matchA = a.match(/\d+/);
+          const matchB = b.match(/\d+/);
+          const numA = matchA ? parseInt(matchA[0], 10) : 0;
+          const numB = matchB ? parseInt(matchB[0], 10) : 0;
+          if (numA !== numB) return numA - numB;
+          return a.localeCompare(b, undefined, { numeric: true });
+        })
+        .map((key, index) => {
+          const match = key.match(/\d+/);
+          const num = match ? parseInt(match[0], 10) : NaN;
+          const pKey = Number.isFinite(num) && num > 0 ? `P${num}` : key.startsWith("P") ? key : `P${key}`;
+          const levelId = Number.isFinite(num) && num > 0 ? num : index + 1;
+          return {
+            id: levelId,
+            code: pKey,
+            name: Number.isFinite(num) && num > 0 ? `Pillar ${num}` : `Pillar ${key.replace(/^P/i, "")}`,
+          } as SafetyCaseLevelModel;
+        });
+    }
+  }
+
+  const columnMap = mapPillarColumns(effectiveLevels);
+  const sortedLevels = [...effectiveLevels].sort(
     (a, b) => extractLevelOrder(a) - extractLevelOrder(b),
   );
   const totalColumns = sortedLevels.length > 0 ? sortedLevels.length : 7;
@@ -787,24 +762,6 @@ export function layoutSafetyCases(
 
   const nodeById = new Map<string, SafetyCaseModel>();
   nodes.forEach((n) => nodeById.set(String(n.id), n));
-
-  const releaseNodeByAnyId = new Map<string, string>();
-  nodes.forEach((n) => {
-    const rId = String(n.id);
-    releaseNodeByAnyId.set(rId, rId);
-    if (n.code) {
-      const trimmed = n.code.trim();
-      releaseNodeByAnyId.set(trimmed, rId);
-      releaseNodeByAnyId.set(trimmed.toUpperCase(), rId);
-      releaseNodeByAnyId.set(trimmed.toLowerCase(), rId);
-    }
-    if ((n as any).safety_case_id != null) {
-      releaseNodeByAnyId.set(String((n as any).safety_case_id), rId);
-    }
-    if ((n as any).safety_case_report_node_id != null) {
-      releaseNodeByAnyId.set(String((n as any).safety_case_report_node_id), rId);
-    }
-  });
 
   let topGoal = nodes.find((n) => (n.code || "").trim().toUpperCase() === "G0");
   if (!topGoal) {
@@ -846,7 +803,6 @@ export function layoutSafetyCases(
 
   const positionMap = new Map<string, { x: number; y: number }>();
 
-  // Calculate hierarchical nested depth for each node
   const depthMap = new Map<string, number>();
   const calculateDepth = (nodeId: string, visited = new Set<string>()): number => {
     if (depthMap.has(nodeId)) return depthMap.get(nodeId)!;
@@ -866,24 +822,20 @@ export function layoutSafetyCases(
       return 1;
     }
 
-    const parentIdStr =
-      node.parent_id !== null && node.parent_id !== undefined
-        ? releaseNodeByAnyId.get(String(node.parent_id)) || String(node.parent_id)
-        : null;
-
     if (
-      !parentIdStr ||
-      !nodeById.has(parentIdStr)
+      node.parent_id === null ||
+      node.parent_id === undefined ||
+      !nodeById.has(String(node.parent_id))
     ) {
       const defaultRootDepth = hasTopStructure ? 2 : 0;
       depthMap.set(nodeId, defaultRootDepth);
       return defaultRootDepth;
     }
 
-    const parentDepth = calculateDepth(parentIdStr, visited);
+    const parentDepth = calculateDepth(String(node.parent_id), visited);
     const el = resolveGsnElement(node, elements);
 
-    if (parentIdStr === String(topGoal?.id)) {
+    if (String(node.parent_id) === String(topGoal?.id)) {
       if (isContextualElement(el.type)) {
         depthMap.set(nodeId, 0);
         return 0;
@@ -997,42 +949,18 @@ export function layoutSafetyCases(
   const leftContextX = centerX - PILLAR_COLUMN_WIDTH;
   const rightContextX = centerX + PILLAR_COLUMN_WIDTH;
 
-  // 1. Establish default layout positions
-  if (topGoal) {
-    positionMap.set(String(topGoal.id), { x: centerX, y: 60 });
-  }
-
   nodes.forEach((node) => {
     const codeUpper = (node.code || "").trim().toUpperCase();
     const elementInfo = resolveGsnElement(node, elements);
+    const effectiveLevelId = getEffectiveLevelId(node);
+
+    const isTopGoal = node.id === topGoal?.id || codeUpper === "G0";
     const isContextual = isContextualElement(elementInfo.type);
     const isTopContext =
       codeUpper === "C0" ||
       codeUpper === "A0" ||
       codeUpper === "J0" ||
       (Boolean(topGoal) && String(node.parent_id) === String(topGoal?.id) && isContextual);
-
-    if (isTopContext && node.id !== topGoal?.id) {
-      if (topContextLeftCount <= topContextRightCount) {
-        positionMap.set(String(node.id), {
-          x: leftContextX,
-          y: 60 + topContextLeftCount * 120,
-        });
-        topContextLeftCount++;
-      } else {
-        positionMap.set(String(node.id), {
-          x: rightContextX,
-          y: 60 + topContextRightCount * 120,
-        });
-        topContextRightCount++;
-      }
-    }
-  });
-
-  nodes.forEach((node) => {
-    const codeUpper = (node.code || "").trim().toUpperCase();
-    const elementInfo = resolveGsnElement(node, elements);
-    const effectiveLevelId = getEffectiveLevelId(node);
     const isTopStrategy =
       codeUpper === "S0" ||
       (Boolean(topGoal) &&
@@ -1040,66 +968,104 @@ export function layoutSafetyCases(
         elementInfo.type === "strategy" &&
         !effectiveLevelId);
 
-    if (isTopStrategy && node.id !== topGoal?.id) {
-      positionMap.set(String(node.id), { x: centerX, y: 220 });
+    if (isTopGoal) {
+      positionMap.set(String(node.id), { x: centerX, y: 40 });
+    } else if (isTopContext) {
+      const canPlaceLeft = leftContextX >= 40;
+      const placeOnLeft = canPlaceLeft && topContextLeftCount <= topContextRightCount;
+      if (placeOnLeft) {
+        positionMap.set(String(node.id), {
+          x: leftContextX,
+          y: 40 + topContextLeftCount * 160,
+        });
+        topContextLeftCount++;
+      } else {
+        positionMap.set(String(node.id), {
+          x: rightContextX,
+          y: 40 + topContextRightCount * 160,
+        });
+        topContextRightCount++;
+      }
+    } else if (isTopStrategy) {
+      positionMap.set(String(node.id), { x: centerX, y: 200 });
     }
   });
 
   for (let d = minPillarDepth; d <= maxDepth; d++) {
     const nodesAtDepth = depthGroups.get(d) || [];
-    const colIndexMap = new Map<string, number>();
-    const baseY = rowBaseY.get(d) ?? 380;
+    const baseY = rowBaseY.get(d) ?? (hasTopStructure ? 380 : 60);
+    const colMapInDepth = new Map<string, SafetyCaseModel[]>();
+    nodesAtDepth.forEach((n) => {
+      const effLevel = getEffectiveLevelId(n);
+      const { colKey } = getNodeColumn(n, effLevel);
+      if (!colMapInDepth.has(colKey)) colMapInDepth.set(colKey, []);
+      colMapInDepth.get(colKey)!.push(n);
+    });
 
-    nodesAtDepth.forEach((node) => {
-      const effLevel = getEffectiveLevelId(node);
-      const { x, colKey } = getNodeColumn(node, effLevel);
-      const indexInCol = colIndexMap.get(colKey) || 0;
-      colIndexMap.set(colKey, indexInCol + 1);
+    colMapInDepth.forEach((colNodes) => {
+      colNodes.sort((a, b) => {
+        const parentPosA = a.parent_id ? positionMap.get(String(a.parent_id)) : undefined;
+        const parentPosB = b.parent_id ? positionMap.get(String(b.parent_id)) : undefined;
+        if (parentPosA && parentPosB) {
+          if (parentPosA.y !== parentPosB.y) return parentPosA.y - parentPosB.y;
+          if (parentPosA.x !== parentPosB.x) return parentPosA.x - parentPosB.x;
+        } else if (parentPosA && !parentPosB) {
+          return -1;
+        } else if (!parentPosA && parentPosB) {
+          return 1;
+        }
+        return String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, {
+          numeric: true,
+        });
+      });
 
-      const y = baseY + indexInCol * NODE_Y_STEP;
-      positionMap.set(String(node.id), { x, y });
+      colNodes.forEach((node, indexInCol) => {
+        const effLevel = getEffectiveLevelId(node);
+        const { x } = getNodeColumn(node, effLevel);
+        const y = baseY + indexInCol * NODE_Y_STEP;
+        positionMap.set(String(node.id), { x, y });
+      });
     });
   }
 
-  // 2. Override positions with saved release layout when available
   if (savedPositions && Object.keys(savedPositions).length > 0) {
     nodes.forEach((n) => {
-      const pos = getSavedNodePosition(n, savedPositions);
-      if (pos) {
+      const pos =
+        savedPositions[String(n.id)] ||
+        (n.code ? savedPositions[n.code] : undefined) ||
+        (n.code ? savedPositions[n.code.toUpperCase()] : undefined) ||
+        (n.code ? savedPositions[n.code.toLowerCase()] : undefined) ||
+        ((n as any).safety_case_id ? savedPositions[String((n as any).safety_case_id)] : undefined) ||
+        ((n as any).safety_case_report_node_id
+          ? savedPositions[String((n as any).safety_case_report_node_id)]
+          : undefined);
+
+      if (pos && typeof pos.x === "number" && !isNaN(pos.x) && typeof pos.y === "number" && !isNaN(pos.y)) {
         positionMap.set(String(n.id), pos);
       }
     });
 
-    Object.entries(savedPositions).forEach(([key, rawPos]) => {
-      if (!rawPos) return;
-      const x = typeof rawPos.x === "number" ? rawPos.x : Number(rawPos.x ?? (rawPos as any).position?.x);
-      const y = typeof rawPos.y === "number" ? rawPos.y : Number(rawPos.y ?? (rawPos as any).position?.y);
-      if (isNaN(x) || isNaN(y)) return;
-
-      const pos = { x, y };
-      const matchedNodeId =
-        releaseNodeByAnyId.get(key) ||
-        releaseNodeByAnyId.get(key.trim()) ||
-        releaseNodeByAnyId.get(key.trim().toUpperCase()) ||
-        releaseNodeByAnyId.get(key.trim().toLowerCase());
-
-      if (matchedNodeId) {
-        positionMap.set(matchedNodeId, pos);
-      }
-      if (!positionMap.has(key)) {
-        positionMap.set(key, pos);
+    Object.entries(savedPositions).forEach(([id, pos]) => {
+      if (pos && typeof pos.x === "number" && !isNaN(pos.x) && typeof pos.y === "number" && !isNaN(pos.y)) {
+        if (!positionMap.has(id)) {
+          positionMap.set(id, pos);
+        }
       }
     });
   }
 
   const flowNodes: Node[] = nodes.map((node) => {
     const defaultY = hasTopStructure ? 380 : 60;
-    const pos = positionMap.get(String(node.id)) || { x: centerX, y: defaultY };
+    const pos =
+      positionMap.get(String(node.id)) ||
+      (node.code ? positionMap.get(node.code) : undefined) ||
+      (node.code ? positionMap.get(node.code.toUpperCase()) : undefined) ||
+      { x: centerX, y: defaultY };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated, isReadyForVerification, isVerified } =
-      resolveNodeDecorators(node, readyStatusIds, verifiedStatusIds);
-    const matchedLevel = levels.find(
+    const { isUndeveloped, isUninstantiated, isDefeated, isBlocked, isReadyForVerification, isVerified } =
+      resolveNodeDecorators(node, readyStatusIds, defeatedStatusIds, blockedStatusIds, verifiedStatusIds);
+    const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
         String(lvl.id) === String(effectiveLevelId) ||
@@ -1131,25 +1097,23 @@ export function layoutSafetyCases(
         isUndeveloped,
         isUninstantiated,
         isDefeated,
+        isBlocked,
         isReadyForVerification,
         isVerified,
+        status: (node as any).status || node.status_code,
       },
     };
   });
 
   const validNodeIds = new Set(nodes.map((n) => String(n.id)));
   const flowEdges: Edge[] = nodes
-    .filter((n) => {
-      if (n.parent_id === null || n.parent_id === undefined) return false;
-      const pid = releaseNodeByAnyId.get(String(n.parent_id)) || String(n.parent_id);
-      return validNodeIds.has(pid);
-    })
+    .filter((n) => n.parent_id !== null && validNodeIds.has(String(n.parent_id)))
     .map((n) => {
       const elementInfo = resolveGsnElement(n, elements);
       const isContext = isContextualElement(elementInfo.type);
       const edgeAnnotations = resolveEdgeAnnotations(n);
       const isEdgeDefeated = edgeAnnotations.isDefeated;
-      const sourceId = releaseNodeByAnyId.get(String(n.parent_id)) || String(n.parent_id);
+      const sourceId = String(n.parent_id);
       const targetId = String(n.id);
       const sourcePos = positionMap.get(sourceId);
       const targetPos = positionMap.get(targetId);
@@ -1209,395 +1173,520 @@ export function layoutSafetyCases(
 
   let resolvedEdges = flowEdges;
   if (savedEdges && Array.isArray(savedEdges)) {
-    const idMap = new Map<string, string>();
-    nodes.forEach((n) => {
-      const releaseNodeId = String(n.id);
-      idMap.set(releaseNodeId, releaseNodeId);
-      if (n.code) {
-        const trimmed = n.code.trim();
-        idMap.set(trimmed, releaseNodeId);
-        idMap.set(trimmed.toUpperCase(), releaseNodeId);
-        idMap.set(trimmed.toLowerCase(), releaseNodeId);
-      }
-      if ((n as any).safety_case_id != null) {
-        idMap.set(String((n as any).safety_case_id), releaseNodeId);
-      }
-      if ((n as any).safety_case_report_node_id != null) {
-        idMap.set(String((n as any).safety_case_report_node_id), releaseNodeId);
-      }
+    const validSavedEdges = savedEdges.filter(
+      (e) => validNodeIds.has(String(e.source)) && validNodeIds.has(String(e.target)),
+    );
+    const savedEndpointSet = new Set(
+      validSavedEdges.map((e) => `${e.source}->${e.target}`),
+    );
+    const savedEdgeIdSet = new Set(validSavedEdges.map((e) => e.id));
+
+    const newNodesEdges = flowEdges.filter((fe) => {
+      const isNewNode = savedPositions
+        ? savedPositions[fe.target] === undefined
+        : false;
+      return (
+        isNewNode &&
+        !savedEdgeIdSet.has(fe.id) &&
+        !savedEndpointSet.has(`${fe.source}->${fe.target}`)
+      );
     });
 
-    const mappedSavedEdges: Edge[] = [];
-    savedEdges.forEach((e) => {
-      const rawSrc = String(e.source).trim();
-      const rawTgt = String(e.target).trim();
-      const src = idMap.get(rawSrc) || idMap.get(rawSrc.toUpperCase()) || idMap.get(rawSrc.toLowerCase());
-      const tgt = idMap.get(rawTgt) || idMap.get(rawTgt.toUpperCase()) || idMap.get(rawTgt.toLowerCase());
-      if (src && tgt && validNodeIds.has(src) && validNodeIds.has(tgt)) {
-        const matchingFlowEdge = flowEdges.find(
-          (fe) => fe.source === src && fe.target === tgt,
-        );
-        const mergedData = {
-          ...(matchingFlowEdge?.data || {}),
-          ...(e.data || {}),
-        };
-        mappedSavedEdges.push({
-          ...(matchingFlowEdge || {}),
-          ...e,
-          id: `e-${src}-${tgt}`,
-          source: src,
-          target: tgt,
-          type: e.type || matchingFlowEdge?.type || "gsnEdge",
-          sourceHandle: e.sourceHandle || matchingFlowEdge?.sourceHandle,
-          targetHandle: e.targetHandle || matchingFlowEdge?.targetHandle,
-          style: e.style || matchingFlowEdge?.style,
-          markerEnd: e.markerEnd || matchingFlowEdge?.markerEnd,
-          data: mergedData,
-        });
-      }
-    });
-
-    if (mappedSavedEdges.length > 0) {
-      const savedEndpointSet = new Set(
-        mappedSavedEdges.map((e) => `${e.source}->${e.target}`),
-      );
-      const newNodesEdges = flowEdges.filter(
-        (fe) => !savedEndpointSet.has(`${fe.source}->${fe.target}`),
-      );
-      resolvedEdges = [...mappedSavedEdges, ...newNodesEdges];
-    }
+    resolvedEdges = [...validSavedEdges, ...newNodesEdges];
   }
 
   return { flowNodes, flowEdges: resolvedEdges };
 }
 
-export interface SafetyCaseReleaseDiagramProps {
-  safetyCaseReleaseId?: number;
-  safetyCaseReportId?: number;
+export interface SafetyCaseDiagramProps {
+  safetyCases?: SafetyCaseModel[] | (SafetyCaseModel | SafetyCaseReportNodeModel)[];
+  levels?: SafetyCaseLevelModel[];
+  elements?: GsnElementModel[];
+  statuses?: SafetyCaseStatusModel[];
+  layout?: SafetyCaseLayoutModel | Record<string, unknown> | string | null;
+  storageKey?: string;
   projectId?: number;
-  safetyCaseReleaseNodes?: (SafetyCaseModel | SafetyCaseReleaseNodeModel | SafetyCaseReportNodeModel)[];
-  safetyCaseReportNodes?: (SafetyCaseModel | SafetyCaseReportNodeModel)[];
-  safetyCaseReleaseLayout?: SafetyCaseReleaseLayoutModel | SafetyCaseLayoutModel | Record<string, unknown> | string | null;
-  safetyCaseReportLayout?: SafetyCaseLayoutModel | Record<string, unknown> | string | null;
+  readOnly?: boolean;
+  filterReadyOnly?: boolean;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
+  onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
+  onPaneClick?: () => void;
+  onSaveLayout?: (
+    positions: Record<string, { x: number; y: number }>,
+    edges?: Edge[],
+  ) => void;
+  onConnect?: (connection: Connection) => void;
+  onEdgesDelete?: (edges: Edge[]) => void;
 }
 
-export const ViewSafetyCaseReleaseDiagram = ({
-  safetyCaseReleaseNodes,
-  safetyCaseReportNodes: propReportNodes,
-  safetyCaseReleaseLayout,
-  safetyCaseReportLayout: propReportLayout,
-  onNodeClick,
-}: SafetyCaseReleaseDiagramProps) => {
-  const rawNodes = safetyCaseReleaseNodes ?? propReportNodes ?? [];
-  const layoutProp = safetyCaseReleaseLayout ?? propReportLayout;
+export interface SafetyCaseDiagramRef {
+  saveLayout: () => Promise<void>;
+  loadLayout: () => void;
+  resetAutoLayout: () => Promise<void>;
+  getCurrentLayout: () => {
+    positions: Record<string, { x: number; y: number }>;
+    edges: Edge[];
+  };
+}
 
-  const [levels, setLevels] = useState<SafetyCaseLevelModel[]>([]);
-  const [elements, setElements] = useState<GsnElementModel[]>([]);
-  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
+export const SafetyCaseDiagram = forwardRef<SafetyCaseDiagramRef, SafetyCaseDiagramProps>(
+  function SafetyCaseDiagram(
+    {
+      safetyCases: propSafetyCases = [],
+      levels: propLevels,
+      elements: propElements,
+      statuses: propStatuses,
+      layout: propLayout,
+      storageKey,
+      projectId: propProjectId,
+      readOnly = false,
+      filterReadyOnly = false,
+      onNodeClick,
+      onNodeContextMenu,
+      onPaneClick,
+      onSaveLayout,
+      onConnect: onConnectProp,
+      onEdgesDelete: onEdgesDeleteProp,
+    },
+    ref,
+  ) {
+    const { projectId: contextProjectId } = useUserSettingContext();
+    const effectiveProjectId = propProjectId ?? contextProjectId;
 
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const [savedPositions, setSavedPositions] = useState<Record<string, { x: number; y: number }> | null>(() => {
-    if (!layoutProp) return null;
-    return parseSavedLayout(layoutProp).positions;
-  });
-  const [savedEdges, setSavedEdges] = useState<Edge[] | null>(() => {
-    if (!layoutProp) return null;
-    return parseSavedLayout(layoutProp).edges;
-  });
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const memoizedNodeTypes = useMemo(() => customNodeTypes, []);
-  const memoizedEdgeTypes = useMemo(() => customEdgeTypes, []);
-  const defaultEdgeOptions = useMemo(() => ({ type: "gsnEdge", interactionWidth: 25 }), []);
+    const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
+    const [elements, setElements] = useState<GsnElementModel[]>(propElements || []);
+    const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>(propStatuses || []);
 
-  // Load auxiliary data (levels, elements, statuses)
-  useEffect(() => {
-    let isMounted = true;
-    Promise.all([
-      getSafetyCaseLevels(),
-      getGsnElements(),
-      getSafetyCaseStatuses(),
-    ])
-      .then(([levelsRes, elementsRes, statusesRes]) => {
-        if (!isMounted) return;
-        if (levelsRes.safetyCaseLevels) setLevels(levelsRes.safetyCaseLevels);
-        if (elementsRes.gsnElements) setElements(elementsRes.gsnElements);
-        if (statusesRes.safetyCaseStatuses) setStatuses(statusesRes.safetyCaseStatuses);
-      })
-      .catch((err) => {
-        console.error("Failed to load diagram metadata:", err);
+    const [nodes, setNodes, onNodesChange] = useNodesState([]);
+    const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+    const [savedPositions, setSavedPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
+    const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
+    const [layoutRecord, setLayoutRecord] = useState<SafetyCaseLayoutModel | null>(null);
+    const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+    const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+    const edgeMenuRef = useRef<HTMLDivElement>(null);
+    const [edgeMenu, setEdgeMenu] = useState<{
+      id: string;
+      x: number;
+      y: number;
+      sourceTitle: string;
+      targetTitle: string;
+    } | null>(null);
+
+    useEffect(() => {
+      if (propLevels && propLevels.length > 0) {
+        setLevels(propLevels);
+        return;
+      }
+      let isMounted = true;
+      getSafetyCaseLevels()
+        .then((res) => {
+          if (isMounted && res.safetyCaseLevels && res.safetyCaseLevels.length > 0) {
+            setLevels(res.safetyCaseLevels);
+          }
+        })
+        .catch((err) => console.error("Failed to load levels:", err));
+      return () => {
+        isMounted = false;
+      };
+    }, [propLevels]);
+
+    useEffect(() => {
+      if (propElements && propElements.length > 0) {
+        setElements(propElements);
+        return;
+      }
+      let isMounted = true;
+      getGsnElements()
+        .then((res) => {
+          if (isMounted && res.gsnElements && res.gsnElements.length > 0) {
+            setElements(res.gsnElements);
+          }
+        })
+        .catch((err) => console.error("Failed to load elements:", err));
+      return () => {
+        isMounted = false;
+      };
+    }, [propElements]);
+
+    useEffect(() => {
+      if (propStatuses && propStatuses.length > 0) {
+        setStatuses(propStatuses);
+        return;
+      }
+      let isMounted = true;
+      getSafetyCaseStatuses()
+        .then((res) => {
+          if (isMounted && res.safetyCaseStatuses) {
+            setStatuses(res.safetyCaseStatuses);
+          }
+        })
+        .catch((err) => console.error("Failed to load statuses:", err));
+      return () => {
+        isMounted = false;
+      };
+    }, [propStatuses]);
+
+    const { readyStatusIds, defeatedStatusIds, blockedStatusIds, verifiedStatusIds } = useMemo(() => {
+      const ready = new Set<number>();
+      const defeated = new Set<number>();
+      const blocked = new Set<number>();
+      const verified = new Set<number>();
+      statuses.forEach((s) => {
+        const code = (s.code || "").toUpperCase();
+        const name = (s.name || "").toUpperCase();
+        const id = Number(s.id);
+        if (code.includes("READY") || name.includes("READY")) {
+          ready.add(id);
+        }
+        if (code.includes("DEFEAT") || name.includes("DEFEAT")) {
+          defeated.add(id);
+        }
+        if (code.includes("BLOCK") || name.includes("BLOCK")) {
+          blocked.add(id);
+        }
+        if (
+          code === "VERIFIED" ||
+          name === "VERIFIED" ||
+          ((code.includes("VERIF") || name.includes("VERIF")) &&
+            !code.includes("READY") &&
+            !name.includes("READY"))
+        ) {
+          verified.add(id);
+        }
       });
+      return {
+        readyStatusIds: ready,
+        defeatedStatusIds: defeated,
+        blockedStatusIds: blocked,
+        verifiedStatusIds: verified,
+      };
+    }, [statuses]);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const { readyStatusIds, verifiedStatusIds } = useMemo(() => {
-    const ready = new Set<number>();
-    const verified = new Set<number>();
-    statuses.forEach((s) => {
-      const code = (s.code || "").toUpperCase();
-      const name = (s.name || "").toUpperCase();
-      const id = Number(s.id);
-      if (code.includes("READY") || name.includes("READY")) {
-        ready.add(id);
+    useEffect(() => {
+      if (!propLayout) return;
+      const { positions, edges: loadedEdges } = parseSavedLayout(propLayout);
+      if (positions && Object.keys(positions).length > 0) {
+        if (typeof propLayout === "object" && "id" in propLayout) {
+          setLayoutRecord(propLayout as SafetyCaseLayoutModel);
+        }
+        setSavedPositions(positions);
+        setSavedEdges(loadedEdges);
       }
-      if (
-        code === "VERIFIED" ||
-        name === "VERIFIED" ||
-        ((code.includes("VERIF") || name.includes("VERIF")) &&
-          !code.includes("READY") &&
-          !name.includes("READY"))
-      ) {
-        verified.add(id);
+    }, [propLayout]);
+
+    const loadLayoutFromBackend = useCallback(async (showFeedback = false) => {
+      if (!storageKey || !effectiveProjectId) return;
+      try {
+        const res = await getSafetyCaseLayouts(effectiveProjectId);
+        const matched =
+          res.safetyCaseLayouts?.find(
+            (l) =>
+              l.name === storageKey &&
+              (effectiveProjectId !== undefined
+                ? (l as any).project_id === effectiveProjectId ||
+                  Number((l as any).project_id) === effectiveProjectId
+                : true),
+          ) || res.safetyCaseLayouts?.find((l) => l.name === storageKey);
+
+        if (matched && matched.layout) {
+          const { positions, edges: loadedEdges } = parseSavedLayout(matched.layout);
+          setLayoutRecord(matched);
+          setSavedPositions(positions);
+          setSavedEdges(loadedEdges);
+          if (showFeedback) {
+            setStatusMsg("Layout loaded from database");
+            setTimeout(() => setStatusMsg(null), 2500);
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn("Failed to load layout from backend:", err);
       }
-    });
-    return { readyStatusIds: ready, verifiedStatusIds: verified };
-  }, [statuses]);
+    }, [storageKey, effectiveProjectId]);
 
-  // Parse saved layout from props when safetyCaseReleaseLayout changes
-  useEffect(() => {
-    if (!layoutProp) {
-      setSavedPositions(null);
-      setSavedEdges(null);
-      return;
-    }
+    useEffect(() => {
+      if (storageKey && !propLayout) {
+        loadLayoutFromBackend(false);
+      }
+    }, [storageKey, propLayout, loadLayoutFromBackend]);
 
-    const { positions, edges: loadedEdges } = parseSavedLayout(layoutProp);
-    setSavedPositions(positions);
-    setSavedEdges(loadedEdges);
-  }, [layoutProp]);
+    const normalizedSafetyCases = useMemo(() => {
+      return propSafetyCases.map((n: any) => ({
+        ...n,
+        id: n.id,
+        project_id: n.project_id,
+        code: n.code,
+        name: n.name,
+        statement: n.statement,
+        type_id: n.type_id,
+        level_id: n.level_id,
+        status_id: n.status_id,
+        parent_id: n.parent_id,
+        owner_id: n.owner_id,
+        status: n.status || n.status_code,
+        status_code: n.status_code || n.status,
+        is_defeated: n.is_defeated || n.defeated,
+        is_blocked: n.is_blocked || n.blocked,
+        is_ready_for_verification: n.is_ready_for_verification || n.ready_for_verification,
+        is_verified: n.is_verified || n.verified,
+      } as SafetyCaseModel));
+    }, [propSafetyCases]);
 
-  // Convert SafetyCaseReleaseNodeModel into SafetyCaseModel for diagram renderer
-  const releaseSafetyCases: SafetyCaseModel[] = useMemo(() => {
-    return rawNodes.map((rn) => ({
-      id: rn.id,
-      project_id: rn.project_id,
-      code: rn.code,
-      name: rn.name,
-      statement: rn.statement,
-      type_id: rn.type_id,
-      level_id: rn.level_id,
-      status_id: rn.status_id,
-      parent_id: rn.parent_id,
-      owner_id: rn.owner_id,
-      status: (rn as any).status || (rn as any).status_code,
-      status_code: (rn as any).status_code || (rn as any).status,
-      is_defeated: (rn as any).is_defeated,
-      is_ready_for_verification:
-        (rn as any).is_ready_for_verification || (rn as any).ready_for_verification,
-      is_verified: (rn as any).is_verified || (rn as any).verified,
-      safety_case_id: (rn as any).safety_case_id,
-      safety_case_report_node_id: (rn as any).safety_case_report_node_id,
-      safety_case_release_id: (rn as any).safety_case_release_id,
-      safety_case_report_id: (rn as any).safety_case_report_id,
-    } as unknown as SafetyCaseModel));
-  }, [rawNodes]);
-
-  // Generate React Flow nodes and edges from report nodes & layout
-  useEffect(() => {
-    const { flowNodes, flowEdges } = layoutSafetyCases(
-      releaseSafetyCases,
+    useEffect(() => {
+      const { flowNodes, flowEdges } = layoutSafetyCases(
+        normalizedSafetyCases,
+        levels,
+        elements,
+        savedPositions,
+        savedEdges,
+        readyStatusIds,
+        filterReadyOnly,
+        defeatedStatusIds,
+        blockedStatusIds,
+        verifiedStatusIds,
+      );
+      setNodes(flowNodes);
+      setEdges(flowEdges);
+      setSelectedNodeId(null);
+    }, [
+      normalizedSafetyCases,
       levels,
       elements,
       savedPositions,
       savedEdges,
       readyStatusIds,
-      false,
+      filterReadyOnly,
+      defeatedStatusIds,
+      blockedStatusIds,
       verifiedStatusIds,
-    );
-    setNodes(flowNodes);
-    setEdges(flowEdges);
-    setSelectedNodeId(null);
-  }, [
-    releaseSafetyCases,
-    levels,
-    elements,
-    savedPositions,
-    savedEdges,
-    readyStatusIds,
-    verifiedStatusIds,
-    setNodes,
-    setEdges,
-  ]);
+      setNodes,
+      setEdges,
+    ]);
 
-  const handleNodeClick = useCallback(
-    (_event: React.MouseEvent, flowNode: Node) => {
-      setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
-      const matched = releaseSafetyCases.find((sc) => String(sc.id) === flowNode.id);
-      if (matched && onNodeClick) {
-        onNodeClick(matched);
-      }
-    },
-    [releaseSafetyCases, onNodeClick],
-  );
+    useImperativeHandle(
+      ref,
+      () => ({
+        saveLayout: async () => {
+          const currentPositions: Record<string, { x: number; y: number }> = {};
+          nodes.forEach((n) => {
+            if (n?.position) currentPositions[n.id] = { ...n.position };
+          });
+          const currentEdges: Edge[] = edges.map((e) => ({
+            id: e.id,
+            source: String(e.source),
+            target: String(e.target),
+            type: e.type || "gsnEdge",
+            sourceHandle: e.sourceHandle || undefined,
+            targetHandle: e.targetHandle || undefined,
+            data: e.data,
+          }));
 
-  const handlePaneClick = useCallback(() => {
-    setSelectedNodeId(null);
-  }, []);
+          setSavedPositions(currentPositions);
+          setSavedEdges(currentEdges);
+          onSaveLayout?.(currentPositions, currentEdges);
 
-  // Subtree selection spotlighting & dimming
-  useEffect(() => {
-    if (!selectedNodeId) {
-      setNodes((prevNodes) =>
-        prevNodes.map((node) => {
-          if (!node.data.isDimmed && !node.data.isHighlighted && !node.data.isRootSelected) {
-            return node;
+          if (effectiveProjectId && storageKey) {
+            const layoutPayload = {
+              name: storageKey,
+              layout: { positions: currentPositions, edges: currentEdges, nodes: currentPositions },
+              project_id: effectiveProjectId,
+            };
+            if (layoutRecord?.id) {
+              await updateSafetyCaseLayout(layoutRecord.id, layoutPayload as any);
+            } else {
+              const res = await createSafetyCaseLayout(layoutPayload as any);
+              if (res.safetyCaseLayout) setLayoutRecord(res.safetyCaseLayout);
+            }
           }
-          return {
+        },
+        loadLayout: () => loadLayoutFromBackend(true),
+        resetAutoLayout: async () => {
+          if (layoutRecord?.id) {
+            await deleteSafetyCaseLayout(layoutRecord.id).catch(() => null);
+          }
+          setLayoutRecord(null);
+          setSavedPositions(null);
+          setSavedEdges(null);
+        },
+        getCurrentLayout: () => {
+          const currentPositions: Record<string, { x: number; y: number }> = {};
+          nodes.forEach((n) => {
+            if (n?.position) currentPositions[n.id] = { ...n.position };
+          });
+          return { positions: currentPositions, edges };
+        },
+      }),
+      [nodes, edges, effectiveProjectId, storageKey, layoutRecord, onSaveLayout, loadLayoutFromBackend],
+    );
+
+    const handleNodeClick = useCallback(
+      (event: React.MouseEvent, flowNode: Node) => {
+        setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
+        const matched = normalizedSafetyCases.find((sc) => String(sc.id) === flowNode.id);
+        if (matched && onNodeClick) {
+          onNodeClick(matched);
+        }
+      },
+      [normalizedSafetyCases, onNodeClick],
+    );
+
+    const handleNodeContextMenu = useCallback(
+      (event: React.MouseEvent, flowNode: Node) => {
+        if (readOnly) return;
+        event.preventDefault();
+        setSelectedNodeId(flowNode.id);
+        const matched = normalizedSafetyCases.find((sc) => String(sc.id) === flowNode.id);
+        if (matched && onNodeContextMenu) {
+          onNodeContextMenu(matched, event);
+        }
+      },
+      [normalizedSafetyCases, onNodeContextMenu, readOnly],
+    );
+
+    const handlePaneClick = useCallback(() => {
+      setSelectedNodeId(null);
+      onPaneClick?.();
+    }, [onPaneClick]);
+
+    useEffect(() => {
+      if (!selectedNodeId) {
+        setNodes((prevNodes) =>
+          prevNodes.map((node) => ({
+            ...node,
+            data: { ...node.data, isDimmed: false, isHighlighted: false, isRootSelected: false },
+          })),
+        );
+        setEdges((prevEdges) =>
+          prevEdges.map((edge) => {
+            const { opacity, filter, ...restStyle } = edge.style || {};
+            return { ...edge, style: restStyle };
+          }),
+        );
+        return;
+      }
+
+      setEdges((prevEdges) => {
+        const { nodeIds: subtreeNodeIds, edgeIds: subtreeEdgeIds } =
+          getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges);
+
+        setNodes((prevNodes) =>
+          prevNodes.map((node) => ({
             ...node,
             data: {
               ...node.data,
-              isDimmed: false,
-              isHighlighted: false,
-              isRootSelected: false,
+              isRootSelected: node.id === selectedNodeId,
+              isHighlighted: subtreeNodeIds.has(node.id) && node.id !== selectedNodeId,
+              isDimmed: !subtreeNodeIds.has(node.id),
             },
-          };
-        }),
-      );
+          })),
+        );
 
-      setEdges((prevEdges) =>
-        prevEdges.map((edge) => {
-          if (edge.style?.opacity === undefined && edge.style?.filter === undefined) {
-            return edge;
-          }
-          const { opacity, filter, ...restStyle } = edge.style || {};
-          return { ...edge, style: restStyle };
-        }),
-      );
-      return;
-    }
-
-    setEdges((prevEdges) => {
-      const { nodeIds: subtreeNodeIds, edgeIds: subtreeEdgeIds } =
-        getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges);
-
-      setNodes((prevNodes) =>
-        prevNodes.map((node) => {
-          const isRoot = node.id === selectedNodeId;
-          const isChild = subtreeNodeIds.has(node.id) && !isRoot;
-          const isDimmed = !subtreeNodeIds.has(node.id);
-          return {
-            ...node,
-            data: { ...node.data, isRootSelected: isRoot, isHighlighted: isChild, isDimmed },
-          };
-        }),
-      );
-
-      return prevEdges.map((edge) => {
-        const isHighlighted = subtreeEdgeIds.has(edge.id);
-        return {
+        return prevEdges.map((edge) => ({
           ...edge,
           style: {
             ...edge.style,
-            opacity: isHighlighted ? 1 : 0.15,
-            filter: isHighlighted ? undefined : "blur(1px)",
+            opacity: subtreeEdgeIds.has(edge.id) ? 1 : 0.15,
+            filter: subtreeEdgeIds.has(edge.id) ? undefined : "blur(1px)",
           },
-        };
+        }));
       });
-    });
-  }, [selectedNodeId, setNodes, setEdges]);
+    }, [selectedNodeId, setNodes, setEdges]);
 
-  if (releaseSafetyCases.length === 0) {
     return (
-      <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-        No safety case elements found for this release.
+      <div className="w-full h-full relative">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onNodeClick={handleNodeClick}
+          onNodeContextMenu={handleNodeContextMenu}
+          onPaneClick={handlePaneClick}
+          onConnect={!readOnly ? onConnectProp : undefined}
+          onEdgesDelete={!readOnly ? onEdgesDeleteProp : undefined}
+          connectionMode={ConnectionMode.Loose}
+          deleteKeyCode={readOnly ? [] : ["Backspace", "Delete"]}
+          defaultEdgeOptions={{ type: "gsnEdge", interactionWidth: 25 }}
+          nodeTypes={customNodeTypes}
+          edgeTypes={customEdgeTypes}
+          fitView
+          fitViewOptions={{ padding: 0.15 }}
+          attributionPosition="bottom-left"
+          className="bg-muted/10"
+        >
+          <Background gap={20} size={1} />
+          <Controls />
+          <Panel
+            position="top-left"
+            className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 shadow-xs max-w-4xl"
+          >
+            {elements.length > 0 ? (
+              elements.map((el) => {
+                const typeLower = el.type.toLowerCase();
+                const badgeClass = typeLower.includes("goal")
+                  ? "bg-sky-500 rounded-xs"
+                  : typeLower.includes("strat")
+                  ? "bg-amber-500 skew-x-[-8deg] rounded-xs"
+                  : typeLower.includes("evid")
+                  ? "bg-emerald-500 rounded-full"
+                  : "bg-slate-400 rounded-full";
+                return (
+                  <span key={el.id} className="flex items-center gap-1.5">
+                    <span className={`w-2.5 h-2.5 inline-block ${badgeClass}`} />
+                    {el.type} {el.shape ? `(${el.shape})` : ""}
+                  </span>
+                );
+              })
+            ) : (
+              <>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-none bg-sky-500 inline-block" /> Goal
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-none bg-amber-500 skew-x-[-8deg] inline-block" /> Strategy
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Evidence
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" /> Context
+                </span>
+              </>
+            )}
+            <span className="h-3 w-px bg-border inline-block" />
+            <span className="flex items-center gap-1" title="Branch is incomplete">
+              <svg width="10" height="10" viewBox="0 0 18 18"><polygon points="9,1 17,9 9,17 1,9" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Undeveloped
+            </span>
+            <span className="flex items-center gap-1" title="Contains abstract placeholders {...}">
+              <svg width="10" height="9" viewBox="0 0 18 16"><polygon points="9,1 17,15 1,15" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Uninstantiated
+            </span>
+            <span className="flex items-center gap-1" title="Dialectic challenge refuted">
+              <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
+            </span>
+            <span className="flex items-center gap-1" title="Node has blocking comments">
+              <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Blocked
+            </span>
+            <span className="flex items-center gap-1" title="Node is ready for verification">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Ready for Verification
+            </span>
+            <span className="flex items-center gap-1" title="Node is verified">
+              <span className="w-2 h-2 rounded-full bg-teal-600 inline-block" /> Verified
+            </span>
+          </Panel>
+          {statusMsg && (
+            <Panel
+              position="bottom-center"
+              className="bg-foreground text-background text-xs px-3 py-1.5 rounded-md shadow-md select-none"
+            >
+              {statusMsg}
+            </Panel>
+          )}
+        </ReactFlow>
       </div>
     );
-  }
+  },
+);
 
-  return (
-    <div className="w-full h-full min-h-[500px] relative">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={handleNodeClick}
-        onPaneClick={handlePaneClick}
-        connectionMode={ConnectionMode.Loose}
-        deleteKeyCode={[]}
-        defaultEdgeOptions={defaultEdgeOptions}
-        nodeTypes={memoizedNodeTypes}
-        edgeTypes={memoizedEdgeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.15 }}
-        attributionPosition="bottom-left"
-        className="bg-muted/10"
-      >
-        <Background gap={20} size={1} />
-        <Controls />
-        <Panel
-        position="top-left"
-        className="bg-background/90 backdrop-blur-xs p-2 rounded-md border text-xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 shadow-xs max-w-4xl"
-      >
-        {elements.length > 0 ? (
-          elements.map((el) => {
-            const typeLower = el.type.toLowerCase();
-            const badgeClass = typeLower.includes("goal")
-              ? "bg-sky-500 rounded-xs"
-              : typeLower.includes("strat")
-              ? "bg-amber-500 skew-x-[-8deg] rounded-xs"
-              : typeLower.includes("evid")
-              ? "bg-emerald-500 rounded-full"
-              : "bg-slate-400 rounded-full";
-            return (
-              <span key={el.id} className="flex items-center gap-1.5">
-                <span className={`w-2.5 h-2.5 inline-block ${badgeClass}`} />
-                {el.type} {el.shape ? `(${el.shape})` : ""}
-              </span>
-            );
-          })
-        ) : (
-          <>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-none bg-sky-500 inline-block" /> Goal
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-none bg-amber-500 skew-x-[-8deg] inline-block" /> Strategy
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Evidence
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" /> Context
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" /> Assumption
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" /> Justification
-            </span>
-          </>
-        )}
-        <span className="h-3 w-px bg-border inline-block" />
-        <span className="flex items-center gap-1" title="Branch is incomplete">
-          <svg width="10" height="10" viewBox="0 0 18 18"><polygon points="9,1 17,9 9,17 1,9" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Undeveloped
-        </span>
-        <span className="flex items-center gap-1" title="Contains abstract placeholders {...}">
-          <svg width="10" height="9" viewBox="0 0 18 16"><polygon points="9,1 17,15 1,15" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Uninstantiated
-        </span>
-        <span className="flex items-center gap-1" title="Dialectic challenge refuted">
-          <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
-        </span>
-        <span className="flex items-center gap-1" title="Node is verified">
-          <span className="w-2 h-2 rounded-full bg-teal-600 inline-block" /> Verified
-        </span>
-        <span className="flex items-center gap-1" title="Choice branch selection">
-          <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice
-        </span>
-        <span className="flex items-center gap-1" title="Optional relationship">
-          <span className="w-2 h-2 rounded-full bg-foreground inline-block" /> Optional
-        </span>
-        <span className="flex items-center gap-1" title="Cardinality / multiplicity range">
-          <span className="font-mono text-[10px] px-1 rounded border border-border">0..*</span> Mult
-        </span>
-      </Panel>
-      </ReactFlow>
-    </div>
-  );
-};
-
-export default ViewSafetyCaseReleaseDiagram;
+export default SafetyCaseDiagram;

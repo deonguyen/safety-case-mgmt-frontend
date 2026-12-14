@@ -30,8 +30,8 @@ import { Button } from "@/src/components/ui/button";
 import {
   SafetyCaseDiagram,
   layoutSafetyCases,
-  SafetyCaseReportDiagramRef,
-} from "./safety-case-report-diagram";
+  SafetyCaseDiagramRef,
+} from "@/src/app/controls/safety-case-diagram";
 
 function getNextVersion(existingVersions: (string | undefined | null)[]): string {
   const validVersions = existingVersions
@@ -72,7 +72,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   const [error, setError] = useState<string | null>(null);
   const [existingReport, setExistingReport] = useState<SafetyCaseReportModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
-  const diagramRef = useRef<SafetyCaseReportDiagramRef>(null);
+  const diagramRef = useRef<SafetyCaseDiagramRef>(null);
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<SafetyCaseReportStatusModel[]>([]);
 
   // Form state

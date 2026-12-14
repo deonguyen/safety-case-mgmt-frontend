@@ -37,7 +37,7 @@ import {
   Calendar,
   ShieldCheck,
 } from "lucide-react";
-import { SafetyCaseReleaseDiagram } from "./safety-case-release-diagram";
+import { SafetyCaseDiagram } from "@/src/app/controls/safety-case-diagram";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
@@ -532,12 +532,12 @@ export default function CreateSafetyCaseReleaseClientPage() {
                     No safety case elements found for this report.
                   </div>
                 ) : (
-                  <SafetyCaseReleaseDiagram
+                  <SafetyCaseDiagram
                     key={`report-diagram-${selectedSafetyCaseReport.id}`}
-                    safetyCaseReportId={selectedSafetyCaseReport.id}
+                    safetyCases={safetyCaseReportNodes}
+                    layout={safetyCaseReportLayout}
                     projectId={projectId}
-                    safetyCaseReportNodes={safetyCaseReportNodes}
-                    safetyCaseReportLayout={safetyCaseReportLayout}
+                    readOnly={true}
                   // onNodeClick={(node) =>
                   //   setSelectedSafetyCaseReportNode((prev) => (prev?.id === node.id ? null : node))
                   // }
