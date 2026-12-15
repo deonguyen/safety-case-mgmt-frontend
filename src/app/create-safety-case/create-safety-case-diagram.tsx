@@ -1548,7 +1548,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
           const { positions, edges: loadedEdges } = parseSavedLayout(
             matched.layout,
           );
-          setLayoutRecord(matched);
+          setSavedSafetyCaseLayout(matched);
           setSavedPositions(positions);
           setSavedEdges(loadedEdges);
           if (showFeedback) {
@@ -1559,7 +1559,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
         } else {
           setSavedPositions(null);
           setSavedEdges(null);
-          setLayoutRecord(null);
+          setSavedSafetyCaseLayout(null);
           if (showFeedback) {
             setStatusMsg("No saved layout found");
             setTimeout(() => setStatusMsg(null), 2500);
@@ -1581,15 +1581,15 @@ export const CreateSafetyCaseDiagram = forwardRef<
   useEffect(() => {
     const { flowNodes, flowEdges } = layoutSafetyCases(
       safetyCases,
-      levels,
-      elements,
+      safetyCaseLevels,
+      gsnElements,
       savedPositions,
       savedEdges,
-      readyStatusIds,
+      readyForVerificationStatusIds,
       defeatedStatusIds,
       blockedStatusIds,
       verifiedStatusIds,
-      statuses,
+      safetyCaseStatuses,
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
@@ -1598,15 +1598,15 @@ export const CreateSafetyCaseDiagram = forwardRef<
     );
   }, [
     safetyCases,
-    levels,
-    elements,
+    safetyCaseLevels,
+    gsnElements,
     savedPositions,
     savedEdges,
-    readyStatusIds,
+    readyForVerificationStatusIds,
     defeatedStatusIds,
     blockedStatusIds,
     verifiedStatusIds,
-    statuses,
+    safetyCaseStatuses,
     setNodes,
     setEdges,
   ]);
@@ -1740,14 +1740,14 @@ export const CreateSafetyCaseDiagram = forwardRef<
       }
 
       // Check if layout record exists on backend to update or create
-      let activeRecord = layoutRecord;
+      let activeRecord = savedSafetyCaseLayout;
       if (activeRecord && activeRecord.id) {
         const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
           layout: layoutDataToSave as any,
           project_id: projectId,
         } as any);
         if (updateRes.success && updateRes.safetyCaseLayout) {
-          setLayoutRecord(updateRes.safetyCaseLayout);
+          setSavedSafetyCaseLayout(updateRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
         } else {
           setStatusMsg(updateRes.error || "Failed to update layout");
@@ -1759,7 +1759,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
           project_id: projectId,
         } as any);
         if (createRes.success && createRes.safetyCaseLayout) {
-          setLayoutRecord(createRes.safetyCaseLayout);
+          setSavedSafetyCaseLayout(createRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
         } else {
           setStatusMsg(createRes.error || "Failed to create layout");
@@ -1777,7 +1777,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     edges,
     safetyCaseLayout,
     onSaveLayout,
-    layoutRecord,
+    savedSafetyCaseLayout,
     projectId,
     userId,
   ]);
@@ -1793,8 +1793,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
     setStatusMsg("Resetting layout...");
 
     try {
-      let recordToDelete = layoutRecord;
-
+      let recordToDelete = savedSafetyCaseLayout;
+      
       if (recordToDelete && recordToDelete.id) {
         const deleteRes = await deleteSafetyCaseLayout(recordToDelete.id);
         if (!deleteRes.success) {
@@ -1804,7 +1804,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     } catch (err) {
       console.error("Failed to delete layout on backend:", err);
     } finally {
-      setLayoutRecord(null);
+      setSavedSafetyCaseLayout(null);
       setSavedPositions(null);
       setSavedEdges(null);
       const { flowNodes, flowEdges } = layoutSafetyCases(
@@ -1813,11 +1813,11 @@ export const CreateSafetyCaseDiagram = forwardRef<
         elements,
         null,
         null,
-        readyStatusIds,
+        readyForVerificationStatusIds,
         defeatedStatusIds,
         blockedStatusIds,
         verifiedStatusIds,
-        statuses,
+        safetyCaseStatuses,
       );
       setNodes(flowNodes);
       setEdges(flowEdges);
@@ -1826,16 +1826,16 @@ export const CreateSafetyCaseDiagram = forwardRef<
       setTimeout(() => setStatusMsg(null), 2500);
     }
   }, [
-    layoutRecord,
+    savedSafetyCaseLayout,
     safetyCaseLayout,
     safetyCases,
-    levels,
-    elements,
-    readyStatusIds,
+    safetyCaseLevels,
+    gsnElements,
+    readyForVerificationStatusIds,
     defeatedStatusIds,
     blockedStatusIds,
     verifiedStatusIds,
-    statuses,
+    safetyCaseStatuses,
     setNodes,
     setEdges,
   ]);
