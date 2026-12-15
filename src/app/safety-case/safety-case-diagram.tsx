@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -30,13 +31,15 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTrash } from "@fortawesome/free-solid-svg-icons";
-import { nodeTypes } from "@/src/app/controls/gsn-node";
+import { nodeTypes } from "@/src/app/controls/gsn-node-control";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { getGsnElements } from "@/src/services/gsn-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import {
   getSafetyCaseLayouts,
   createSafetyCaseLayout,
@@ -44,6 +47,7 @@ import {
   deleteSafetyCaseLayout,
 } from "@/src/services/safety-case-layout-service";
 import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { resolveStatusConfig } from "@/src/app/controls/safety-case-diagram-control";
 
 function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
@@ -58,7 +62,7 @@ export function parseSavedLayout(rawLayout: any): {
   positions: Record<string, { x: number; y: number }> | null;
   edges: Edge[] | null;
 } {
-  if (!rawLayout || typeof rawLayout !== "object") {
+  if (!rawLayout) {
     return { positions: null, edges: null };
   }
 
@@ -66,9 +70,16 @@ export function parseSavedLayout(rawLayout: any): {
   if (typeof parsed === "string") {
     try {
       parsed = JSON.parse(parsed);
+      if (typeof parsed === "string") {
+        parsed = JSON.parse(parsed);
+      }
     } catch {
       return { positions: null, edges: null };
     }
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return { positions: null, edges: null };
   }
 
   let edges: Edge[] | null = null;
@@ -106,18 +117,33 @@ export function isContextualElement(type: string): boolean {
   );
 }
 
-export function resolveNodeDecorators(node: SafetyCaseModel): {
+export function resolveNodeDecorators(
+  node: SafetyCaseModel,
+  readyStatusIds: Set<number> = new Set(),
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
+  verifiedStatusIds: Set<number> = new Set(),
+): {
   isUndeveloped: boolean;
   isUninstantiated: boolean;
   isDefeated: boolean;
   isBlocked: boolean;
+  isReadyForVerification: boolean;
+  isVerified: boolean;
 } {
   const name = node.name || "";
   const statement = node.statement || "";
   const combinedText = `${name} ${statement}`;
-  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${(node as any).status || ""}`.trim().toUpperCase();
+  const rawStatus = (node as any).status;
+  const statusObjCode =
+    typeof rawStatus === "object" && rawStatus !== null
+      ? (rawStatus.code || rawStatus.name || "")
+      : "";
+  const statusString = typeof rawStatus === "string" ? rawStatus : "";
+  const statusUpper = `${node.status_code || ""} ${(node as any).status_name || ""} ${statusObjCode} ${statusString}`.trim().toUpperCase();
 
   const isDefeated =
+    (node.status_id !== undefined && node.status_id !== null && defeatedStatusIds.has(Number(node.status_id))) ||
     Boolean((node as any).is_defeated) ||
     Boolean((node as any).defeated) ||
     statusUpper === "DEFEATED" ||
@@ -125,6 +151,7 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
     /\[defeated\]/i.test(combinedText);
 
   const isBlocked =
+    (node.status_id !== undefined && node.status_id !== null && blockedStatusIds.has(Number(node.status_id))) ||
     Boolean((node as any).is_blocked) ||
     Boolean((node as any).blocked) ||
     statusUpper === "BLOCKED" ||
@@ -146,11 +173,30 @@ export function resolveNodeDecorators(node: SafetyCaseModel): {
     /\[uninstantiated\]/i.test(combinedText) ||
     hasPlaceholders;
 
+  const isReadyForVerification =
+    (node.status_id !== undefined && node.status_id !== null && readyStatusIds.has(Number(node.status_id))) ||
+    Boolean((node as any).is_ready_for_verification) ||
+    Boolean((node as any).ready_for_verification) ||
+    statusUpper === "READY_FOR_VERIFICATION" ||
+    statusUpper === "READY FOR VERIFICATION" ||
+    (statusUpper.includes("READY") && statusUpper.includes("VERIF")) ||
+    /\[(?:ready-for-verification|ready_for_verification|ready-verification)\]/i.test(combinedText);
+
+  const isVerified =
+    (node.status_id !== undefined && node.status_id !== null && verifiedStatusIds.has(Number(node.status_id))) ||
+    Boolean((node as any).is_verified) ||
+    Boolean((node as any).verified) ||
+    statusUpper === "VERIFIED" ||
+    ((statusUpper.includes("VERIF") || statusUpper.includes("APPROV")) && !statusUpper.includes("READY")) ||
+    /\[(?:verified|approved)\]/i.test(combinedText);
+
   return {
     isUndeveloped,
     isUninstantiated,
     isDefeated,
     isBlocked,
+    isReadyForVerification,
+    isVerified,
   };
 }
 
@@ -208,35 +254,46 @@ function DecoratedGsnNode(props: any) {
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
   const isBlocked = Boolean(data?.isBlocked);
+  const isReadyForVerification = Boolean(data?.isReadyForVerification);
+  const isVerified = Boolean(data?.isVerified);
+  const isDimmed = Boolean(data?.isDimmed);
+
+  const statusConfig = resolveStatusConfig({
+    status: data?.status,
+    isDefeated,
+    isBlocked,
+    isReadyForVerification,
+    isVerified,
+  });
 
   return (
-    <div className="relative group">
+    <div
+      className={`relative group transition-all duration-200 rounded-lg ${
+        statusConfig?.glowShadow && !isDimmed ? statusConfig.glowShadow : ""
+      } ${
+        isDimmed
+          ? "opacity-40 blur-[1.5px] hover:blur-none hover:opacity-100"
+          : ""
+      }`}
+    >
       <OriginalGsnNode {...props} />
 
-      {/* Blocked Badge */}
-      {isBlocked && !isDefeated && (
+      {/* Status Highlight Badge without border box */}
+      {statusConfig && (
         <div
           className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
             data?.isDimmed ? "opacity-25" : "opacity-100"
           }`}
         >
-          <span className="flex items-center gap-1 bg-amber-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-amber-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            Blocked
-          </span>
-        </div>
-      )}
-
-      {/* Defeated Badge */}
-      {isDefeated && (
-        <div
-          className={`absolute -top-3 right-1 z-30 pointer-events-none select-none transition-opacity duration-200 ${
-            data?.isDimmed ? "opacity-25" : "opacity-100"
-          }`}
-        >
-          <span className="flex items-center gap-1 bg-red-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-md uppercase tracking-wider border border-red-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            Defeated
+          <span
+            className={`flex items-center gap-1.5 ${statusConfig.badgeBg} ${statusConfig.badgeText} text-[9px] font-bold px-2 py-0.5 rounded-full backdrop-blur-xs shadow-xs uppercase tracking-wider`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${statusConfig.dotColor} ${
+                statusConfig.pulse ? "animate-pulse" : ""
+              }`}
+            />
+            {statusConfig.label}
           </span>
         </div>
       )}
@@ -244,7 +301,9 @@ function DecoratedGsnNode(props: any) {
       {/* Defeated (v3 addition): Cross ('X') overlaid on the element */}
       {isDefeated && (
         <div
-          className="absolute inset-0 pointer-events-none z-30 flex items-center justify-center overflow-hidden"
+          className={`absolute inset-0 pointer-events-none z-30 flex items-center justify-center overflow-hidden ${
+            data?.isDimmed ? "opacity-25" : "opacity-100"
+          }`}
           title="Defeated: Dialectic challenge successfully refuted"
         >
           <svg className="w-full h-full p-1.5" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -256,7 +315,11 @@ function DecoratedGsnNode(props: any) {
 
       {/* Bottom Centered Decorators: Undeveloped, Uninstantiated, or Combined */}
       {(isUndeveloped || isUninstantiated) && (
-        <div className="absolute left-1/2 -bottom-4.5 -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none drop-shadow-xs">
+        <div
+          className={`absolute left-1/2 -bottom-4.5 -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none drop-shadow-xs ${
+            data?.isDimmed ? "opacity-25 blur-[1px]" : "opacity-100"
+          }`}
+        >
           {isUndeveloped && isUninstantiated ? (
             /* Combined Diamond & Triangle */
             <svg width="24" height="22" viewBox="0 0 24 22">
@@ -305,7 +368,6 @@ function DecoratedGsnNode(props: any) {
 }
 
 function GsnDecoratedEdge({
-  id,
   sourceX,
   sourceY,
   targetX,
@@ -570,6 +632,11 @@ export function layoutSafetyCases(
   elements: GsnElementModel[] = [],
   savedPositions?: Record<string, { x: number; y: number }> | null,
   savedEdges?: Edge[] | null,
+  readyStatusIds: Set<number> = new Set(),
+  defeatedStatusIds: Set<number> = new Set(),
+  blockedStatusIds: Set<number> = new Set(),
+  verifiedStatusIds: Set<number> = new Set(),
+  statuses: SafetyCaseStatusModel[] = [],
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -954,7 +1021,8 @@ export function layoutSafetyCases(
     const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
-    const { isUndeveloped, isUninstantiated, isDefeated, isBlocked } = resolveNodeDecorators(node);
+    const { isUndeveloped, isUninstantiated, isDefeated, isBlocked, isReadyForVerification, isVerified } =
+      resolveNodeDecorators(node, readyStatusIds, defeatedStatusIds, blockedStatusIds, verifiedStatusIds);
     const matchedLevel = effectiveLevels.find(
       (lvl) =>
         lvl.id === effectiveLevelId ||
@@ -982,6 +1050,16 @@ export function layoutSafetyCases(
         : node.name
       : node.code || `SC-${node.id}`;
 
+    const matchedStatus = statuses.find(
+      (s) => s.id === node.status_id || Number(s.id) === Number(node.status_id),
+    );
+    const resolvedStatus =
+      matchedStatus?.code ||
+      matchedStatus?.name ||
+      (node as any).status ||
+      node.status_code ||
+      (node as any).status_name;
+
     return {
       id: String(node.id),
       type: "gsnNode",
@@ -998,7 +1076,9 @@ export function layoutSafetyCases(
         isUninstantiated,
         isDefeated,
         isBlocked,
-        status: (node as any).status || node.status_code,
+        isReadyForVerification,
+        isVerified,
+        status: resolvedStatus,
       },
     };
   });
@@ -1119,6 +1199,7 @@ interface SafetyCaseDiagramProps {
   safetyCases: SafetyCaseModel[];
   levels?: SafetyCaseLevelModel[];
   elements?: GsnElementModel[];
+  statuses?: SafetyCaseStatusModel[];
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
   onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   storageKey?: string;
@@ -1135,6 +1216,10 @@ export interface SafetyCaseDiagramRef {
   saveLayout: () => Promise<void>;
   loadLayout: () => void;
   resetAutoLayout: () => Promise<void>;
+  getCurrentLayout: () => {
+    positions: Record<string, { x: number; y: number }>;
+    edges: Edge[];
+  };
 }
 
 export const SafetyCaseDiagram = forwardRef<
@@ -1145,6 +1230,7 @@ export const SafetyCaseDiagram = forwardRef<
     safetyCases,
     levels: propLevels,
     elements: propElements,
+    statuses: propStatuses,
     onNodeClick,
     onNodeContextMenu,
     storageKey = "safety_case_diagram_layout",
@@ -1159,6 +1245,7 @@ export const SafetyCaseDiagram = forwardRef<
   const effectiveProjectId = propProjectId ?? contextProjectId;
   const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
   const [elements, setElements] = useState<GsnElementModel[]>(propElements || []);
+  const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>(propStatuses || []);
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [savedPositions, setSavedPositions] = useState<Record<
@@ -1225,10 +1312,64 @@ export const SafetyCaseDiagram = forwardRef<
   }, [propElements]);
 
   useEffect(() => {
+    if (propStatuses && propStatuses.length > 0) {
+      setStatuses(propStatuses);
+      return;
+    }
+    let isMounted = true;
+    getSafetyCaseStatuses()
+      .then((res) => {
+        if (isMounted && res.safetyCaseStatuses) {
+          setStatuses(res.safetyCaseStatuses);
+        }
+      })
+      .catch((err) => console.error("Failed to load statuses:", err));
+    return () => {
+      isMounted = false;
+    };
+  }, [propStatuses]);
+
+  const { readyStatusIds, defeatedStatusIds, blockedStatusIds, verifiedStatusIds } = useMemo(() => {
+    const ready = new Set<number>();
+    const defeated = new Set<number>();
+    const blocked = new Set<number>();
+    const verified = new Set<number>();
+    statuses.forEach((s) => {
+      const code = (s.code || "").toUpperCase();
+      const name = (s.name || "").toUpperCase();
+      const id = Number(s.id);
+      if (code.includes("READY") || name.includes("READY")) {
+        ready.add(id);
+      }
+      if (code.includes("DEFEAT") || name.includes("DEFEAT")) {
+        defeated.add(id);
+      }
+      if (code.includes("BLOCK") || name.includes("BLOCK")) {
+        blocked.add(id);
+      }
+      if (
+        code === "VERIFIED" ||
+        name === "VERIFIED" ||
+        ((code.includes("VERIF") || name.includes("VERIF")) &&
+          !code.includes("READY") &&
+          !name.includes("READY"))
+      ) {
+        verified.add(id);
+      }
+    });
+    return {
+      readyStatusIds: ready,
+      defeatedStatusIds: defeated,
+      blockedStatusIds: blocked,
+      verifiedStatusIds: verified,
+    };
+  }, [statuses]);
+
+  useEffect(() => {
     if (!edgeMenu) return;
 
     const handleClickOutside = (e: MouseEvent) => {
-      if (edgeMenuRef.current && edgeMenuRef.current.contains(e.target as globalThis.Node)) {
+      if (edgeMenuRef.current && edgeMenuRef.current.contains(e.target as unknown as HTMLElement)) {
         return;
       }
       setEdgeMenu(null);
@@ -1313,13 +1454,31 @@ export const SafetyCaseDiagram = forwardRef<
       elements,
       savedPositions,
       savedEdges,
+      readyStatusIds,
+      defeatedStatusIds,
+      blockedStatusIds,
+      verifiedStatusIds,
+      statuses,
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
     setSelectedNodeId((curr) =>
       curr && flowNodes.some((n) => n.id === curr) ? curr : null,
     );
-  }, [safetyCases, levels, elements, savedPositions, savedEdges, setNodes, setEdges]);
+  }, [
+    safetyCases,
+    levels,
+    elements,
+    savedPositions,
+    savedEdges,
+    readyStatusIds,
+    defeatedStatusIds,
+    blockedStatusIds,
+    verifiedStatusIds,
+    statuses,
+    setNodes,
+    setEdges,
+  ]);
 
   useEffect(() => {
     if (!selectedNodeId) {
@@ -1537,6 +1696,11 @@ export const SafetyCaseDiagram = forwardRef<
         elements,
         null,
         null,
+        readyStatusIds,
+        defeatedStatusIds,
+        blockedStatusIds,
+        verifiedStatusIds,
+        statuses,
       );
       setNodes(flowNodes);
       setEdges(flowEdges);
@@ -1551,6 +1715,11 @@ export const SafetyCaseDiagram = forwardRef<
     safetyCases,
     levels,
     elements,
+    readyStatusIds,
+    defeatedStatusIds,
+    blockedStatusIds,
+    verifiedStatusIds,
+    statuses,
     setNodes,
     setEdges,
   ]);
@@ -1561,8 +1730,15 @@ export const SafetyCaseDiagram = forwardRef<
       saveLayout: handleSaveLayout,
       loadLayout: handleLoadLayout,
       resetAutoLayout: handleResetAutoLayout,
+      getCurrentLayout: () => {
+        const currentPositions: Record<string, { x: number; y: number }> = {};
+        nodes.forEach((n) => {
+          if (n?.position) currentPositions[n.id] = { ...n.position };
+        });
+        return { positions: currentPositions, edges };
+      },
     }),
-    [handleSaveLayout, handleLoadLayout, handleResetAutoLayout],
+    [handleSaveLayout, handleLoadLayout, handleResetAutoLayout, nodes, edges],
   );
 
   const onConnect = useCallback(
@@ -1889,26 +2065,23 @@ export const SafetyCaseDiagram = forwardRef<
           </>
         )}
         <span className="h-3 w-px bg-border inline-block" />
-        <span className="flex items-center gap-1" title="Branch is incomplete">
-          <svg width="10" height="10" viewBox="0 0 18 18"><polygon points="9,1 17,9 9,17 1,9" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Undeveloped
+        <span className="flex items-center gap-1.5" title="Dialectic challenge refuted">
+          <span className="w-2 h-2 rounded-full bg-red-500 inline-block" /> Defeated
         </span>
-        <span className="flex items-center gap-1" title="Contains abstract placeholders {...}">
-          <svg width="10" height="9" viewBox="0 0 18 16"><polygon points="9,1 17,15 1,15" fill="none" stroke="currentColor" strokeWidth="2.5" /></svg> Uninstantiated
-        </span>
-        <span className="flex items-center gap-1" title="Dialectic challenge refuted">
-          <span className="text-red-500 font-black text-xs leading-none">✕</span> Defeated
-        </span>
-        <span className="flex items-center gap-1" title="Node has blocking comments">
+        <span className="flex items-center gap-1.5" title="Node has blocking comments">
           <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Blocked
         </span>
-        <span className="flex items-center gap-1" title="Choice branch selection">
-          <svg width="10" height="10" viewBox="0 0 12 12"><polygon points="6,1 11,6 6,11 1,6" fill="currentColor" /></svg> Choice
+        <span className="flex items-center gap-1.5" title="Node is ready for verification">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Ready
         </span>
-        <span className="flex items-center gap-1" title="Optional relationship">
-          <span className="w-2 h-2 rounded-full bg-foreground inline-block" /> Optional
+        <span className="flex items-center gap-1.5" title="Node is verified">
+          <span className="w-2 h-2 rounded-full bg-teal-500 inline-block" /> Verified
         </span>
-        <span className="flex items-center gap-1" title="Cardinality / multiplicity range">
-          <span className="font-mono text-[10px] px-1 rounded border border-border">0..*</span> Mult
+        <span className="flex items-center gap-1.5" title="Node is in progress">
+          <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" /> In Progress
+        </span>
+        <span className="flex items-center gap-1.5" title="Node is draft">
+          <span className="w-2 h-2 rounded-full bg-slate-400 inline-block" /> Draft
         </span>
       </Panel>
       {statusMsg && (

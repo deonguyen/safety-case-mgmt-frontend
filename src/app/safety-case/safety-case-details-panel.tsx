@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import {
@@ -13,12 +13,9 @@ import {
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCircleInfo,
-  faComment,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
-import { SafetyCaseCommentModel } from "@/src/types/safety-case-comment-model";
-import { getSafetyCaseComments } from "@/src/services/safety-case-comment-service";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
@@ -72,6 +69,39 @@ export function SafetyCaseDetailsPanel({
       name.includes("READY")
     );
   });
+
+  const isReadOnlyStatus = useMemo(() => {
+    const matched = statuses.find((s) => s.id === node.status_id);
+    const code = (matched?.code || node.status_code || "").toUpperCase();
+    const name = (matched?.name || (node as any).status_name || "").toUpperCase();
+    const rawStatus = (
+      typeof (node as any).status === "string"
+        ? (node as any).status
+        : (node as any).status?.code || (node as any).status?.name || ""
+    ).toUpperCase();
+
+    const isReady =
+      code === "READY_FOR_VERIFICATION" ||
+      name === "READY_FOR_VERIFICATION" ||
+      name === "READY FOR VERIFICATION" ||
+      (code.includes("READY") && code.includes("VERIF")) ||
+      (name.includes("READY") && name.includes("VERIF")) ||
+      Boolean((node as any).is_ready_for_verification) ||
+      Boolean((node as any).ready_for_verification) ||
+      rawStatus.includes("READY");
+
+    const isVerified =
+      code === "VERIFIED" ||
+      name === "VERIFIED" ||
+      ((code.includes("VERIF") || name.includes("VERIF")) &&
+        !code.includes("READY") &&
+        !name.includes("READY")) ||
+      Boolean((node as any).is_verified) ||
+      Boolean((node as any).verified) ||
+      rawStatus === "VERIFIED";
+
+    return isReady || isVerified;
+  }, [node, statuses]);
   useEffect(() => {
     let isMounted = true;
     getSafetyCaseStatuses()
@@ -101,6 +131,7 @@ export function SafetyCaseDetailsPanel({
   const isTopGoal = (node.code || "").trim().toUpperCase() === "G0";
 
   const handleSave = async () => {
+    if (isReadOnlyStatus) return;
     const trimmedTitle = detailName.trim();
     if (!trimmedTitle) {
       setDetailError("Title is required.");
@@ -144,6 +175,7 @@ export function SafetyCaseDetailsPanel({
   };
 
   const handleReadyForVerification = async () => {
+    if (isReadOnlyStatus) return;
     const trimmedTitle = detailName.trim();
     if (!trimmedTitle) {
       setDetailError("Title is required.");
@@ -230,6 +262,11 @@ export function SafetyCaseDetailsPanel({
             {detailError}
           </div>
         )}
+        {isReadOnlyStatus && (
+          <div className="p-2 text-xs font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded">
+            This node is in a verification or verified state and cannot be edited.
+          </div>
+        )}
 
         <div className="space-y-1">
           <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
@@ -238,6 +275,7 @@ export function SafetyCaseDetailsPanel({
           <Input
             value={detailCode}
             onChange={(e) => setDetailCode(e.target.value)}
+            disabled={isReadOnlyStatus || isSavingDetail}
             placeholder="e.g. G1_1"
             className="h-[34px] text-xs font-mono font-semibold"
           />
@@ -249,6 +287,7 @@ export function SafetyCaseDetailsPanel({
           </label>
           <Select
             value={detailStatusId?.toString()}
+            disabled={isReadOnlyStatus || isSavingDetail}
             onValueChange={(val) => setDetailStatusId(Number(val))}
           >
             <SelectTrigger className="h-[34px] text-xs bg-muted/30 border">
@@ -276,6 +315,7 @@ export function SafetyCaseDetailsPanel({
           <Input
             value={detailName}
             onChange={(e) => setDetailName(e.target.value)}
+            disabled={isReadOnlyStatus || isSavingDetail}
             placeholder="Safety Case Title"
             className="text-xs"
           />
@@ -290,7 +330,8 @@ export function SafetyCaseDetailsPanel({
             onChange={(e) => setDetailDescription(e.target.value)}
             placeholder="Statement or description"
             rows={4}
-            className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none"
+            disabled={isReadOnlyStatus || isSavingDetail}
+            className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none disabled:cursor-not-allowed disabled:opacity-50"
           />
         </div>
 
@@ -298,7 +339,11 @@ export function SafetyCaseDetailsPanel({
           <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
             Level (Pillar)
           </label>
-          <Select value={detailLevelId?.toString()} onValueChange={(val) => setDetailLevelId(Number(val))}>
+          <Select
+            value={detailLevelId?.toString()}
+            onValueChange={(val) => setDetailLevelId(Number(val))}
+            disabled={isReadOnlyStatus || isSavingDetail}
+          >
             <SelectTrigger className="h-[34px] text-xs bg-background border">
               <SelectValue placeholder="Select Level" />
             </SelectTrigger>
@@ -320,7 +365,7 @@ export function SafetyCaseDetailsPanel({
           <Select
             value={detailParentId?.toString() || "none"}
             onValueChange={(val) => setDetailParentId(Number(val))}
-            disabled={isTopGoal}
+            disabled={isTopGoal || isReadOnlyStatus || isSavingDetail}
           >
             <SelectTrigger className="h-[34px] text-xs bg-background border">
               <SelectValue placeholder="Select Parent" />
@@ -344,7 +389,11 @@ export function SafetyCaseDetailsPanel({
           variant="secondary"
           size="sm"
           onClick={handleReadyForVerification}
-          disabled={detailStatusId === readyForVerificationStatus?.id || isSavingDetail}
+          disabled={
+            isReadOnlyStatus ||
+            detailStatusId === readyForVerificationStatus?.id ||
+            isSavingDetail
+          }
           title="Submit this node for verification review"
         >
           Ready for Verification
@@ -358,7 +407,11 @@ export function SafetyCaseDetailsPanel({
           >
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={isSavingDetail}>
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={isReadOnlyStatus || isSavingDetail}
+          >
             {isSavingDetail ? "Saving..." : "Save"}
           </Button>
         </div>

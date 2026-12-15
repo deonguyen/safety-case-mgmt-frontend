@@ -28,10 +28,10 @@ import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
 import {
-  SafetyCaseDiagram,
+  SafetyCaseDiagramControl,
   layoutSafetyCases,
-  SafetyCaseReportDiagramRef,
-} from "./safety-case-report-diagram";
+  SafetyCaseDiagramControlRef,
+} from "@/src/app/controls/safety-case-diagram-control";
 
 function getNextVersion(existingVersions: (string | undefined | null)[]): string {
   const validVersions = existingVersions
@@ -72,7 +72,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
   const [error, setError] = useState<string | null>(null);
   const [existingReport, setExistingReport] = useState<SafetyCaseReportModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
-  const diagramRef = useRef<SafetyCaseReportDiagramRef>(null);
+  const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<SafetyCaseReportStatusModel[]>([]);
 
   // Form state
@@ -598,7 +598,7 @@ export default function CreateSafetyCaseReviewReportClientPage() {
               Please select a project to view the safety case diagram.
             </div>
           ) : (
-            <SafetyCaseDiagram
+            <SafetyCaseDiagramControl
               ref={diagramRef}
               safetyCases={safetyCases}
               projectId={projectId}

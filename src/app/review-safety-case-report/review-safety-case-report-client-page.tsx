@@ -28,7 +28,7 @@ import {
   XCircle,
   Trash2,
 } from "lucide-react";
-import { ReviewSafetyCaseReportDiagram } from "./review-safety-case-report-diagram";
+import { SafetyCaseDiagramControl } from "@/src/app/controls/safety-case-diagram-control";
 import { SafetyCaseReportNodeDetailsPanel } from "./safety-case-report-node-details-panel";
 import { SafetyCaseReportsListPanel } from "./safety-case-reports-list-panel";
 import {
@@ -592,12 +592,12 @@ export default function ReviewSafetyCaseReportClientPage() {
                     No safety case elements found for this report.
                   </div>
                 ) : (
-                  <ReviewSafetyCaseReportDiagram
+                  <SafetyCaseDiagramControl
                     key={`report-diagram-${selectedSafetyCaseReport.id}`}
-                    safetyCaseReportId={selectedSafetyCaseReport.id}
+                    safetyCases={safetyCaseReportNodes}
+                    layout={safetyCaseReportLayout}
                     projectId={projectId}
-                    safetyCaseReportNodes={safetyCaseReportNodes}
-                    safetyCaseReportLayout={safetyCaseReportLayout}
+                    readOnly={true}
                     onNodeClick={(node) =>
                       setSelectedNode((prev) => (prev?.id === node.id ? null : node))
                     }
