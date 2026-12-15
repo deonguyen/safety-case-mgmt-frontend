@@ -187,8 +187,8 @@ export default function ReviewSafetyCaseReportClientPage() {
           setSafetyCaseReportNodes([]);
         }
 
-        if (resLayout.success && resLayout.safetyCaseLayout) {
-          setSafetyCaseReportLayout(resLayout.safetyCaseLayout);
+        if (resLayout.success && resLayout.safetyCaseReportLayout) {
+          setSafetyCaseReportLayout(resLayout.safetyCaseReportLayout);
         } else {
           setSafetyCaseReportLayout(undefined);
         }
@@ -419,7 +419,7 @@ export default function ReviewSafetyCaseReportClientPage() {
           selectedSafetyCaseReport.id,
           projectId,
         );
-        const layout = layoutRes?.safetyCaseLayout || null;
+        const layout = layoutRes?.safetyCaseReportLayout || null;
         if (layout) {
           deleteSafetyCaseReportLayout(layout.id);
         }

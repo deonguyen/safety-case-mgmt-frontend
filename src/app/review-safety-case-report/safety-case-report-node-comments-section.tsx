@@ -249,11 +249,11 @@ export function SafetyCaseReportNodeCommentsSection({
       } else {
         const hasUnresolvedDefeat = unresolvedComments.some((c) => {
           const cTypeId =
-            c.comment_type_id ??
-            (typeof c.comment_type === "object" ? (c.comment_type as any)?.id : undefined);
+            c.type_id ??
+            (typeof c.type_id === "object" ? (c.type_id as any)?.id : undefined);
           const selectedType = commentTypes.find((t) => t.id === cTypeId);
           const typeText = `${selectedType?.name || ""} ${selectedType?.code || ""} ${
-            typeof c.comment_type === "string" ? c.comment_type : ""
+            typeof c.type_id === "string" ? c.type_id : ""
           }`.toLowerCase();
           return typeText.includes("defeat");
         });
@@ -429,14 +429,17 @@ export function SafetyCaseReportNodeCommentsSection({
       ) : (
         <div className="divide-y divide-dashed divide-border">
           {comments.map((comment, index) => {
+            const authorFullName = [comment.author_firstname, comment.author_lastname]
+              .filter(Boolean)
+              .join(" ");
             const author =
-              comment.author_name ||
-              comment.created_by ||
-              (comment.user
-                ? [comment.user.first_name, comment.user.last_name].filter(Boolean).join(" ") ||
-                  comment.user.email
-                : undefined) ||
+              authorFullName ||
               comment.author_email ||
+              (comment as any).author_name ||
+              ((comment as any).user
+                ? [(comment as any).user.first_name, (comment as any).user.last_name].filter(Boolean).join(" ") ||
+                  (comment as any).user.email
+                : undefined) ||
               "Reviewer";
 
             const rawDate = comment.created_time || comment.created_at || comment.updated_time;
@@ -453,22 +456,24 @@ export function SafetyCaseReportNodeCommentsSection({
                   });
                 }
               } catch {
-                formattedDate = rawDate;
+                //formattedDate = rawDate;
               }
             }
 
             const commentText =
-              comment.comment || comment.statement || (comment as any).content || "";
+              comment.comment || (comment as any).content || "";
             const isResolved = Boolean(
               comment.is_resolved || (comment as any).resolved,
             );
 
             const commentTypeLabel =
-              (typeof comment.comment_type === "object"
-                ? comment.comment_type?.name || comment.comment_type?.code
-                : comment.comment_type) ||
-              commentTypes.find((t) => t.id === comment.comment_type_id)?.name ||
-              commentTypes.find((t) => t.id === comment.comment_type_id)?.code;
+              comment.type?.name ||
+              comment.type?.code ||
+              (typeof (comment as any).comment_type === "object"
+                ? (comment as any).comment_type?.name || (comment as any).comment_type?.code
+                : (comment as any).comment_type) ||
+              commentTypes.find((t) => t.id === (comment.type_id ?? (comment as any).comment_type_id))?.name ||
+              commentTypes.find((t) => t.id === (comment.type_id ?? (comment as any).comment_type_id))?.code;
 
             return (
               <div
@@ -486,7 +491,7 @@ export function SafetyCaseReportNodeCommentsSection({
                       </span>
                     )}
                     <User className="size-3 text-muted-foreground shrink-0" />
-                    <span className="truncate">{author}</span>
+                    <span className="truncate" title={comment.author_email || author}>{author}</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {commentTypeLabel && (
