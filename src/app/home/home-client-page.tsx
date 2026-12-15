@@ -30,7 +30,9 @@ export default function HomeClientPage() {
   const { projectId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
-  const [selectedInitialType, setSelectedInitialType] = useState<string | null>(null);
+  const [selectedInitialType, setSelectedInitialType] = useState<string | null>(
+    null,
+  );
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
   const [safetyCaseLevels, setSafetyCaseLevels] = useState<
     SafetyCaseLevelModel[]
@@ -45,7 +47,9 @@ export default function HomeClientPage() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editStatus, setEditStatus] = useState<string>("IN PROGRESS");
-  const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(null);
+  const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(
+    null,
+  );
   const [selectedDetailNode, setSelectedDetailNode] =
     useState<SafetyCaseModel | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
@@ -122,7 +126,10 @@ export default function HomeClientPage() {
     });
   }
 
-  const handleContextAddInContextOf = (node: SafetyCaseModel, type: string = "context") => {
+  const handleContextAddInContextOf = (
+    node: SafetyCaseModel,
+    type: string = "context",
+  ) => {
     setSelectedParentId(node.id);
     setSelectedDetailNode(null);
     setSelectedInitialType(type);
@@ -139,27 +146,31 @@ export default function HomeClientPage() {
     setContextMenu(null);
   };
 
-  const handleContextEditNode = (node: SafetyCaseModel) => {
-    setEditingNode(node);
-    setEditName(node.name || "");
-    setEditDescription(node.statement || "");
-    setEditStatus(node.status_code || "UNDEVELOPED");
-    setContextMenu(null);
-  };
-
   const handleSaveEditNode = () => {
     if (!editingNode) return;
     setSafetyCases((prev) => {
       const updatedList = prev.map((sc) =>
         sc.id === editingNode.id
-          ? { ...sc, name: editName, statement: editDescription, status: editStatus }
+          ? {
+              ...sc,
+              name: editName,
+              statement: editDescription,
+              status: editStatus,
+            }
           : sc,
       );
       return updatedList;
     });
     if (selectedDetailNode?.id === editingNode.id) {
       setSelectedDetailNode((prev) =>
-        prev ? { ...prev, name: editName, statement: editDescription, status: editStatus } : null,
+        prev
+          ? {
+              ...prev,
+              name: editName,
+              statement: editDescription,
+              status: editStatus,
+            }
+          : null,
       );
     }
     setEditingNode(null);
@@ -174,34 +185,6 @@ export default function HomeClientPage() {
 
   const handleCancelDetail = () => {
     setSelectedDetailNode(null);
-  };
-
-  const handleContextAddComment = (node: SafetyCaseModel) => {
-    setContextMenu(null);
-    setIsAddFormOpen(false);
-    setSelectedDetailNode(null);
-    setIsCommentAutoFocus(true);
-    setViewingCommentNode(node);
-  };
-
-  const handleContextViewComment = (node: SafetyCaseModel) => {
-    setIsAddFormOpen(false);
-    setSelectedDetailNode(null);
-    setContextMenu(null);
-    setIsCommentAutoFocus(false);
-    setViewingCommentNode(node);
-  };
-
-  const handleNodeStatusBlocked = (nodeId: number, newStatus: string = "BLOCKED") => {
-    setSafetyCases((prev) =>
-      prev.map((sc) => (sc.id === nodeId ? { ...sc, status: newStatus } : sc)),
-    );
-    setViewingCommentNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
-    );
-    setSelectedDetailNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
-    );
   };
 
   const handleContextDeleteNode = (node: SafetyCaseModel) => {
@@ -295,9 +278,12 @@ export default function HomeClientPage() {
           {!projectId ? (
             <div className="flex h-full w-full items-center justify-center">
               <div className="text-center space-y-1">
-                <p className="text-sm font-semibold text-foreground">No Project Selected</p>
+                <p className="text-sm font-semibold text-foreground">
+                  No Project Selected
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Please select a project from the top menu to view or create safety cases.
+                  Please select a project from the top menu to view or create
+                  safety cases.
                 </p>
               </div>
             </div>
@@ -314,11 +300,11 @@ export default function HomeClientPage() {
             <CreateSafetyCaseDiagram
               ref={diagramRef}
               safetyCases={safetyCases}
-              levels={safetyCaseLevels}
+              safetyCaseLevels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
               onNodeContextMenu={handleNodeContextMenu}
-              projectId={Number(projectId)}
-              storageKey={`safety_case_diagram_layout_${projectId}`}
+              gsnElements={[]}
+              safetyCaseStatuses={[]}
             />
           )}
         </div>

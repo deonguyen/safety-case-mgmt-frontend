@@ -77,7 +77,10 @@ export async function getSafetyCaseLayouts(
 /**
  * Fetches a single safety case layout by ID.
  */
-export async function getSafetyCaseLayoutById(id: number): Promise<{
+export async function getSafetyCaseLayoutByUserId(
+  projectId: number,
+  userId: number,
+): Promise<{
   safetyCaseLayout?: SafetyCaseLayoutModel;
   error?: string;
   status?: number;
@@ -90,8 +93,12 @@ export async function getSafetyCaseLayoutById(id: number): Promise<{
   }
 
   try {
+    const params = new URLSearchParams();
+    if (projectId) params.append("project_id", String(projectId));
+    if (userId) params.append("user_id", String(userId));
+    const queryString = params.toString() ? `?${params.toString()}` : "";
     const response = await fetch(
-      `${DJANGO_API_HOST}/safetycaselayouts/${id}/`,
+      `${DJANGO_API_HOST}/safetycaselayouts/${queryString}`,
       {
         method: "GET",
         headers: {
