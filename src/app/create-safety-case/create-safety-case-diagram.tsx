@@ -1745,6 +1745,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
         const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
           layout: layoutDataToSave as any,
           project_id: projectId,
+          name: `update-safety-case-layout-user-${userId}`,
         } as any);
         if (updateRes.success && updateRes.safetyCaseLayout) {
           setSavedSafetyCaseLayout(updateRes.safetyCaseLayout);
@@ -1754,7 +1755,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
         }
       } else {
         const createRes = await createSafetyCaseLayout({
-          name: `create-safety-case-layout-${userId}`,
+          name: `create-safety-case-layout-user-${userId}`,
           layout: layoutDataToSave as any,
           project_id: projectId,
         } as any);
