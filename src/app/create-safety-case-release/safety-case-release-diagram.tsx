@@ -7,14 +7,14 @@ import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
 import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
 import {
-  SafetyCaseDiagram,
+  SafetyCaseDiagramControl,
   parseSavedLayout,
   isContextualElement,
   resolveNodeDecorators,
   resolveEdgeAnnotations,
   layoutSafetyCases,
   mapPillarColumns,
-} from "@/src/app/controls/safety-case-diagram";
+} from "@/src/app/controls/safety-case-diagram-control";
 
 export {
   parseSavedLayout,
@@ -47,7 +47,7 @@ export const SafetyCaseReleaseDiagram = ({
   onNodeClick,
 }: SafetyCaseReleaseDiagramProps) => {
   return (
-    <SafetyCaseDiagram
+    <SafetyCaseDiagramControl
       safetyCases={safetyCaseReportNodes}
       layout={safetyCaseReportLayout}
       projectId={projectId}

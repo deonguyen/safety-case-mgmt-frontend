@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
 import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
-import { SafetyCaseDiagram } from "@/src/app/controls/safety-case-diagram";
+import { SafetyCaseDiagramControl } from "@/src/app/controls/safety-case-diagram-control";
 
 export default function ViewSafetyCaseReleaseClientPage() {
   const { projectId } = useUserSettingContext();
@@ -206,7 +206,7 @@ export default function ViewSafetyCaseReleaseClientPage() {
                     No safety case elements found for this release.
                   </div>
                 ) : (
-                  <SafetyCaseDiagram
+                  <SafetyCaseDiagramControl
                     key={`release-diagram-${selectedSafetyCaseRelease.id}`}
                     safetyCases={safetyCaseReleaseNodes}
                     layout={safetyCaseReleaseLayout}

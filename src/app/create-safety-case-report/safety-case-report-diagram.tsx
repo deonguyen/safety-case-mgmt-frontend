@@ -2,16 +2,16 @@
 
 import { forwardRef } from "react";
 import {
-  SafetyCaseDiagram as BaseSafetyCaseDiagram,
-  SafetyCaseDiagramProps,
-  SafetyCaseDiagramRef,
+  SafetyCaseDiagramControl as BaseSafetyCaseDiagram,
+  SafetyCaseDiagramControlProps,
+  SafetyCaseDiagramControlRef,
   parseSavedLayout,
   isContextualElement,
   resolveNodeDecorators,
   resolveEdgeAnnotations,
   layoutSafetyCases,
   mapPillarColumns,
-} from "@/src/app/controls/safety-case-diagram";
+} from "@/src/app/controls/safety-case-diagram-control";
 
 export {
   parseSavedLayout,
@@ -22,8 +22,8 @@ export {
   mapPillarColumns,
 };
 
-export type SafetyCaseReportDiagramRef = SafetyCaseDiagramRef;
-export type SafetyCaseReportDiagramProps = SafetyCaseDiagramProps;
+export type SafetyCaseReportDiagramRef = SafetyCaseDiagramControlRef;
+export type SafetyCaseReportDiagramProps = SafetyCaseDiagramControlProps;
 
 export const SafetyCaseReportDiagram = forwardRef<
   SafetyCaseReportDiagramRef,
