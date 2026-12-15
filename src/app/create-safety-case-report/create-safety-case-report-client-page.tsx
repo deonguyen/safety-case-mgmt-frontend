@@ -64,7 +64,7 @@ function getNextVersion(existingVersions: (string | undefined | null)[]): string
   return nextParts.join(".");
 }
 
-export default function CreateSafetyCaseReviewReportClientPage() {
+export default function CreateSafetyCaseReportClientPage() {
   const { projectId, userSetting } = useUserSettingContext();
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
   const [allReports, setAllReports] = useState<SafetyCaseReportModel[]>([]);

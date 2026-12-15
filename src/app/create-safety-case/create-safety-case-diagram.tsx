@@ -31,7 +31,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTrash } from "@fortawesome/free-solid-svg-icons";
-import { nodeTypes } from "@/src/app/controls/gsn-node-control";
+import { nodeTypes } from "@/src/app/controls/diagram/gsn-node-control";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
@@ -268,9 +268,7 @@ function DecoratedGsnNode(props: any) {
 
   return (
     <div
-      className={`relative group transition-all duration-200 rounded-lg ${
-        statusConfig?.glowShadow && !isDimmed ? statusConfig.glowShadow : ""
-      } ${
+      className={`relative group transition-all duration-200 ${
         isDimmed
           ? "opacity-40 blur-[1.5px] hover:blur-none hover:opacity-100"
           : ""
@@ -1195,7 +1193,7 @@ export function layoutSafetyCases(
   return { flowNodes, flowEdges: resolvedEdges };
 }
 
-interface SafetyCaseDiagramProps {
+interface CreateSafetyCaseDiagramProps {
   safetyCases: SafetyCaseModel[];
   levels?: SafetyCaseLevelModel[];
   elements?: GsnElementModel[];
@@ -1212,7 +1210,7 @@ interface SafetyCaseDiagramProps {
   onEdgesDelete?: (edges: Edge[]) => void;
 }
 
-export interface SafetyCaseDiagramRef {
+export interface CreateSafetyCaseDiagramRef {
   saveLayout: () => Promise<void>;
   loadLayout: () => void;
   resetAutoLayout: () => Promise<void>;
@@ -1222,10 +1220,10 @@ export interface SafetyCaseDiagramRef {
   };
 }
 
-export const SafetyCaseDiagram = forwardRef<
-  SafetyCaseDiagramRef,
-  SafetyCaseDiagramProps
->(function SafetyCaseDiagram(
+export const CreateSafetyCaseDiagram = forwardRef<
+  CreateSafetyCaseDiagramRef,
+  CreateSafetyCaseDiagramProps
+>(function CreateSafetyCaseDiagram(
   {
     safetyCases,
     levels: propLevels,

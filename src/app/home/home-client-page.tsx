@@ -18,11 +18,11 @@ import {
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { AddSafetyCaseModal } from "../create-safety-case/add-safety-case-modal";
 import {
-  SafetyCaseDiagram,
-  SafetyCaseDiagramRef,
+  CreateSafetyCaseDiagram,
+  CreateSafetyCaseDiagramRef,
 } from "../create-safety-case/create-safety-case-diagram";
 import { SafetyCaseDetailsPanel } from "../create-safety-case/safety-case-details-panel";
-import { SafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
+import { CreateSafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
 import { SafetyCaseDeleteModal } from "../create-safety-case/safety-case-delete-modal";
 import { SafetyCaseTopGoalWarningModal } from "../create-safety-case/safety-case-top-goal-warning-modal";
 
@@ -52,7 +52,7 @@ export default function HomeClientPage() {
   const [viewingCommentNode, setViewingCommentNode] =
     useState<SafetyCaseModel | null>(null);
   const [isCommentAutoFocus, setIsCommentAutoFocus] = useState(false);
-  const diagramRef = useRef<SafetyCaseDiagramRef>(null);
+  const diagramRef = useRef<CreateSafetyCaseDiagramRef>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -311,7 +311,7 @@ export default function HomeClientPage() {
               </div>
             </div>
           ) : (
-            <SafetyCaseDiagram
+            <CreateSafetyCaseDiagram
               ref={diagramRef}
               safetyCases={safetyCases}
               levels={safetyCaseLevels}
@@ -351,7 +351,7 @@ export default function HomeClientPage() {
       </div>
 
       {contextMenu && (
-        <SafetyCaseContextMenu
+        <CreateSafetyCaseContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           node={contextMenu.node}
