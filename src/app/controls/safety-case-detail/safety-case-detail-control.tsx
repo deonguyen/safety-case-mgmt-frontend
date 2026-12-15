@@ -29,12 +29,12 @@ import { SafetyCaseCommentControl } from "./safety-case-comment-control";
 export interface SafetyCaseDetailControlProps {
   node: SafetyCaseModel;
   safetyCases?: SafetyCaseModel[];
-  levels?: SafetyCaseLevelModel[];
-  statuses?: SafetyCaseStatusModel[];
-  elements?: GsnElementModel[];
-  projectId?: number;
-  readOnly?: boolean;
-  showComments?: boolean;
+  safetyCaseLevels?: SafetyCaseLevelModel[];
+  safetyCaseStatuses?: SafetyCaseStatusModel[];
+  gsnElements?: GsnElementModel[];
+  projectId: number;
+  readOnly: boolean;
+  showComments: boolean;
   onClose?: () => void;
   onSave?: (updatedNode: SafetyCaseModel) => void | Promise<void>;
   onDelete?: (node: SafetyCaseModel) => void;
@@ -44,9 +44,9 @@ export interface SafetyCaseDetailControlProps {
 export function SafetyCaseDetailControl({
   node,
   safetyCases = [],
-  levels = [],
-  statuses = [],
-  elements = [],
+  safetyCaseLevels = [],
+  safetyCaseStatuses = [],
+  gsnElements = [],
   projectId,
   readOnly = false,
   showComments = true,
@@ -59,17 +59,11 @@ export function SafetyCaseDetailControl({
   const [code, setCode] = useState(node.code || "");
   const [name, setName] = useState(node.name || "");
   const [statement, setStatement] = useState(node.statement || "");
-  const [levelId, setLevelId] = useState<string>(
-    node.level_id !== null && node.level_id !== undefined ? String(node.level_id) : "none",
-  );
-  const [statusId, setStatusId] = useState<string>(
-    node.status_id !== null && node.status_id !== undefined ? String(node.status_id) : "none",
-  );
-  const [typeId, setTypeId] = useState<string>(
-    node.type_id !== null && node.type_id !== undefined ? String(node.type_id) : "none",
-  );
-  const [parentId, setParentId] = useState<string>(
-    node.parent_id !== null && node.parent_id !== undefined ? String(node.parent_id) : "none",
+  const [levelId, setLevelId] = useState<number>(node.level_id);
+  const [statusId, setStatusId] = useState<number>(node.status_id);
+  const [typeId, setTypeId] = useState<number>(node.type_id);
+  const [parentId, setParentId] = useState<number | null>(
+    node.parent_id ? Number(node.parent_id) : null,
   );
   const [isSaving, setIsSaving] = useState(false);
 
@@ -77,32 +71,25 @@ export function SafetyCaseDetailControl({
     setCode(node.code || "");
     setName(node.name || "");
     setStatement(node.statement || "");
-    setLevelId(
-      node.level_id !== null && node.level_id !== undefined ? String(node.level_id) : "none",
-    );
-    setStatusId(
-      node.status_id !== null && node.status_id !== undefined ? String(node.status_id) : "none",
-    );
-    setTypeId(
-      node.type_id !== null && node.type_id !== undefined ? String(node.type_id) : "none",
-    );
-    setParentId(
-      node.parent_id !== null && node.parent_id !== undefined ? String(node.parent_id) : "none",
-    );
+    setLevelId(node.level_id);
+    setStatusId(node.status_id);
+    setTypeId(node.type_id);
+    setParentId(node.parent_id ? Number(node.parent_id) : null);
     setIsEditing(false);
   }, [node]);
 
-  const matchedLevel = levels.find(
+  const matchedLevel = safetyCaseLevels.find(
     (l) => l.id === node.level_id || String(l.id) === String(node.level_id),
   );
-  const matchedStatus = statuses.find(
+  const matchedStatus = safetyCaseStatuses.find(
     (s) => s.id === node.status_id || String(s.id) === String(node.status_id),
   );
-  const matchedType = elements.find(
+  const matchedType = gsnElements.find(
     (e) => e.id === node.type_id || String(e.id) === String(node.type_id),
   );
   const parentNode = safetyCases.find(
-    (sc) => sc.id === node.parent_id || String(sc.id) === String(node.parent_id),
+    (sc) =>
+      sc.id === node.parent_id || String(sc.id) === String(node.parent_id),
   );
 
   const handleSave = async () => {
@@ -114,10 +101,10 @@ export function SafetyCaseDetailControl({
         code: code.trim() || node.code,
         name,
         statement,
-        level_id: levelId === "none" ? null : Number(levelId),
-        status_id: statusId === "none" ? null : Number(statusId),
-        type_id: typeId === "none" ? null : Number(typeId),
-        parent_id: parentId === "none" ? null : Number(parentId),
+        level_id: levelId,
+        status_id: statusId,
+        type_id: typeId,
+        parent_id: parentId,
       };
 
       if (onSave) {
@@ -220,18 +207,21 @@ export function SafetyCaseDetailControl({
               />
             </div>
 
-            {levels.length > 0 && (
+            {safetyCaseLevels.length > 0 && (
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                   Pillar / Level
                 </label>
-                <Select value={levelId} onValueChange={setLevelId}>
+                <Select
+                  value={levelId.toString()}
+                  onValueChange={(val) => setLevelId(Number(val))}
+                >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Pillar" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Top Level (None)</SelectItem>
-                    {levels.map((lvl) => (
+                    {safetyCaseLevels.map((lvl) => (
                       <SelectItem key={lvl.id} value={String(lvl.id)}>
                         {lvl.name || lvl.code || `Pillar ${lvl.id}`}
                       </SelectItem>
@@ -241,18 +231,21 @@ export function SafetyCaseDetailControl({
               </div>
             )}
 
-            {elements.length > 0 && (
+            {gsnElements.length > 0 && (
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                   GSN Element Type
                 </label>
-                <Select value={typeId} onValueChange={setTypeId}>
+                <Select
+                  value={typeId.toString()}
+                  onValueChange={(val) => setTypeId(Number(val))}
+                >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Element Type" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Default (Goal)</SelectItem>
-                    {elements.map((el) => (
+                    {gsnElements.map((el) => (
                       <SelectItem key={el.id} value={String(el.id)}>
                         {el.type} {el.shape ? `(${el.shape})` : ""}
                       </SelectItem>
@@ -262,18 +255,21 @@ export function SafetyCaseDetailControl({
               </div>
             )}
 
-            {statuses.length > 0 && (
+            {safetyCaseStatuses.length > 0 && (
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                   Status
                 </label>
-                <Select value={statusId} onValueChange={setStatusId}>
+                <Select
+                  value={statusId.toString()}
+                  onValueChange={(val) => setStatusId(Number(val))}
+                >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Status" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No Status</SelectItem>
-                    {statuses.map((st) => (
+                    {safetyCaseStatuses.map((st) => (
                       <SelectItem key={st.id} value={String(st.id)}>
                         {st.name || st.code}
                       </SelectItem>
@@ -288,7 +284,10 @@ export function SafetyCaseDetailControl({
                 <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
                   Parent Node
                 </label>
-                <Select value={parentId} onValueChange={setParentId}>
+                <Select
+                  value={parentId?.toString()}
+                  onValueChange={(val) => setParentId(Number(val))}
+                >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Parent Node" />
                   </SelectTrigger>
@@ -298,7 +297,8 @@ export function SafetyCaseDetailControl({
                       .filter((sc) => sc.id !== node.id)
                       .map((sc) => (
                         <SelectItem key={sc.id} value={String(sc.id)}>
-                          {sc.code ? `${sc.code}: ` : ""}{sc.name || `SC-${sc.id}`}
+                          {sc.code ? `${sc.code}: ` : ""}
+                          {sc.name || `SC-${sc.id}`}
                         </SelectItem>
                       ))}
                   </SelectContent>
@@ -364,7 +364,10 @@ export function SafetyCaseDetailControl({
                 </span>
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                   <ShieldAlert className="size-3 text-muted-foreground" />
-                  {matchedStatus?.name || matchedStatus?.code || (node as any).status || "Draft"}
+                  {matchedStatus?.name ||
+                    matchedStatus?.code ||
+                    (node as any).status ||
+                    "Draft"}
                 </span>
               </div>
 
@@ -384,8 +387,13 @@ export function SafetyCaseDetailControl({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
                     Parent
                   </span>
-                  <span className="font-medium text-foreground truncate block" title={parentNode.name || parentNode.code}>
-                    {parentNode.code || parentNode.name || `Node #${parentNode.id}`}
+                  <span
+                    className="font-medium text-foreground truncate block"
+                    title={parentNode.name || parentNode.code}
+                  >
+                    {parentNode.code ||
+                      parentNode.name ||
+                      `Node #${parentNode.id}`}
                   </span>
                 </div>
               )}

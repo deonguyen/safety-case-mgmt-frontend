@@ -1387,8 +1387,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     { x: number; y: number }
   > | null>(null);
   const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
-  const [layoutRecord, setLayoutRecord] =
-    useState<SafetyCaseLayoutModel | null>(null);
+  const [savedSafetyCaseLayout, setSavedSafetyCaseLayout] = useState<SafetyCaseLayoutModel | null>(null);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -1469,12 +1468,12 @@ export const CreateSafetyCaseDiagram = forwardRef<
   }, [safetyCaseStatuses]);
 
   const {
-    readyStatusIds,
+    readyForVerificationStatusIds,
     defeatedStatusIds,
     blockedStatusIds,
     verifiedStatusIds,
   } = useMemo(() => {
-    const ready = new Set<number>();
+    const readyForVerification = new Set<number>();
     const defeated = new Set<number>();
     const blocked = new Set<number>();
     const verified = new Set<number>();
@@ -1482,27 +1481,23 @@ export const CreateSafetyCaseDiagram = forwardRef<
       const code = (s.code || "").toUpperCase();
       const name = (s.name || "").toUpperCase();
       const id = Number(s.id);
-      if (code.includes("READY") || name.includes("READY")) {
-        ready.add(id);
+      if (code === "READY_FOR_VERIFICATION") {
+        readyForVerification.add(id);
       }
-      if (code.includes("DEFEAT") || name.includes("DEFEAT")) {
+      if (code === "DEFEATED") {
         defeated.add(id);
       }
-      if (code.includes("BLOCK") || name.includes("BLOCK")) {
+      if (code === "BLOCKED") {
         blocked.add(id);
       }
       if (
-        code === "VERIFIED" ||
-        name === "VERIFIED" ||
-        ((code.includes("VERIF") || name.includes("VERIF")) &&
-          !code.includes("READY") &&
-          !name.includes("READY"))
+        code === "VERIFIED"
       ) {
         verified.add(id);
       }
     });
     return {
-      readyStatusIds: ready,
+      readyForVerificationStatusIds: readyForVerification,
       defeatedStatusIds: defeated,
       blockedStatusIds: blocked,
       verifiedStatusIds: verified,
