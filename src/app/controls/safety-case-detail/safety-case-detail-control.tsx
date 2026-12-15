@@ -1,0 +1,407 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SafetyCaseModel } from "@/src/types/safety-case-model";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
+import { Button } from "@/src/components/ui/button";
+import { Input } from "@/src/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/src/components/ui/select";
+import {
+  X,
+  Edit2,
+  Save,
+  Trash2,
+  ShieldAlert,
+  Layers,
+  FileText,
+  Info,
+} from "lucide-react";
+import { SafetyCaseCommentControl } from "./safety-case-comment-control";
+
+export interface SafetyCaseDetailControlProps {
+  node: SafetyCaseModel;
+  safetyCases?: SafetyCaseModel[];
+  levels?: SafetyCaseLevelModel[];
+  statuses?: SafetyCaseStatusModel[];
+  elements?: GsnElementModel[];
+  projectId?: number;
+  readOnly?: boolean;
+  showComments?: boolean;
+  onClose?: () => void;
+  onSave?: (updatedNode: SafetyCaseModel) => void | Promise<void>;
+  onDelete?: (node: SafetyCaseModel) => void;
+  onNodeUpdate?: (updatedNode: SafetyCaseModel) => void;
+}
+
+export function SafetyCaseDetailControl({
+  node,
+  safetyCases = [],
+  levels = [],
+  statuses = [],
+  elements = [],
+  projectId,
+  readOnly = false,
+  showComments = true,
+  onClose,
+  onSave,
+  onDelete,
+  onNodeUpdate,
+}: SafetyCaseDetailControlProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [code, setCode] = useState(node.code || "");
+  const [name, setName] = useState(node.name || "");
+  const [statement, setStatement] = useState(node.statement || "");
+  const [levelId, setLevelId] = useState<string>(
+    node.level_id !== null && node.level_id !== undefined ? String(node.level_id) : "none",
+  );
+  const [statusId, setStatusId] = useState<string>(
+    node.status_id !== null && node.status_id !== undefined ? String(node.status_id) : "none",
+  );
+  const [typeId, setTypeId] = useState<string>(
+    node.type_id !== null && node.type_id !== undefined ? String(node.type_id) : "none",
+  );
+  const [parentId, setParentId] = useState<string>(
+    node.parent_id !== null && node.parent_id !== undefined ? String(node.parent_id) : "none",
+  );
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    setCode(node.code || "");
+    setName(node.name || "");
+    setStatement(node.statement || "");
+    setLevelId(
+      node.level_id !== null && node.level_id !== undefined ? String(node.level_id) : "none",
+    );
+    setStatusId(
+      node.status_id !== null && node.status_id !== undefined ? String(node.status_id) : "none",
+    );
+    setTypeId(
+      node.type_id !== null && node.type_id !== undefined ? String(node.type_id) : "none",
+    );
+    setParentId(
+      node.parent_id !== null && node.parent_id !== undefined ? String(node.parent_id) : "none",
+    );
+    setIsEditing(false);
+  }, [node]);
+
+  const matchedLevel = levels.find(
+    (l) => l.id === node.level_id || String(l.id) === String(node.level_id),
+  );
+  const matchedStatus = statuses.find(
+    (s) => s.id === node.status_id || String(s.id) === String(node.status_id),
+  );
+  const matchedType = elements.find(
+    (e) => e.id === node.type_id || String(e.id) === String(node.type_id),
+  );
+  const parentNode = safetyCases.find(
+    (sc) => sc.id === node.parent_id || String(sc.id) === String(node.parent_id),
+  );
+
+  const handleSave = async () => {
+    if (readOnly) return;
+    setIsSaving(true);
+    try {
+      const updatedNode: SafetyCaseModel = {
+        ...node,
+        code: code.trim() || node.code,
+        name,
+        statement,
+        level_id: levelId === "none" ? null : Number(levelId),
+        status_id: statusId === "none" ? null : Number(statusId),
+        type_id: typeId === "none" ? null : Number(typeId),
+        parent_id: parentId === "none" ? null : Number(parentId),
+      };
+
+      if (onSave) {
+        await onSave(updatedNode);
+      }
+      setIsEditing(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <aside
+      className="w-80 md:w-96 border-l bg-card flex flex-col h-full shrink-0 shadow-sm z-10"
+      aria-label="Safety Case Details"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
+        <div className="flex items-center gap-2 truncate">
+          <span className="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+            {node.code || `SC-${node.id}`}
+          </span>
+          <h2 className="text-sm font-semibold truncate text-foreground">
+            {isEditing ? "Edit Node Details" : node.name || "Node Details"}
+          </h2>
+        </div>
+        <div className="flex items-center gap-1">
+          {!readOnly && !isEditing && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              onClick={() => setIsEditing(true)}
+              title="Edit node"
+            >
+              <Edit2 className="size-3.5" />
+            </Button>
+          )}
+          {onDelete && !readOnly && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 text-destructive/80 hover:text-destructive hover:bg-destructive/10"
+              onClick={() => onDelete(node)}
+              title="Delete node"
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              onClick={onClose}
+              title="Close panel"
+            >
+              <X className="size-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        {isEditing ? (
+          <div className="space-y-3">
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                Identifier
+              </label>
+              <Input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="e.g. G1_1, Sn1_2"
+                className="h-8 text-xs font-mono font-semibold"
+              />
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                Title / Name
+              </label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Node Title"
+                className="h-8 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                Statement / Description
+              </label>
+              <textarea
+                value={statement}
+                onChange={(e) => setStatement(e.target.value)}
+                placeholder="Goal or evidence statement..."
+                rows={4}
+                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring leading-relaxed resize-none"
+              />
+            </div>
+
+            {levels.length > 0 && (
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                  Pillar / Level
+                </label>
+                <Select value={levelId} onValueChange={setLevelId}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Select Pillar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Top Level (None)</SelectItem>
+                    {levels.map((lvl) => (
+                      <SelectItem key={lvl.id} value={String(lvl.id)}>
+                        {lvl.name || lvl.code || `Pillar ${lvl.id}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {elements.length > 0 && (
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                  GSN Element Type
+                </label>
+                <Select value={typeId} onValueChange={setTypeId}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Select Element Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Default (Goal)</SelectItem>
+                    {elements.map((el) => (
+                      <SelectItem key={el.id} value={String(el.id)}>
+                        {el.type} {el.shape ? `(${el.shape})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {statuses.length > 0 && (
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                  Status
+                </label>
+                <Select value={statusId} onValueChange={setStatusId}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Select Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No Status</SelectItem>
+                    {statuses.map((st) => (
+                      <SelectItem key={st.id} value={String(st.id)}>
+                        {st.name || st.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {safetyCases.length > 0 && (
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
+                  Parent Node
+                </label>
+                <Select value={parentId} onValueChange={setParentId}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Select Parent Node" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Root (No Parent)</SelectItem>
+                    {safetyCases
+                      .filter((sc) => sc.id !== node.id)
+                      .map((sc) => (
+                        <SelectItem key={sc.id} value={String(sc.id)}>
+                          {sc.code ? `${sc.code}: ` : ""}{sc.name || `SC-${sc.id}`}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setIsEditing(false)}
+                disabled={isSaving}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 text-xs gap-1"
+                onClick={handleSave}
+                disabled={isSaving}
+              >
+                <Save className="size-3.5" />
+                {isSaving ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                Title
+              </span>
+              <p className="font-semibold text-sm text-foreground">
+                {node.name || "Untitled Safety Case"}
+              </p>
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                Statement
+              </span>
+              <p className="text-muted-foreground whitespace-pre-wrap leading-relaxed bg-muted/20 p-2.5 rounded-md border">
+                {node.statement || "No statement provided."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                  Pillar
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  <Layers className="size-3 text-muted-foreground" />
+                  {matchedLevel?.name || matchedLevel?.code || "Top Level"}
+                </span>
+              </div>
+
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                  Status
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  <ShieldAlert className="size-3 text-muted-foreground" />
+                  {matchedStatus?.name || matchedStatus?.code || (node as any).status || "Draft"}
+                </span>
+              </div>
+
+              {matchedType && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                    Type
+                  </span>
+                  <span className="font-medium text-foreground">
+                    {matchedType.type}
+                  </span>
+                </div>
+              )}
+
+              {parentNode && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
+                    Parent
+                  </span>
+                  <span className="font-medium text-foreground truncate block" title={parentNode.name || parentNode.code}>
+                    {parentNode.code || parentNode.name || `Node #${parentNode.id}`}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {showComments && (
+          <SafetyCaseCommentControl
+            node={node}
+            projectId={projectId}
+            readOnly={readOnly}
+            onNodeUpdate={onNodeUpdate}
+          />
+        )}
+      </div>
+    </aside>
+  );
+}

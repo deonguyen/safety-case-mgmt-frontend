@@ -14,14 +14,19 @@ import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import {
   getSafetyCaseLevels,
   getSafetyCases,
+  updateSafetyCase,
 } from "@/src/services/safety-case-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { getGsnElements } from "@/src/services/gsn-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { AddSafetyCaseModal } from "../create-safety-case/add-safety-case-modal";
 import {
   CreateSafetyCaseDiagram,
   CreateSafetyCaseDiagramRef,
 } from "../create-safety-case/create-safety-case-diagram";
-import { SafetyCaseDetailsPanel } from "../create-safety-case/safety-case-details-panel";
+import { SafetyCaseDetailControl } from "@/src/app/controls/safety-case-detail";
 import { CreateSafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
 import { SafetyCaseDeleteModal } from "../create-safety-case/safety-case-delete-modal";
 import { SafetyCaseTopGoalWarningModal } from "../create-safety-case/safety-case-top-goal-warning-modal";
@@ -37,6 +42,10 @@ export default function HomeClientPage() {
   const [safetyCaseLevels, setSafetyCaseLevels] = useState<
     SafetyCaseLevelModel[]
   >([]);
+  const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
+    SafetyCaseStatusModel[]
+  >([]);
+  const [gsnElements, setGsnElements] = useState<GsnElementModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -53,8 +62,6 @@ export default function HomeClientPage() {
   const [selectedDetailNode, setSelectedDetailNode] =
     useState<SafetyCaseModel | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
-  const [viewingCommentNode, setViewingCommentNode] =
-    useState<SafetyCaseModel | null>(null);
   const [isCommentAutoFocus, setIsCommentAutoFocus] = useState(false);
   const diagramRef = useRef<CreateSafetyCaseDiagramRef>(null);
 
@@ -72,9 +79,11 @@ export default function HomeClientPage() {
 
       setIsLoading(true);
       try {
-        const [casesResponse, levelsResponse] = await Promise.all([
+        const [casesResponse, levelsResponse, statusesResponse, elementsResponse] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLevels(),
+          getSafetyCaseStatuses().catch(() => ({ safetyCaseStatuses: [] })),
+          getGsnElements().catch(() => ({ gsnElements: [] })),
         ]);
         if (isMounted) {
           if (casesResponse.safetyCases) {
@@ -82,6 +91,12 @@ export default function HomeClientPage() {
           }
           if (levelsResponse.safetyCaseLevels) {
             setSafetyCaseLevels(levelsResponse.safetyCaseLevels);
+          }
+          if (statusesResponse.safetyCaseStatuses) {
+            setSafetyCaseStatuses(statusesResponse.safetyCaseStatuses);
+          }
+          if (elementsResponse.gsnElements) {
+            setGsnElements(elementsResponse.gsnElements);
           }
         }
       } catch (error) {
@@ -108,7 +123,6 @@ export default function HomeClientPage() {
     setContextMenu(null);
     setSelectedParentId(safetyCase.id);
     setIsAddFormOpen(false);
-    setViewingCommentNode(null);
     setSelectedDetailNode(safetyCase);
   }
 
@@ -138,7 +152,6 @@ export default function HomeClientPage() {
   };
 
   const handleContextAddSupportedBy = (node: SafetyCaseModel, type: string) => {
-    setViewingCommentNode(null);
     setSelectedDetailNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(type);
@@ -176,7 +189,12 @@ export default function HomeClientPage() {
     setEditingNode(null);
   };
 
-  const handleSaveDetailNode = (updatedNode: SafetyCaseModel) => {
+  const handleSaveDetailNode = async (updatedNode: SafetyCaseModel) => {
+    try {
+      await updateSafetyCase(updatedNode.id, updatedNode);
+    } catch (err) {
+      console.warn("Failed to update safety case on backend:", err);
+    }
     setSafetyCases((prev) =>
       prev.map((sc) => (sc.id === updatedNode.id ? updatedNode : sc)),
     );
@@ -203,9 +221,6 @@ export default function HomeClientPage() {
     setSafetyCases((prev) => prev.filter((sc) => sc.id !== deletedId));
     if (selectedDetailNode?.id === deletedId) {
       setSelectedDetailNode(null);
-    }
-    if (viewingCommentNode?.id === deletedId) {
-      setViewingCommentNode(null);
     }
   };
 
@@ -259,7 +274,6 @@ export default function HomeClientPage() {
             size="sm"
             onClick={() => {
               setSelectedDetailNode(null);
-              setViewingCommentNode(null);
               setSelectedParentId(null);
               setSelectedInitialType(null);
               setIsAddFormOpen(true);
@@ -303,8 +317,8 @@ export default function HomeClientPage() {
               safetyCaseLevels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
               onNodeContextMenu={handleNodeContextMenu}
-              gsnElements={[]}
-              safetyCaseStatuses={[]}
+              gsnElements={gsnElements}
+              safetyCaseStatuses={safetyCaseStatuses}
             />
           )}
         </div>
@@ -325,12 +339,17 @@ export default function HomeClientPage() {
           />
         )}
 
-        {selectedDetailNode && !isAddFormOpen && !viewingCommentNode && (
-          <SafetyCaseDetailsPanel
+        {selectedDetailNode && !isAddFormOpen && (
+          <SafetyCaseDetailControl
             node={selectedDetailNode}
             safetyCases={safetyCases}
             levels={safetyCaseLevels}
+            statuses={safetyCaseStatuses}
+            elements={gsnElements}
+            projectId={projectId ? Number(projectId) : undefined}
+            showComments={false}
             onClose={handleCancelDetail}
+            onDelete={handleContextDeleteNode}
             onSave={handleSaveDetailNode}
           />
         )}
