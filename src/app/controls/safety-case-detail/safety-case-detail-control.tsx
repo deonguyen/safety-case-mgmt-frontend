@@ -85,7 +85,25 @@ export function SafetyCaseDetailControl({
         matchedStatus.name.toUpperCase().includes("VERIF")),
   );
 
-  const handleMarkReadyForVerification = async () => {
+  const statusUpper = (
+    node.status_code ||
+    (typeof (node as any).status === "string" ? (node as any).status : "") ||
+    matchedStatus?.code ||
+    matchedStatus?.name ||
+    ""
+  )
+    .trim()
+    .toUpperCase();
+
+  const isUndeveloped = Boolean(
+    !statusUpper ||
+      statusUpper === "UNDEVELOPED" ||
+      Boolean((node as any).is_undeveloped) ||
+      Boolean((node as any).undeveloped),
+  );
+  const isInputsDisabled = !isUndeveloped;
+
+  const handleReadyForVerification = async () => {
     if (isSaving) return;
     setIsSaving(true);
     try {
@@ -102,12 +120,14 @@ export function SafetyCaseDetailControl({
 
       const updatedNode: SafetyCaseModel = {
         ...node,
-        status: readyStatus?.code || "READY_FOR_VERIFICATION",
+        code: code.trim() || node.code,
+        name,
+        statement,
+        level_id: levelId,
+        type_id: typeId,
+        parent_id: parentId,
         status_code: readyStatus?.code || "READY_FOR_VERIFICATION",
-        is_ready_for_verification: true,
-        is_defeated: false,
-        is_blocked: false,
-        ...(readyStatus?.id ? { status_id: readyStatus.id } : {}),
+        status_id: readyStatus?.id ?? statusId,
       };
 
       if (readyStatus?.id) {
@@ -209,6 +229,7 @@ export function SafetyCaseDetailControl({
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="e.g. G1_1, Sn1_2"
                 className="h-8 text-xs font-mono font-semibold"
+                disabled={isSaving || isInputsDisabled}
               />
             </div>
 
@@ -221,6 +242,7 @@ export function SafetyCaseDetailControl({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Node Title"
                 className="h-8 text-xs"
+                disabled={isSaving || isInputsDisabled}
               />
             </div>
 
@@ -233,7 +255,8 @@ export function SafetyCaseDetailControl({
                 onChange={(e) => setStatement(e.target.value)}
                 placeholder="Goal or evidence statement..."
                 rows={4}
-                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring leading-relaxed resize-none"
+                disabled={isSaving || isInputsDisabled}
+                className="flex w-full rounded-md border border-input bg-background p-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring leading-relaxed resize-none disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
 
@@ -245,6 +268,7 @@ export function SafetyCaseDetailControl({
                 <Select
                   value={levelId.toString()}
                   onValueChange={(val) => setLevelId(Number(val))}
+                  disabled={isSaving || isInputsDisabled}
                 >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Pillar" />
@@ -269,6 +293,7 @@ export function SafetyCaseDetailControl({
                 <Select
                   value={typeId.toString()}
                   onValueChange={(val) => setTypeId(Number(val))}
+                  disabled={isSaving || isInputsDisabled}
                 >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Element Type" />
@@ -293,6 +318,7 @@ export function SafetyCaseDetailControl({
                 <Select
                   value={statusId.toString()}
                   onValueChange={(val) => setStatusId(Number(val))}
+                  disabled={isSaving || isInputsDisabled}
                 >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Status" />
@@ -317,6 +343,7 @@ export function SafetyCaseDetailControl({
                 <Select
                   value={parentId?.toString()}
                   onValueChange={(val) => setParentId(Number(val))}
+                  disabled={isSaving || isInputsDisabled}
                 >
                   <SelectTrigger className="h-8 text-xs">
                     <SelectValue placeholder="Select Parent Node" />
@@ -341,10 +368,15 @@ export function SafetyCaseDetailControl({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-7 text-xs"
-                  onClick={handleCancel}
-                  disabled={isSaving}
+                  className={`h-7 text-xs gap-1 ${
+                    isReadyForVerification
+                      ? "border-emerald-500 text-emerald-700 dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20"
+                      : ""
+                  }`}
+                  onClick={handleReadyForVerification}
+                  disabled={isSaving || isReadyForVerification || isInputsDisabled}
                 >
+                  <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                   Ready for Verification
                 </Button>
                 <Button
@@ -360,7 +392,7 @@ export function SafetyCaseDetailControl({
                   size="sm"
                   className="h-7 text-xs gap-1"
                   onClick={handleSave}
-                  disabled={isSaving}
+                  disabled={isSaving || isInputsDisabled}
                 >
                   <Save className="size-3.5" />
                   {isSaving ? "Saving..." : "Save Changes"}

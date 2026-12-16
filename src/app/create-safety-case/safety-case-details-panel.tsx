@@ -217,10 +217,16 @@ export function SafetyCaseDetailsPanel({
         </div>
         <div className="flex items-center gap-1.5">
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-            onClick={onClose}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              resetFormValues();
+              onClose();
+            }}
             title="Close panel"
           >
             <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />

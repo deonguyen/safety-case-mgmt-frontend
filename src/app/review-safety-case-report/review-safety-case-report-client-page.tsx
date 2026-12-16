@@ -554,7 +554,14 @@ export default function ReviewSafetyCaseReportClientPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setIsSidebarOpen((prev) => !prev)}
+            onClick={() => {
+              setIsSidebarOpen((prev) => {
+                if (prev) {
+                  setSelectedNode(null);
+                }
+                return !prev;
+              });
+            }}
             className="gap-1.5 text-xs h-8"
           >
             {isSidebarOpen ? (
@@ -634,7 +641,10 @@ export default function ReviewSafetyCaseReportClientPage() {
             safetyCaseReports={safetyCaseReports}
             selectedReport={selectedSafetyCaseReport}
             onSelectReport={handleSelectReport}
-            onClose={() => setIsSidebarOpen(false)}
+            onClose={() => {
+              setIsSidebarOpen(false);
+              setSelectedNode(null);
+            }}
             onRefresh={() =>
               fetchSafetyCaseReportDiagram(selectedSafetyCaseReport)
             }

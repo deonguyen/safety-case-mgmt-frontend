@@ -682,10 +682,15 @@ export default function CreateSafetyCaseReportClientPage() {
                 </h3>
               </div>
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                onClick={handleClosePanel}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleClosePanel();
+                }}
                 title="Close panel"
               >
                 <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />

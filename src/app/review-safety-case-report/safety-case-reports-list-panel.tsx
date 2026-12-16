@@ -45,6 +45,7 @@ export function SafetyCaseReportsListPanel({
         <div className="flex items-center gap-1">
           {onRefresh && (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
@@ -58,10 +59,15 @@ export function SafetyCaseReportsListPanel({
             </Button>
           )}
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-            onClick={onClose}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }}
             title="Hide reports panel"
           >
             <PanelRightClose className="size-3.5" />
