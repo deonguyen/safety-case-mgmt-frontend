@@ -433,15 +433,7 @@ export function SafetyCaseCommentControl({
       ) : (
         <div className="divide-y divide-dashed divide-border">
           {comments.map((comment, index) => {
-            const authorFullName = [comment.author_firstname, comment.author_lastname]
-              .filter(Boolean)
-              .join(" ");
-            const author =
-              authorFullName ||
-              comment.author_email ||
-              (comment as any).author_name ||
-              "Reviewer";
-
+            const author = comment.created_by_name;
             const rawDate = comment.created_time || comment.created_at || comment.updated_time;
             let formattedDate = "";
             if (rawDate) {
@@ -481,7 +473,7 @@ export function SafetyCaseCommentControl({
                       </span>
                     )}
                     <User className="size-3 text-muted-foreground shrink-0" />
-                    <span className="truncate" title={comment.author_email || author}>{author}</span>
+                    <span className="truncate">{author}</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {commentTypeLabel && (

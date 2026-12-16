@@ -429,18 +429,7 @@ export function SafetyCaseReportNodeCommentsSection({
       ) : (
         <div className="divide-y divide-dashed divide-border">
           {comments.map((comment, index) => {
-            const authorFullName = [comment.author_firstname, comment.author_lastname]
-              .filter(Boolean)
-              .join(" ");
-            const author =
-              authorFullName ||
-              comment.author_email ||
-              (comment as any).author_name ||
-              ((comment as any).user
-                ? [(comment as any).user.first_name, (comment as any).user.last_name].filter(Boolean).join(" ") ||
-                  (comment as any).user.email
-                : undefined) ||
-              "Reviewer";
+            const author =comment.created_by_name;
 
             const rawDate = comment.created_time || comment.created_at || comment.updated_time;
             let formattedDate = "";
@@ -491,7 +480,7 @@ export function SafetyCaseReportNodeCommentsSection({
                       </span>
                     )}
                     <User className="size-3 text-muted-foreground shrink-0" />
-                    <span className="truncate" title={comment.author_email || author}>{author}</span>
+                    <span className="truncate" title={comment.created_by_name || author}>{author}</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {commentTypeLabel && (

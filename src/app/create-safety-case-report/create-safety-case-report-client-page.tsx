@@ -117,8 +117,9 @@ export default function CreateSafetyCaseReportClientPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const [casesRes, statusesRes] = await Promise.all([
+        const [safetyCasesRes, safetyCaseLayoutRes, safetyCaseReportStatusesRes] = await Promise.all([
           getSafetyCases(projectId),
+          getSafetyCaseLayoutByUserId(projectId, userSetting.user_id),
           getSafetyCaseReportStatuses().catch((err) => {
             console.warn("Failed to fetch report statuses:", err);
             return { safetyCaseReportStatuses: [] };
@@ -126,14 +127,16 @@ export default function CreateSafetyCaseReportClientPage() {
         ]);
 
         if (isMounted) {
-          if (casesRes.safetyCases) {
-            setSafetyCases(casesRes.safetyCases);
-          } else if (casesRes.error) {
-            setError(casesRes.error);
+          if (safetyCasesRes.safetyCases) {
+            setSafetyCases(safetyCasesRes.safetyCases);
           }
-
-          if (statusesRes?.safetyCaseReportStatuses) {
-            setSafetyCaseReportStatuses(statusesRes.safetyCaseReportStatuses);
+          if (safetyCaseLayoutRes.safetyCaseLayout) {
+            setSafetyCaseLayout(safetyCaseLayoutRes.safetyCaseLayout);
+          }
+          if (safetyCaseReportStatusesRes?.safetyCaseReportStatuses) {
+            setSafetyCaseReportStatuses(
+              safetyCaseReportStatusesRes.safetyCaseReportStatuses,
+            );
           }
         }
       } catch (err) {
@@ -154,34 +157,6 @@ export default function CreateSafetyCaseReportClientPage() {
       isMounted = false;
     };
   }, [projectId]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchData() {
-      try {
-        const safetyLayoutRes = await getSafetyCaseLayoutByUserId(
-          projectId,
-          userSetting.user_id,
-        );
-        if (isMounted) {
-          if (safetyLayoutRes.safetyCaseLayout) {
-            setSafetyCaseLayout(safetyLayoutRes.safetyCaseLayout);
-          } else if (safetyLayoutRes.error) {
-            setError(safetyLayoutRes.error);
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load reports:", err);
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [projectId, safetyCases]);
 
   const handleOpenCreateReport = () => {
     setExistingReport(null);
@@ -661,8 +636,7 @@ export default function CreateSafetyCaseReportClientPage() {
               ref={diagramRef}
               safetyCases={safetyCases}
               projectId={projectId}
-              storageKey={`safety_case_report_diagram_${projectId}`}
-              //onNodeClick={(node) => setSelectedNode(node)}
+              safetyCaseLayout={safetyCaseLayout}
             />
           )}
         </div>

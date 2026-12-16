@@ -14,8 +14,6 @@ export interface SafetyCaseReportNodeCommentModel extends BaseModel {
   project?: ProjectModel;
   safety_case_report_node?: SafetyCaseReportNodeModel;
   type?: CommentTypeModel;
-  author_id: number;
-  author_email: string;
-  author_firstname: string;
-  author_lastname: string;
+  created_by_id: number;
+  created_by_name: string;
 }
