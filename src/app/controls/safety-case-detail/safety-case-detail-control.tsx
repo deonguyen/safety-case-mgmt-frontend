@@ -337,33 +337,16 @@ export function SafetyCaseDetailControl({
             )}
 
             <div className="pt-2 border-t space-y-2">
-              <Button
-                size="sm"
-                variant={isReadyForVerification ? "secondary" : "outline"}
-                className={`w-full h-8 text-xs gap-1.5 font-medium ${
-                  isReadyForVerification
-                    ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300"
-                    : "border-primary/40 text-primary hover:bg-primary/10"
-                }`}
-                onClick={handleMarkReadyForVerification}
-                disabled={isSaving || isReadyForVerification}
-                title={
-                  isReadyForVerification
-                    ? "Node is already marked as ready for verification"
-                    : "Mark node as ready for verification"
-                }
-              >
-                <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  {isSaving
-                    ? "Updating Status..."
-                    : isReadyForVerification
-                      ? "Ready for Verification"
-                      : "Mark Ready for Verification"}
-                </span>
-              </Button>
-
               <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleCancel}
+                  disabled={isSaving}
+                >
+                  Ready for Verification
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
