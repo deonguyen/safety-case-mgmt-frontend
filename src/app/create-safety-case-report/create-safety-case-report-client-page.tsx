@@ -4,14 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
-import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
 import { getSafetyCases } from "@/src/services/safety-case-service";
 import {
   createSafetyCaseReport,
   updateSafetyCaseReport,
 } from "@/src/services/safety-case-report-service";
-import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import {
   createSafetyCaseReportNode,
   updateSafetyCaseReportNode,
@@ -30,9 +28,14 @@ import {
   SafetyCaseDiagramControlRef,
 } from "@/src/app/controls/safety-case-diagram-control";
 import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { getSafetyCaseLayoutByUserId } from "@/src/services/safety-case-layout-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import {
-  getSafetyCaseLayoutByUserId,
-} from "@/src/services/safety-case-layout-service";
+  getSafetyCaseReportStatusById,
+  getSafetyCaseReportStatuses,
+} from "@/src/services/safety-case-report-status-service";
+import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 
 function getNextVersion(
   existingVersions: (string | undefined | null)[],
@@ -77,9 +80,14 @@ export default function CreateSafetyCaseReportClientPage() {
     useState<SafetyCaseReportModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
   const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
+  const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
+    SafetyCaseStatusModel[]
+  >([]);
   const [safetyCaseReportStatuses, setSafetyCaseReportStatuses] = useState<
     SafetyCaseReportStatusModel[]
   >([]);
+  const [submittedSafetyCaseReportStatus, setSubmittedSafetyCaseReportStatus] =
+    useState<SafetyCaseReportStatusModel>();
   const [safetyCaseLayout, setSafetyCaseLayout] =
     useState<SafetyCaseLayoutModel>();
 
@@ -117,11 +125,20 @@ export default function CreateSafetyCaseReportClientPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const [safetyCasesRes, safetyCaseLayoutRes, safetyCaseReportStatusesRes] = await Promise.all([
+        const [
+          safetyCasesRes,
+          safetyCaseLayoutRes,
+          safetyCaseStatusesRes,
+          safetyCaseReportStatusesRes,
+        ] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLayoutByUserId(projectId, userSetting.user_id),
+          getSafetyCaseStatuses().catch((err) => {
+            console.warn("Failed to fetch safety case statuses:", err);
+            return { safetyCaseStatuses: [] };
+          }),
           getSafetyCaseReportStatuses().catch((err) => {
-            console.warn("Failed to fetch report statuses:", err);
+            console.warn("Failed to fetch safety case report statuses:", err);
             return { safetyCaseReportStatuses: [] };
           }),
         ]);
@@ -133,9 +150,17 @@ export default function CreateSafetyCaseReportClientPage() {
           if (safetyCaseLayoutRes.safetyCaseLayout) {
             setSafetyCaseLayout(safetyCaseLayoutRes.safetyCaseLayout);
           }
-          if (safetyCaseReportStatusesRes?.safetyCaseReportStatuses) {
+          if (safetyCaseStatusesRes.safetyCaseStatuses) {
+            setSafetyCaseStatuses(safetyCaseStatusesRes.safetyCaseStatuses);
+          }
+          if (safetyCaseReportStatusesRes.safetyCaseReportStatuses) {
             setSafetyCaseReportStatuses(
               safetyCaseReportStatusesRes.safetyCaseReportStatuses,
+            );
+            setSubmittedSafetyCaseReportStatus(
+              safetyCaseReportStatusesRes.safetyCaseReportStatuses.find(
+                (i) => i.code === "SUBMITTED",
+              ),
             );
           }
         }
@@ -266,6 +291,8 @@ export default function CreateSafetyCaseReportClientPage() {
       }
     }
 
+    if (!submittedSafetyCaseReportStatus) return;
+
     const reportPayload = {
       title: reportTitle.trim(),
       version: reportVersion.trim() || "0.0.1",
@@ -274,8 +301,7 @@ export default function CreateSafetyCaseReportClientPage() {
       description: reportDescription.trim(),
       project_id: projectId,
       reporter_id: userSetting.user_id,
-      status_id: safetyCaseReportStatuses.find((s) => s.code === "SUBMITTED")
-        ?.id,
+      status_id: submittedSafetyCaseReportStatus.id,
     };
 
     try {
@@ -635,8 +661,10 @@ export default function CreateSafetyCaseReportClientPage() {
             <SafetyCaseDiagramControl
               ref={diagramRef}
               safetyCases={safetyCases}
-              projectId={projectId}
-              safetyCaseLayout={safetyCaseLayout}
+              levels={[]}
+              elements={[]}
+              statuses={safetyCaseStatuses}
+              layout={safetyCaseLayout}
             />
           )}
         </div>

@@ -7,7 +7,6 @@ export interface NodePosition {
 
 export interface SafetyCaseReportLayoutModel extends BaseModel {
   layout: Record<string, NodePosition> | Record<string, unknown>;
-  name: string;
   project_id: number;
   user_id: number;
 }

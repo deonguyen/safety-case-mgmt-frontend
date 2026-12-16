@@ -35,7 +35,6 @@ import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import {
-  getSafetyCaseLayouts,
   createSafetyCaseLayout,
   updateSafetyCaseLayout,
   deleteSafetyCaseLayout,
@@ -105,7 +104,6 @@ export interface SafetyCaseDiagramControlProps {
     | Record<string, any>
     | string
     | null;
-  storageKey?: string;
   projectId?: number;
   readOnly?: boolean;
   filterReadyOnly?: boolean;
@@ -138,7 +136,6 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       elements: propElements,
       statuses: propStatuses,
       layout: propLayout,
-      storageKey,
       projectId: propProjectId,
       readOnly = false,
       filterReadyOnly = false,
@@ -265,53 +262,62 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       };
     }, [statuses]);
 
-    useEffect(() => {
-      if (!propLayout) return;
-      const { positions, edges: loadedEdges } = parseSavedLayout(propLayout);
-      if (positions && Object.keys(positions).length > 0) {
-        if (typeof propLayout === "object" && "id" in propLayout) {
-          setLayoutRecord(propLayout as SafetyCaseLayoutModel);
+    const loadLayoutFromInput = useCallback(
+      (showFeedback = false) => {
+        if (!propLayout) {
+          setSavedPositions(null);
+          setSavedEdges(null);
+          setLayoutRecord(null);
+          return;
         }
-        setSavedPositions(positions);
-        setSavedEdges(loadedEdges);
-      }
-    }, [propLayout]);
 
-    const loadLayoutFromBackend = useCallback(async (showFeedback = false) => {
-      if (!storageKey || !effectiveProjectId) return;
-      try {
-        const res = await getSafetyCaseLayouts(effectiveProjectId);
-        const matched =
-          res.safetyCaseLayouts?.find(
-            (l) =>
-              l.name === storageKey &&
-              (effectiveProjectId !== undefined
-                ? (l as any).project_id === effectiveProjectId ||
-                  Number((l as any).project_id) === effectiveProjectId
-                : true),
-          ) || res.safetyCaseLayouts?.find((l) => l.name === storageKey);
+        let rawData: any = propLayout;
+        if (typeof rawData === "string") {
+          try {
+            rawData = JSON.parse(rawData);
+            if (typeof rawData === "string") {
+              rawData = JSON.parse(rawData);
+            }
+          } catch {
+            // Allow parseSavedLayout to handle or reject invalid JSON string
+          }
+        }
 
-        if (matched && matched.layout) {
-          const { positions, edges: loadedEdges } = parseSavedLayout(matched.layout);
-          setLayoutRecord(matched);
+        if (
+          typeof rawData === "object" &&
+          rawData !== null &&
+          "layout" in rawData &&
+          rawData.layout
+        ) {
+          rawData = rawData.layout;
+        }
+
+        const { positions, edges: loadedEdges } = parseSavedLayout(rawData);
+        if (positions && Object.keys(positions).length > 0) {
+          if (typeof propLayout === "object" && propLayout !== null && "id" in propLayout) {
+            setLayoutRecord(propLayout as SafetyCaseLayoutModel);
+          }
           setSavedPositions(positions);
           setSavedEdges(loadedEdges);
           if (showFeedback) {
-            setStatusMsg("Layout loaded from database");
+            setStatusMsg("Layout loaded from JSON input");
             setTimeout(() => setStatusMsg(null), 2500);
           }
-          return;
+        } else {
+          setSavedPositions(null);
+          setSavedEdges(null);
+          if (showFeedback) {
+            setStatusMsg("No valid layout positions found in JSON input");
+            setTimeout(() => setStatusMsg(null), 2500);
+          }
         }
-      } catch (err) {
-        console.warn("Failed to load layout from backend:", err);
-      }
-    }, [storageKey, effectiveProjectId]);
+      },
+      [propLayout],
+    );
 
     useEffect(() => {
-      if (storageKey && !propLayout) {
-        loadLayoutFromBackend(false);
-      }
-    }, [storageKey, propLayout, loadLayoutFromBackend]);
+      loadLayoutFromInput(false);
+    }, [loadLayoutFromInput]);
 
     const normalizedSafetyCases = useMemo(() => {
       return propSafetyCases.map((n: any) => ({
@@ -390,9 +396,8 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           setSavedEdges(currentEdges);
           onSaveLayout?.(currentPositions, currentEdges);
 
-          if (effectiveProjectId && storageKey) {
+          if (effectiveProjectId) {
             const layoutPayload = {
-              name: storageKey,
               layout: { positions: currentPositions, edges: currentEdges, nodes: currentPositions },
               project_id: effectiveProjectId,
             };
@@ -404,7 +409,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
             }
           }
         },
-        loadLayout: () => loadLayoutFromBackend(true),
+        loadLayout: () => loadLayoutFromInput(true),
         resetAutoLayout: async () => {
           if (layoutRecord?.id) {
             await deleteSafetyCaseLayout(layoutRecord.id).catch(() => null);
@@ -421,7 +426,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           return { positions: currentPositions, edges };
         },
       }),
-      [nodes, edges, effectiveProjectId, storageKey, layoutRecord, onSaveLayout, loadLayoutFromBackend],
+      [nodes, edges, effectiveProjectId, layoutRecord, onSaveLayout, loadLayoutFromInput],
     );
 
     const handleNodeClick = useCallback(
