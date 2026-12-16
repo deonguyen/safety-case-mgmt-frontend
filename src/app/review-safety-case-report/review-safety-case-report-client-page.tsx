@@ -9,6 +9,7 @@ import {
   getSafetyCaseReportById,
   deleteSafetyCaseReport,
   updateSafetyCaseReport,
+  getSafetyCaseReportsByStatusId,
 } from "@/src/services/safety-case-report-service";
 import {
   deleteSafetyCaseReportNode,
@@ -128,7 +129,7 @@ export default function ReviewSafetyCaseReportClientPage() {
 
       try {
         if (submittedSafetyCaseReportStatus?.id) {
-          const resSafetyCaseReports = await getSafetyCaseReports(
+          const resSafetyCaseReports = await getSafetyCaseReportsByStatusId(
             submittedSafetyCaseReportStatus?.id,
             projectId,
           );

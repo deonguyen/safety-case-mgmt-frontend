@@ -4,9 +4,9 @@
 		{
 			"type": "npm",
 			"script": "dev",
-			"path": "sqspecportalfrontend",
+			"path": "safetycasemanagementfrontend",
 			"problemMatcher": [],
-			"label": "npm: dev - sqspecportalfrontend",
+			"label": "npm: dev - safetycasemanagementfrontend",
 			"detail": "next dev"
 		}
 	]
