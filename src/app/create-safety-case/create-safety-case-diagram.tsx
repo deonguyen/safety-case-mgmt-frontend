@@ -42,6 +42,7 @@ import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service
 import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import {
   getSafetyCaseLayouts,
+  getSafetyCaseLayoutByUserId,
   createSafetyCaseLayout,
   updateSafetyCaseLayout,
   deleteSafetyCaseLayout,
@@ -1094,7 +1095,11 @@ export function layoutSafetyCases(
   const hasMatchingPositions = Boolean(
     savedPositions &&
     Object.keys(savedPositions).length > 0 &&
-    nodes.some((n) => savedPositions[String(n.id)] !== undefined),
+    nodes.some(
+      (n) =>
+        savedPositions[String(n.id)] !== undefined ||
+        (n.code && savedPositions[n.code] !== undefined),
+    ),
   );
 
   if (hasMatchingPositions && savedPositions) {
@@ -1112,7 +1117,10 @@ export function layoutSafetyCases(
   }
 
   const flowNodes: Node[] = nodes.map((node) => {
-    const pos = positionMap.get(String(node.id)) || { x: centerX, y: 300 };
+    const pos =
+      positionMap.get(String(node.id)) ||
+      (node.code ? positionMap.get(node.code) : undefined) ||
+      { x: centerX, y: 300 };
     const elementInfo = resolveGsnElement(node, elements);
     const effectiveLevelId = getEffectiveLevelId(node);
     const {
@@ -1328,7 +1336,7 @@ interface CreateSafetyCaseDiagramProps {
   safetyCaseLevels: SafetyCaseLevelModel[];
   safetyCases: SafetyCaseModel[];
   safetyCaseStatuses: SafetyCaseStatusModel[];
-  safetyCaseLayout?: SafetyCaseLayoutModel | null;
+  savedSafetyCaseLayout?: SafetyCaseLayoutModel | null;
   onConnect?: (connection: Connection) => void;
   onEdgesDelete?: (edges: Edge[]) => void;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
@@ -1361,7 +1369,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     safetyCaseLevels = [],
     safetyCases = [],
     safetyCaseStatuses = [],
-    safetyCaseLayout,
+    savedSafetyCaseLayout,
     onConnect: onConnectProp,
     onEdgesDelete: onEdgesDeleteProp,
     onNodeClick,
@@ -1387,7 +1395,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
     { x: number; y: number }
   > | null>(null);
   const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
-  const [savedSafetyCaseLayout, setSavedSafetyCaseLayout] = useState<SafetyCaseLayoutModel | null>(null);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -1400,6 +1407,19 @@ export const CreateSafetyCaseDiagram = forwardRef<
     sourceTitle: string;
     targetTitle: string;
   } | null>(null);
+
+  // Synchronize layout when passed from parent props
+  useEffect(() => {
+    if (savedSafetyCaseLayout?.layout) {
+      const { positions, edges: loadedEdges } = parseSavedLayout(
+        savedSafetyCaseLayout.layout,
+      );
+      if (positions && Object.keys(positions).length > 0) {
+        setSavedPositions(positions);
+        setSavedEdges(loadedEdges);
+      }
+    }
+  }, [savedSafetyCaseLayout]);
 
   useEffect(() => {
     if (safetyCaseLevels && safetyCaseLevels.length > 0) {
@@ -1539,16 +1559,32 @@ export const CreateSafetyCaseDiagram = forwardRef<
   // Load saved layout from database
   const loadLayoutFromBackend = useCallback(
     async (showFeedback = false) => {
-      if (!safetyCaseLayout || !projectId) return;
+      if (!projectId) return;
       setIsLoadingLayout(true);
       try {
-        const matched = safetyCaseLayout;
+        let fetchedLayout: SafetyCaseLayoutModel | null = null;
+        if (userId) {
+          const res = await getSafetyCaseLayoutByUserId(projectId, userId);
+          if (res?.safetyCaseLayout) {
+            fetchedLayout = res.safetyCaseLayout;
+          }
+        }
+        if (!fetchedLayout) {
+          const res = await getSafetyCaseLayouts(projectId);
+          if (res?.safetyCaseLayouts && res.safetyCaseLayouts.length > 0) {
+            fetchedLayout =
+              res.safetyCaseLayouts.find(
+                (l) => (l as any).user_id === userId || (l as any).owner_id === userId,
+              ) || res.safetyCaseLayouts[0];
+          }
+        }
 
-        if (matched && matched.layout) {
+        const activeLayout = fetchedLayout || savedSafetyCaseLayout;
+
+        if (activeLayout?.layout) {
           const { positions, edges: loadedEdges } = parseSavedLayout(
-            matched.layout,
+            activeLayout.layout,
           );
-          setSavedSafetyCaseLayout(matched);
           setSavedPositions(positions);
           setSavedEdges(loadedEdges);
           if (showFeedback) {
@@ -1559,7 +1595,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
         } else {
           setSavedPositions(null);
           setSavedEdges(null);
-          setSavedSafetyCaseLayout(null);
           if (showFeedback) {
             setStatusMsg("No saved layout found");
             setTimeout(() => setStatusMsg(null), 2500);
@@ -1575,8 +1610,14 @@ export const CreateSafetyCaseDiagram = forwardRef<
         setIsLoadingLayout(false);
       }
     },
-    [safetyCaseLayout, projectId],
+    [projectId, userId, savedSafetyCaseLayout],
   );
+
+  useEffect(() => {
+    if (projectId && !savedSafetyCaseLayout) {
+      loadLayoutFromBackend(false);
+    }
+  }, [projectId, savedSafetyCaseLayout, loadLayoutFromBackend]);
 
   useEffect(() => {
     const { flowNodes, flowEdges } = layoutSafetyCases(
@@ -1740,15 +1781,13 @@ export const CreateSafetyCaseDiagram = forwardRef<
       }
 
       // Check if layout record exists on backend to update or create
-      let activeRecord = savedSafetyCaseLayout;
-      if (activeRecord && activeRecord.id) {
-        const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
+      if (savedSafetyCaseLayout) {
+        const updateRes = await updateSafetyCaseLayout(savedSafetyCaseLayout.id, {
           layout: layoutDataToSave as any,
           project_id: projectId,
           name: `update-safety-case-layout-user-${userId}`,
         } as any);
         if (updateRes.success && updateRes.safetyCaseLayout) {
-          setSavedSafetyCaseLayout(updateRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
         } else {
           setStatusMsg(updateRes.error || "Failed to update layout");
@@ -1760,7 +1799,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
           project_id: projectId,
         } as any);
         if (createRes.success && createRes.safetyCaseLayout) {
-          setSavedSafetyCaseLayout(createRes.safetyCaseLayout);
           setStatusMsg("Layout saved to database!");
         } else {
           setStatusMsg(createRes.error || "Failed to create layout");
@@ -1776,7 +1814,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
   }, [
     nodes,
     edges,
-    safetyCaseLayout,
     onSaveLayout,
     savedSafetyCaseLayout,
     projectId,
@@ -1805,7 +1842,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
     } catch (err) {
       console.error("Failed to delete layout on backend:", err);
     } finally {
-      setSavedSafetyCaseLayout(null);
       setSavedPositions(null);
       setSavedEdges(null);
       const { flowNodes, flowEdges } = layoutSafetyCases(
@@ -1828,7 +1864,6 @@ export const CreateSafetyCaseDiagram = forwardRef<
     }
   }, [
     savedSafetyCaseLayout,
-    safetyCaseLayout,
     safetyCases,
     safetyCaseLevels,
     gsnElements,

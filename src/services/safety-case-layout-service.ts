@@ -116,7 +116,7 @@ export async function getSafetyCaseLayoutByUserId(
     }
 
     const data = await response.json();
-    return { safetyCaseLayout: data, status: 200 };
+    return { safetyCaseLayout: data[0], status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return { error: "An unexpected error occurred.", status: 500 };

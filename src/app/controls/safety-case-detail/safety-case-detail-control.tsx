@@ -23,6 +23,7 @@ import {
   Layers,
   FileText,
   Info,
+  CheckCircle2,
 } from "lucide-react";
 import { SafetyCaseCommentControl } from "./safety-case-comment-control";
 
@@ -75,7 +76,7 @@ export function SafetyCaseDetailControl({
     setStatusId(node.status_id);
     setTypeId(node.type_id);
     setParentId(node.parent_id ? Number(node.parent_id) : null);
-    setIsEditing(false);
+    setIsEditing(node.status_code === "UNDEVELOPED" ? true : false);
   }, [node]);
 
   const matchedLevel = safetyCaseLevels.find(
@@ -91,6 +92,57 @@ export function SafetyCaseDetailControl({
     (sc) =>
       sc.id === node.parent_id || String(sc.id) === String(node.parent_id),
   );
+
+  const isReadyForVerification = Boolean(
+    (node as any).is_ready_for_verification ||
+      (node as any).ready_for_verification ||
+      node.status_code === "READY_FOR_VERIFICATION" ||
+      (node as any).status === "READY_FOR_VERIFICATION" ||
+      matchedStatus?.code?.toUpperCase() === "READY_FOR_VERIFICATION" ||
+      (matchedStatus?.name &&
+        matchedStatus.name.toUpperCase().includes("READY") &&
+        matchedStatus.name.toUpperCase().includes("VERIF")),
+  );
+
+  const handleMarkReadyForVerification = async () => {
+    if (readOnly || isSaving) return;
+    setIsSaving(true);
+    try {
+      const readyStatus = safetyCaseStatuses.find((s) => {
+        const code = (s.code || "").toUpperCase();
+        const name = (s.name || "").toUpperCase();
+        return (
+          code === "READY_FOR_VERIFICATION" ||
+          name === "READY_FOR_VERIFICATION" ||
+          (code.includes("READY") && code.includes("VERIF")) ||
+          (name.includes("READY") && name.includes("VERIF"))
+        );
+      });
+
+      const updatedNode: SafetyCaseModel = {
+        ...node,
+        status: readyStatus?.code || "READY_FOR_VERIFICATION",
+        status_code: readyStatus?.code || "READY_FOR_VERIFICATION",
+        is_ready_for_verification: true,
+        is_defeated: false,
+        is_blocked: false,
+        ...(readyStatus?.id ? { status_id: readyStatus.id } : {}),
+      };
+
+      if (readyStatus?.id) {
+        setStatusId(readyStatus.id);
+      }
+
+      if (onSave) {
+        await onSave(updatedNode);
+      }
+      if (onNodeUpdate) {
+        onNodeUpdate(updatedNode);
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleSave = async () => {
     if (readOnly) return;
@@ -307,6 +359,7 @@ export function SafetyCaseDetailControl({
             )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t">
+              
               <Button
                 variant="outline"
                 size="sm"
@@ -398,6 +451,36 @@ export function SafetyCaseDetailControl({
                 </div>
               )}
             </div>
+
+            {!readOnly && (
+              <div className="pt-2 border-t">
+                <Button
+                  size="sm"
+                  variant={isReadyForVerification ? "secondary" : "outline"}
+                  className={`w-full h-8 text-xs gap-1.5 font-medium ${
+                    isReadyForVerification
+                      ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300"
+                      : "border-primary/40 text-primary hover:bg-primary/10"
+                  }`}
+                  onClick={handleMarkReadyForVerification}
+                  disabled={isSaving || isReadyForVerification}
+                  title={
+                    isReadyForVerification
+                      ? "Node is already marked as ready for verification"
+                      : "Mark node as ready for verification"
+                  }
+                >
+                  <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    {isSaving
+                      ? "Updating Status..."
+                      : isReadyForVerification
+                        ? "Ready for Verification"
+                        : "Mark Ready for Verification"}
+                  </span>
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

@@ -30,9 +30,11 @@ import { SafetyCaseDetailControl } from "@/src/app/controls/safety-case-detail";
 import { CreateSafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
 import { SafetyCaseDeleteModal } from "../create-safety-case/safety-case-delete-modal";
 import { SafetyCaseTopGoalWarningModal } from "../create-safety-case/safety-case-top-goal-warning-modal";
+import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { getSafetyCaseLayoutByUserId } from "@/src/services/safety-case-layout-service";
 
 export default function HomeClientPage() {
-  const { projectId } = useUserSettingContext();
+  const { projectId, userId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
   const [selectedInitialType, setSelectedInitialType] = useState<string | null>(
@@ -45,6 +47,7 @@ export default function HomeClientPage() {
   const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
     SafetyCaseStatusModel[]
   >([]);
+  const [savedSafetyCaseLayout, setSavedSafetyCaseLayout] = useState<SafetyCaseLayoutModel | null>(null);
   const [gsnElements, setGsnElements] = useState<GsnElementModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [contextMenu, setContextMenu] = useState<{
@@ -79,25 +82,32 @@ export default function HomeClientPage() {
 
       setIsLoading(true);
       try {
-        const [casesResponse, levelsResponse, statusesResponse, elementsResponse] = await Promise.all([
+        const [safetyCasesResponse, safetyCaseLevelsResponse, safetyCaseStatusesResponse, gsnElementsResponse, safetyCaseLayoutResponse] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLevels(),
           getSafetyCaseStatuses().catch(() => ({ safetyCaseStatuses: [] })),
           getGsnElements().catch(() => ({ gsnElements: [] })),
+          getSafetyCaseLayoutByUserId(projectId, userId).catch(() => ({ safetyCaseLayout: null })),
         ]);
         if (isMounted) {
-          if (casesResponse.safetyCases) {
-            setSafetyCases(casesResponse.safetyCases);
+          if (safetyCasesResponse.safetyCases) {
+            setSafetyCases(safetyCasesResponse.safetyCases);
           }
-          if (levelsResponse.safetyCaseLevels) {
-            setSafetyCaseLevels(levelsResponse.safetyCaseLevels);
+          if (safetyCaseLevelsResponse.safetyCaseLevels) {
+            setSafetyCaseLevels(safetyCaseLevelsResponse.safetyCaseLevels);
           }
-          if (statusesResponse.safetyCaseStatuses) {
-            setSafetyCaseStatuses(statusesResponse.safetyCaseStatuses);
+          if (safetyCaseStatusesResponse.safetyCaseStatuses) {
+            setSafetyCaseStatuses(safetyCaseStatusesResponse.safetyCaseStatuses);
           }
-          if (elementsResponse.gsnElements) {
-            setGsnElements(elementsResponse.gsnElements);
+          if (gsnElementsResponse.gsnElements) {
+            setGsnElements(gsnElementsResponse.gsnElements);
           }
+          if (safetyCaseLayoutResponse?.safetyCaseLayout) {
+            setSavedSafetyCaseLayout(safetyCaseLayoutResponse.safetyCaseLayout);
+          } else {
+            setSavedSafetyCaseLayout(null);
+          }
+          setIsLoading(false)
         }
       } catch (error) {
         console.error("Failed to load safety cases:", error);
@@ -113,7 +123,7 @@ export default function HomeClientPage() {
     return () => {
       isMounted = false;
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   const handleAddNode = (newNode: SafetyCaseModel) => {
     setSafetyCases((prev) => [...prev, newNode]);
@@ -319,6 +329,7 @@ export default function HomeClientPage() {
               onNodeContextMenu={handleNodeContextMenu}
               gsnElements={gsnElements}
               safetyCaseStatuses={safetyCaseStatuses}
+              savedSafetyCaseLayout={savedSafetyCaseLayout}
             />
           )}
         </div>
@@ -343,14 +354,16 @@ export default function HomeClientPage() {
           <SafetyCaseDetailControl
             node={selectedDetailNode}
             safetyCases={safetyCases}
-            levels={safetyCaseLevels}
-            statuses={safetyCaseStatuses}
-            elements={gsnElements}
-            projectId={projectId ? Number(projectId) : undefined}
+            safetyCaseLevels={safetyCaseLevels}
+            safetyCaseStatuses={safetyCaseStatuses}
+            gsnElements={gsnElements}
+            projectId={projectId}
             showComments={false}
             onClose={handleCancelDetail}
             onDelete={handleContextDeleteNode}
             onSave={handleSaveDetailNode}
+            onNodeUpdate={handleSaveDetailNode}
+            readOnly={false}
           />
         )}
       </div>
