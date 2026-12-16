@@ -33,6 +33,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Check,
+  CheckCheck,
 } from "lucide-react";
 
 interface SafetyCaseReportNodeCommentsSectionProps {
@@ -62,6 +63,7 @@ export function SafetyCaseReportNodeCommentsSection({
   const [isSubmittingComment, setIsSubmittingComment] = useState<boolean>(false);
   const [commentSubmitError, setCommentSubmitError] = useState<string | null>(null);
   const [resolvingCommentId, setResolvingCommentId] = useState<number | null>(null);
+  const [isResolvingAll, setIsResolvingAll] = useState<boolean>(false);
 
   const effectiveProjectId = projectId ?? node.project_id ?? contextProjectId;
 
@@ -121,6 +123,83 @@ export function SafetyCaseReportNodeCommentsSection({
     setComments([]);
     fetchComments();
   }, [fetchComments]);
+
+  const hasUnresolvedComments = comments.some(
+    (c) => !c.is_resolved && !(c as any).resolved,
+  );
+
+  const handleResolveAll = async () => {
+    if (!node?.id || isResolvingAll) return;
+    const unresolved = comments.filter(
+      (c) => !c.is_resolved && !(c as any).resolved,
+    );
+    if (unresolved.length === 0) return;
+
+    setIsResolvingAll(true);
+    setCommentsError(null);
+
+    const now = new Date().toISOString();
+    const payload: any = {
+      is_resolved: true,
+      resolved: true,
+      ...(userSetting?.user_id ? { resolved_by_id: userSetting.user_id } : {}),
+      resolved_time: now,
+    };
+
+    try {
+      const results = await Promise.all(
+        unresolved.map((c) => updateSafetyCaseReportNodeComment(c.id, payload)),
+      );
+
+      const hasError = results.some((res) => res?.error);
+      if (hasError) {
+        setCommentsError("Failed to resolve some comments.");
+      }
+
+      const updatedComments = comments.map((c) => ({
+        ...c,
+        is_resolved: true,
+        resolved: true,
+        ...(userSetting?.user_id ? { resolved_by_id: userSetting.user_id } : {}),
+        resolved_time: now,
+      }));
+      setComments(updatedComments);
+
+      const readyStatus = statuses.find((s) => {
+        const code = (s.code || "").toUpperCase();
+        const name = (s.name || "").toUpperCase();
+        return (
+          code === "READY_FOR_VERIFICATION" ||
+          name === "READY_FOR_VERIFICATION" ||
+          (code.includes("READY") && code.includes("VERIF")) ||
+          (name.includes("READY") && name.includes("VERIF")) ||
+          code.includes("READY") ||
+          name.includes("READY")
+        );
+      });
+
+      const nodeUpdatePayload = {
+        is_defeated: false,
+        is_blocked: false,
+        status: readyStatus?.code || "READY_FOR_VERIFICATION",
+        status_code: readyStatus?.code || "READY_FOR_VERIFICATION",
+        ...(readyStatus?.id ? { status_id: readyStatus.id } : {}),
+      };
+
+      try {
+        const updateRes = await updateSafetyCaseReportNode(node.id, nodeUpdatePayload);
+        const updatedNode = { ...node, ...nodeUpdatePayload, ...(updateRes?.safetyCaseReportNode || {}) };
+        onNodeUpdate?.(updatedNode);
+      } catch (updateErr) {
+        console.warn("Failed to update node status after resolving all comments:", updateErr);
+      }
+    } catch (err) {
+      console.error("Failed to resolve all comments:", err);
+      setCommentsError("Failed to resolve all comments.");
+    } finally {
+      setIsResolvingAll(false);
+    }
+  };
 
   const handleAddComment = async () => {
     const text = newCommentText.trim();
@@ -298,6 +377,22 @@ export function SafetyCaseReportNodeCommentsSection({
           )}
         </span>
         <div className="flex items-center gap-1">
+          {hasUnresolvedComments && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 w-6 p-0 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400"
+              onClick={handleResolveAll}
+              disabled={isLoadingComments || isResolvingAll || resolvingCommentId !== null}
+              title="Resolve all comments"
+            >
+              {isResolvingAll ? (
+                <RefreshCw className="size-3 animate-spin text-primary" />
+              ) : (
+                <CheckCheck className="size-3.5" />
+              )}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -511,7 +606,7 @@ export function SafetyCaseReportNodeCommentsSection({
                         : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-emerald-300"
                     }`}
                     onClick={() => handleToggleResolve(comment.id, isResolved)}
-                    disabled={resolvingCommentId === comment.id}
+                    disabled={resolvingCommentId === comment.id || isResolvingAll}
                   >
                     {resolvingCommentId === comment.id ? (
                       <RefreshCw className="size-2.5 animate-spin" />

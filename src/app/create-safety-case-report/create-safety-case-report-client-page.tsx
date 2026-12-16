@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkerType } from "reactflow";
 import { useEffect, useRef, useState } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
@@ -9,6 +10,7 @@ import { getSafetyCases } from "@/src/services/safety-case-service";
 import {
   createSafetyCaseReport,
   updateSafetyCaseReport,
+  getSafetyCaseReports,
 } from "@/src/services/safety-case-report-service";
 import {
   createSafetyCaseReportNode,
@@ -68,6 +70,23 @@ function getNextVersion(
   const nextParts = [...latest];
   nextParts[nextParts.length - 1] += 1;
   return nextParts.join(".");
+}
+
+function incrementVersion(
+  currentVersion?: string | null,
+  type: "patch" | "minor" | "major" = "patch",
+): string {
+  const cleaned = (currentVersion || "0.0.0").trim().replace(/^v/i, "");
+  const parts = cleaned.split(".").map((num) => parseInt(num, 10) || 0);
+  while (parts.length < 3) parts.push(0);
+
+  if (type === "major") {
+    return `${parts[0] + 1}.0.0`;
+  }
+  if (type === "minor") {
+    return `${parts[0]}.${parts[1] + 1}.0`;
+  }
+  return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
 }
 
 export default function CreateSafetyCaseReportClientPage() {
@@ -130,6 +149,7 @@ export default function CreateSafetyCaseReportClientPage() {
           safetyCaseLayoutRes,
           safetyCaseStatusesRes,
           safetyCaseReportStatusesRes,
+          safetyCaseReportsRes,
         ] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLayoutByUserId(projectId, userSetting.user_id),
@@ -140,6 +160,10 @@ export default function CreateSafetyCaseReportClientPage() {
           getSafetyCaseReportStatuses().catch((err) => {
             console.warn("Failed to fetch safety case report statuses:", err);
             return { safetyCaseReportStatuses: [] };
+          }),
+          getSafetyCaseReports(projectId).catch((err) => {
+            console.warn("Failed to fetch safety case reports:", err);
+            return { safetyCaseReports: [] };
           }),
         ]);
 
@@ -162,6 +186,13 @@ export default function CreateSafetyCaseReportClientPage() {
                 (i) => i.code === "SUBMITTED",
               ),
             );
+          }
+          if (safetyCaseReportsRes?.safetyCaseReports) {
+            setAllReports(safetyCaseReportsRes.safetyCaseReports);
+            const nextVer = getNextVersion(
+              safetyCaseReportsRes.safetyCaseReports.map((r) => r.version),
+            );
+            setReportVersion(nextVer);
           }
         }
       } catch (err) {
@@ -547,8 +578,36 @@ export default function CreateSafetyCaseReportClientPage() {
             mappedPositions[String(sc.id)] = pos;
             if (sc.code) {
               mappedPositions[sc.code] = pos;
+              mappedPositions[sc.code.trim().toUpperCase()] = pos;
             }
           }
+        });
+
+        const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
+
+        const serializedNodes = safetyCases.map((sc) => {
+          const reportNodeId = scIdToReportNodeId.get(sc.id);
+          const nodeId = reportNodeId ? String(reportNodeId) : String(sc.id);
+          const pos =
+            mappedPositions[nodeId] ||
+            mappedPositions[String(sc.id)] ||
+            (sc.code ? mappedPositions[sc.code] : undefined) ||
+            { x: 0, y: 0 };
+          const flowNode = flowNodeMap.get(String(sc.id));
+
+          return {
+            id: nodeId,
+            type: flowNode?.type || "gsnNode",
+            position: pos,
+            data: flowNode?.data || {
+              id: sc.code || String(sc.id),
+              title: sc.name,
+              description: sc.statement || "",
+              status: sc.status_code,
+            },
+            width: flowNode?.width,
+            height: flowNode?.height,
+          };
         });
 
         // Translate edges to use report node IDs as source and target
@@ -564,20 +623,74 @@ export default function CreateSafetyCaseReportClientPage() {
               ? String(targetReportNodeId)
               : String(edge.target);
 
+            const isContext = Boolean(edge.data?.isContext);
+            const isDefeated = Boolean(edge.data?.isDefeated);
+            const connectorType = (edge.data?.connectorType as string) || "bezier";
+
+            const sourcePos = mappedPositions[newSource] || mappedPositions[String(edge.source)];
+            const targetPos = mappedPositions[newTarget] || mappedPositions[String(edge.target)];
+
+            let sourceHandle = edge.sourceHandle;
+            let targetHandle = edge.targetHandle;
+            if (!sourceHandle || !targetHandle) {
+              if (isContext) {
+                if (sourcePos && targetPos && targetPos.x < sourcePos.x) {
+                  sourceHandle = sourceHandle || "source-left";
+                  targetHandle = targetHandle || "target-right";
+                } else {
+                  sourceHandle = sourceHandle || "source-right";
+                  targetHandle = targetHandle || "target-left";
+                }
+              } else {
+                sourceHandle = sourceHandle || "source-bottom";
+                targetHandle = targetHandle || "target-top";
+              }
+            }
+
+            const { opacity, filter, ...cleanedStyle } = (edge.style || {}) as any;
+            const defaultStyle = {
+              stroke: isDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
+              strokeWidth: isDefeated ? 2.5 : 2,
+              strokeDasharray: isDefeated ? "4 3" : isContext ? "5 5" : undefined,
+            };
+
+            const defaultMarkerEnd = isDefeated
+              ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
+              : isContext
+                ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
+                : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 };
+
             return {
               ...edge,
               id: `e-${newSource}-${newTarget}`,
               source: newSource,
               target: newTarget,
+              sourceHandle: sourceHandle || undefined,
+              targetHandle: targetHandle || undefined,
+              type: edge.type || "gsnEdge",
+              style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : defaultStyle,
+              markerEnd: edge.markerEnd || defaultMarkerEnd,
+              data: {
+                ...edge.data,
+                isContext,
+                isDefeated,
+                isChoice: Boolean(edge.data?.isChoice),
+                choiceLabel: edge.data?.choiceLabel,
+                isOptional: Boolean(edge.data?.isOptional),
+                multiplicity: edge.data?.multiplicity,
+                connectorType,
+              },
             };
           })
           .filter((edge) => edge.source && edge.target);
 
         const mappedLayout = {
+          ...mappedPositions,
           positions: mappedPositions,
           nodes: mappedPositions,
+          serializedNodes,
           edges: mappedEdges,
-          ...mappedPositions,
+          connectors: mappedEdges,
         };
 
         const layoutPayload = {
@@ -600,6 +713,13 @@ export default function CreateSafetyCaseReportClientPage() {
       }
 
       setIsCreateReportOpen(false);
+      const updatedReports = isUpdate
+        ? allReports.map((r) =>
+            r.id === reportId ? { ...r, version: reportPayload.version } : r,
+          )
+        : [...allReports, createRes.safetyCaseReport!];
+      setAllReports(updatedReports);
+      setReportVersion(getNextVersion(updatedReports.map((r) => r.version)));
       setSuccessMessage(
         isUpdate
           ? "Safety case review report updated successfully!"
@@ -724,9 +844,55 @@ export default function CreateSafetyCaseReportClientPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                    Version
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                      Version
+                    </label>
+                    {/* <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportVersion((v) => incrementVersion(v, "patch"))
+                        }
+                        className="text-[9px] font-mono px-1 py-0.5 rounded border bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Increment Patch (+0.0.1)"
+                      >
+                        +0.0.1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportVersion((v) => incrementVersion(v, "minor"))
+                        }
+                        className="text-[9px] font-mono px-1 py-0.5 rounded border bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Increment Minor (+0.1.0)"
+                      >
+                        +0.1.0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportVersion((v) => incrementVersion(v, "major"))
+                        }
+                        className="text-[9px] font-mono px-1 py-0.5 rounded border bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                        title="Increment Major (+1.0.0)"
+                      >
+                        +1.0.0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportVersion(
+                            getNextVersion(allReports.map((r) => r.version)),
+                          )
+                        }
+                        className="text-[9px] font-sans px-1.5 py-0.5 rounded border bg-primary/10 hover:bg-primary/20 text-primary font-semibold cursor-pointer"
+                        title="Reset to Next Auto Version"
+                      >
+                        Auto
+                      </button>
+                    </div> */}
+                  </div>
                   <Input
                     value={reportVersion}
                     onChange={(e) => setReportVersion(e.target.value)}
