@@ -189,10 +189,11 @@ export default function CreateSafetyCaseReportClientPage() {
           }
           if (safetyCaseReportsRes?.safetyCaseReports) {
             setAllReports(safetyCaseReportsRes.safetyCaseReports);
-            const nextVer = getNextVersion(
-              safetyCaseReportsRes.safetyCaseReports.map((r) => r.version),
+            setReportVersion(
+              getNextVersion(
+                safetyCaseReportsRes.safetyCaseReports.map((r) => r.version),
+              ),
             );
-            setReportVersion(nextVer);
           }
         }
       } catch (err) {
@@ -339,6 +340,7 @@ export default function CreateSafetyCaseReportClientPage() {
       // 1. Check existing report: Update if exists, else Create
       let reportId: number;
       let isUpdate = false;
+      let savedReport: SafetyCaseReportModel;
       const activeReportId = existingReport?.id;
       if (activeReportId) {
         isUpdate = true;
@@ -354,14 +356,8 @@ export default function CreateSafetyCaseReportClientPage() {
           return;
         }
         reportId = updateRes.safetyCaseReport.id;
+        savedReport = updateRes.safetyCaseReport;
         setExistingReport(updateRes.safetyCaseReport);
-        setAllReports((prev) =>
-          prev.map((r) =>
-            r.id === updateRes.safetyCaseReport!.id
-              ? updateRes.safetyCaseReport!
-              : r,
-          ),
-        );
       } else {
         const createRes = await createSafetyCaseReport(reportPayload);
         if (!createRes.success || !createRes.safetyCaseReport) {
@@ -372,8 +368,8 @@ export default function CreateSafetyCaseReportClientPage() {
           return;
         }
         reportId = createRes.safetyCaseReport.id;
+        savedReport = createRes.safetyCaseReport;
         setExistingReport(createRes.safetyCaseReport);
-        setAllReports((prev) => [...prev, createRes.safetyCaseReport!]);
       }
 
       // 2. Map safety case hierarchy to safety case report node hierarchy
@@ -715,9 +711,9 @@ export default function CreateSafetyCaseReportClientPage() {
       setIsCreateReportOpen(false);
       const updatedReports = isUpdate
         ? allReports.map((r) =>
-            r.id === reportId ? { ...r, version: reportPayload.version } : r,
+            r.id === reportId ? savedReport : r,
           )
-        : [...allReports, createRes.safetyCaseReport!];
+        : [...allReports, savedReport];
       setAllReports(updatedReports);
       setReportVersion(getNextVersion(updatedReports.map((r) => r.version)));
       setSuccessMessage(

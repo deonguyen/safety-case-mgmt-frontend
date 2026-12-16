@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { MarkerType } from "reactflow";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
@@ -24,6 +25,7 @@ import {
 import {
   getSafetyCaseReportLayoutBySafetyCaseReportId,
 } from "@/src/services/safety-case-report-layout-service";
+import { createSafetyCaseReleaseLayout } from "@/src/services/safety-case-release-layout-service";
 import { Button } from "@/src/components/ui/button";
 import {
   FileText,
@@ -37,18 +39,22 @@ import {
   Calendar,
   ShieldCheck,
 } from "lucide-react";
-import { SafetyCaseDiagramControl } from "@/src/app/controls/safety-case-diagram-control";
+import {
+  SafetyCaseDiagramControl,
+  layoutSafetyCases,
+  parseSavedLayout,
+  SafetyCaseDiagramControlRef,
+} from "@/src/app/controls/safety-case-diagram-control";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
 import { getSafetyCaseReportStatuses } from "@/src/services/safety-case-report-status-service";
 import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layout-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
-import { SafetyCaseReleaseStatusModel } from "@/src/types/safety-case-release-status-model";
 import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
-import { getSafetyCaseReleaseStatuses } from "@/src/services/safety-case-release-status-service";
 
 export default function CreateSafetyCaseReleaseClientPage() {
   const { projectId, userSetting } = useUserSettingContext();
+  const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -208,9 +214,9 @@ export default function CreateSafetyCaseReleaseClientPage() {
     try {
       let releaseStatusId: number | undefined;
       try {
-        const releaseStatusesRes = await getSafetyCaseReleaseStatuses();
-        if (releaseStatusesRes?.safetyCaseReleaseStatuses) {
-          const releasedRelStatus = releaseStatusesRes.safetyCaseReleaseStatuses.find(
+        const reportStatusesRes = await getSafetyCaseReportStatuses();
+        if (reportStatusesRes?.safetyCaseReportStatuses) {
+          const releasedRelStatus = reportStatusesRes.safetyCaseReportStatuses.find(
             (s) => (s.code || "").toUpperCase() === "RELEASED",
           );
           if (releasedRelStatus?.id) {
@@ -386,6 +392,216 @@ export default function CreateSafetyCaseReleaseClientPage() {
             }
           });
         }
+
+        // 6. Serialize all diagram nodes, edges, and connectors for later render
+        try {
+          const releaseLayoutName = `safety_case_release_layout_${releaseId}`;
+          const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
+          const parsedReportLayout = parseSavedLayout(safetyCaseReportLayout?.layout);
+          const autoLayout = layoutSafetyCases(safetyCaseReportNodes as any);
+
+          const rawPositions: Record<string, { x: number; y: number }> =
+            currentDiagramLayout?.positions &&
+            Object.keys(currentDiagramLayout.positions).length > 0
+              ? currentDiagramLayout.positions
+              : parsedReportLayout?.positions &&
+                Object.keys(parsedReportLayout.positions).length > 0
+              ? parsedReportLayout.positions
+              : autoLayout.flowNodes.reduce<Record<string, { x: number; y: number }>>(
+                  (acc, fn) => {
+                    acc[fn.id] = fn.position;
+                    return acc;
+                  },
+                  {},
+                );
+
+          const rawEdges: any[] =
+            currentDiagramLayout?.edges && currentDiagramLayout.edges.length > 0
+              ? currentDiagramLayout.edges
+              : parsedReportLayout?.edges && parsedReportLayout.edges.length > 0
+              ? parsedReportLayout.edges
+              : autoLayout.flowEdges;
+
+          const rnCodeToReleaseNodeId = new Map<string, number>();
+          safetyCaseReportNodes.forEach((rn) => {
+            const relId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            if (relId && rn.code) {
+              rnCodeToReleaseNodeId.set(rn.code.trim().toUpperCase(), relId);
+            }
+          });
+
+          const resolveToReleaseNodeId = (
+            identifier: string | number,
+          ): number | undefined => {
+            const str = String(identifier).trim();
+            if (releaseNodeIdByReportNodeId.has(str)) {
+              return releaseNodeIdByReportNodeId.get(str);
+            }
+            const num = Number(str);
+            if (!isNaN(num)) {
+              if (releaseNodeIdByReportNodeId.has(String(num))) {
+                return releaseNodeIdByReportNodeId.get(String(num));
+              }
+              if (releaseNodeIdBySafetyCaseId.has(String(num))) {
+                return releaseNodeIdBySafetyCaseId.get(String(num));
+              }
+              if (Array.from(releaseNodeIdByReportNodeId.values()).includes(num)) {
+                return num;
+              }
+            }
+            const upper = str.toUpperCase();
+            if (rnCodeToReleaseNodeId.has(upper)) {
+              return rnCodeToReleaseNodeId.get(upper);
+            }
+            return undefined;
+          };
+
+          const mappedPositions: Record<string, { x: number; y: number }> = {};
+          safetyCaseReportNodes.forEach((rn) => {
+            const relNodeId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const pos =
+              rawPositions[String(rn.id)] ||
+              (rn.safety_case_id != null ? rawPositions[String(rn.safety_case_id)] : undefined) ||
+              (rn.code ? rawPositions[rn.code] : undefined) ||
+              (rn.code ? rawPositions[rn.code.toUpperCase()] : undefined) ||
+              (rn.code ? rawPositions[rn.code.toLowerCase()] : undefined) ||
+              (relNodeId ? rawPositions[String(relNodeId)] : undefined);
+
+            if (pos) {
+              if (relNodeId) {
+                mappedPositions[String(relNodeId)] = pos;
+              }
+              mappedPositions[String(rn.id)] = pos;
+              if (rn.safety_case_id != null) {
+                mappedPositions[String(rn.safety_case_id)] = pos;
+              }
+              if (rn.code) {
+                mappedPositions[rn.code] = pos;
+                mappedPositions[rn.code.trim().toUpperCase()] = pos;
+              }
+            }
+          });
+
+          const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
+
+          const serializedNodes = safetyCaseReportNodes.map((rn) => {
+            const relNodeId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const nodeId = relNodeId ? String(relNodeId) : String(rn.id);
+            const pos =
+              mappedPositions[nodeId] ||
+              mappedPositions[String(rn.id)] ||
+              (rn.code ? mappedPositions[rn.code] : undefined) ||
+              { x: 0, y: 0 };
+            const flowNode = flowNodeMap.get(String(rn.id)) || flowNodeMap.get(String(rn.safety_case_id));
+
+            return {
+              id: nodeId,
+              type: flowNode?.type || "gsnNode",
+              position: pos,
+              data: flowNode?.data || {
+                id: rn.code || String(rn.id),
+                title: rn.name,
+                description: rn.statement || "",
+                status: (rn as any).status || (rn as any).status_code,
+              },
+              width: flowNode?.width,
+              height: flowNode?.height,
+            };
+          });
+
+          const mappedEdges = rawEdges
+            .map((edge) => {
+              const sourceRelId = resolveToReleaseNodeId(edge.source);
+              const targetRelId = resolveToReleaseNodeId(edge.target);
+
+              const newSource = sourceRelId ? String(sourceRelId) : String(edge.source);
+              const newTarget = targetRelId ? String(targetRelId) : String(edge.target);
+
+              const isContext = Boolean(edge.data?.isContext);
+              const isDefeated = Boolean(edge.data?.isDefeated);
+              const connectorType = (edge.data?.connectorType as string) || "bezier";
+
+              const sourcePos = mappedPositions[newSource] || mappedPositions[String(edge.source)];
+              const targetPos = mappedPositions[newTarget] || mappedPositions[String(edge.target)];
+
+              let sourceHandle = edge.sourceHandle;
+              let targetHandle = edge.targetHandle;
+              if (!sourceHandle || !targetHandle) {
+                if (isContext) {
+                  if (sourcePos && targetPos && targetPos.x < sourcePos.x) {
+                    sourceHandle = sourceHandle || "source-left";
+                    targetHandle = targetHandle || "target-right";
+                  } else {
+                    sourceHandle = sourceHandle || "source-right";
+                    targetHandle = targetHandle || "target-left";
+                  }
+                } else {
+                  sourceHandle = sourceHandle || "source-bottom";
+                  targetHandle = targetHandle || "target-top";
+                }
+              }
+
+              const { opacity, filter, ...cleanedStyle } = (edge.style || {}) as any;
+              const defaultStyle = {
+                stroke: isDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
+                strokeWidth: isDefeated ? 2.5 : 2,
+                strokeDasharray: isDefeated ? "4 3" : isContext ? "5 5" : undefined,
+              };
+
+              const defaultMarkerEnd = isDefeated
+                ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
+                : isContext
+                  ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
+                  : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 };
+
+              return {
+                ...edge,
+                id: `e-${newSource}-${newTarget}`,
+                source: newSource,
+                target: newTarget,
+                sourceHandle: sourceHandle || undefined,
+                targetHandle: targetHandle || undefined,
+                type: edge.type || "gsnEdge",
+                style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : defaultStyle,
+                markerEnd: edge.markerEnd || defaultMarkerEnd,
+                data: {
+                  ...edge.data,
+                  isContext,
+                  isDefeated,
+                  isChoice: Boolean(edge.data?.isChoice),
+                  choiceLabel: edge.data?.choiceLabel,
+                  isOptional: Boolean(edge.data?.isOptional),
+                  multiplicity: edge.data?.multiplicity,
+                  connectorType,
+                },
+              };
+            })
+            .filter((edge) => edge.source && edge.target);
+
+          const mappedLayout = {
+            ...mappedPositions,
+            positions: mappedPositions,
+            nodes: mappedPositions,
+            serializedNodes,
+            edges: mappedEdges,
+            connectors: mappedEdges,
+          };
+
+          const layoutPayload = {
+            name: releaseLayoutName,
+            layout: mappedLayout,
+            project_id: projectId,
+            safety_case_release_id: releaseId,
+          };
+
+          await createSafetyCaseReleaseLayout(layoutPayload as any);
+
+          if (typeof window !== "undefined") {
+            localStorage.setItem(releaseLayoutName, JSON.stringify(mappedLayout));
+          }
+        } catch (layoutErr) {
+          console.warn("Failed to save layout for safety case release:", layoutErr);
+        }
       }
 
       // Update safety case report status to RELEASED in database
@@ -533,6 +749,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
                   </div>
                 ) : (
                   <SafetyCaseDiagramControl
+                    ref={diagramRef}
                     key={`report-diagram-${selectedSafetyCaseReport.id}`}
                     safetyCases={safetyCaseReportNodes}
                     layout={safetyCaseReportLayout}
