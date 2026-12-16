@@ -378,34 +378,83 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       ref,
       () => ({
         saveLayout: async () => {
+          const scMap = new Map<string, SafetyCaseModel>();
+          normalizedSafetyCases.forEach((sc) => {
+            scMap.set(String(sc.id), sc);
+            if (sc.code) {
+              scMap.set(sc.code.trim().toUpperCase(), sc);
+            }
+          });
+
           const currentPositions: Record<string, { x: number; y: number }> = {};
           nodes.forEach((n) => {
-            if (n?.position) currentPositions[n.id] = { ...n.position };
+            if (n?.position) {
+              const pos = { x: n.position.x, y: n.position.y };
+              currentPositions[n.id] = pos;
+              const sc = scMap.get(n.id);
+              if (sc?.code) {
+                currentPositions[sc.code] = pos;
+                currentPositions[sc.code.trim().toUpperCase()] = pos;
+              }
+            }
           });
-          const currentEdges: Edge[] = edges.map((e) => ({
-            id: e.id,
-            source: String(e.source),
-            target: String(e.target),
-            type: e.type || "gsnEdge",
-            sourceHandle: e.sourceHandle || undefined,
-            targetHandle: e.targetHandle || undefined,
-            data: e.data,
+
+          const serializedNodes = nodes.map((n) => ({
+            id: String(n.id),
+            type: n.type || "gsnNode",
+            position: { x: n.position.x, y: n.position.y },
+            data: n.data,
+            width: n.width,
+            height: n.height,
           }));
+
+          const currentEdges: Edge[] = edges.map((e) => {
+            const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
+            return {
+              id: e.id,
+              source: String(e.source),
+              target: String(e.target),
+              type: e.type || "gsnEdge",
+              sourceHandle: e.sourceHandle || undefined,
+              targetHandle: e.targetHandle || undefined,
+              style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : undefined,
+              markerEnd: e.markerEnd,
+              data: e.data,
+            };
+          });
+
+          const layoutDataToSave = {
+            ...currentPositions,
+            positions: currentPositions,
+            nodes: currentPositions,
+            serializedNodes,
+            edges: currentEdges,
+            connectors: currentEdges,
+          };
 
           setSavedPositions(currentPositions);
           setSavedEdges(currentEdges);
           onSaveLayout?.(currentPositions, currentEdges);
 
           if (effectiveProjectId) {
-            const layoutPayload = {
-              layout: { positions: currentPositions, edges: currentEdges, nodes: currentPositions },
-              project_id: effectiveProjectId,
-            };
-            if (layoutRecord?.id) {
-              await updateSafetyCaseLayout(layoutRecord.id, layoutPayload as any);
-            } else {
-              const res = await createSafetyCaseLayout(layoutPayload as any);
-              if (res.safetyCaseLayout) setLayoutRecord(res.safetyCaseLayout);
+            try {
+              const layoutPayload = {
+                name: `safety_case_layout_${effectiveProjectId}`,
+                layout: layoutDataToSave,
+                project_id: effectiveProjectId,
+              };
+              if (layoutRecord?.id) {
+                await updateSafetyCaseLayout(layoutRecord.id, layoutPayload as any);
+              } else {
+                const res = await createSafetyCaseLayout(layoutPayload as any);
+                if (res.safetyCaseLayout) setLayoutRecord(res.safetyCaseLayout);
+              }
+              setStatusMsg("Layout saved to database");
+              setTimeout(() => setStatusMsg(null), 2500);
+            } catch (err) {
+              console.error("Failed to save layout to database:", err);
+              setStatusMsg("Failed to save layout to database");
+              setTimeout(() => setStatusMsg(null), 2500);
             }
           }
         },
@@ -426,7 +475,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           return { positions: currentPositions, edges };
         },
       }),
-      [nodes, edges, effectiveProjectId, layoutRecord, onSaveLayout, loadLayoutFromInput],
+      [nodes, edges, effectiveProjectId, layoutRecord, onSaveLayout, loadLayoutFromInput, normalizedSafetyCases],
     );
 
     const handleNodeClick = useCallback(

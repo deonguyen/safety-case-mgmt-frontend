@@ -697,10 +697,6 @@ export default function CreateSafetyCaseReportClientPage() {
         };
 
         await createSafetyCaseReportLayout(layoutPayload as any);
-
-        if (typeof window !== "undefined") {
-          localStorage.setItem(reportLayoutName, JSON.stringify(mappedLayout));
-        }
       } catch (layoutErr) {
         console.warn(
           "Failed to save layout for safety case report:",
