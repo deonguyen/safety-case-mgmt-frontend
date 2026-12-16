@@ -9,6 +9,7 @@ import {
   getSafetyCaseReports,
   getSafetyCaseReportById,
   updateSafetyCaseReport,
+  getSafetyCaseReportsByStatusId,
 } from "@/src/services/safety-case-report-service";
 import {
   getSafetyCaseReportNodes,
@@ -53,7 +54,7 @@ import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-la
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
 
 export default function CreateSafetyCaseReleaseClientPage() {
-  const { projectId, userSetting } = useUserSettingContext();
+  const { projectId, userId } = useUserSettingContext();
   const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +132,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
       }
 
       try {
-        const safetyCaseReports = await getSafetyCaseReports(
+        const safetyCaseReports = await getSafetyCaseReportsByStatusId(
           approvedSafetyCaseReportStatus?.id,
           projectId,
         );
@@ -395,7 +396,6 @@ export default function CreateSafetyCaseReleaseClientPage() {
 
         // 6. Serialize all diagram nodes, edges, and connectors for later render
         try {
-          const releaseLayoutName = `safety_case_release_layout_${releaseId}`;
           const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
           const parsedReportLayout = parseSavedLayout(safetyCaseReportLayout?.layout);
           const autoLayout = layoutSafetyCases(safetyCaseReportNodes as any);
@@ -588,16 +588,15 @@ export default function CreateSafetyCaseReleaseClientPage() {
           };
 
           const layoutPayload = {
-            name: releaseLayoutName,
             layout: mappedLayout,
             project_id: projectId,
             safety_case_release_id: releaseId,
+            user_id: userId,
           };
 
-          await createSafetyCaseReleaseLayout(layoutPayload as any);
-
-          if (typeof window !== "undefined") {
-            localStorage.setItem(releaseLayoutName, JSON.stringify(mappedLayout));
+          const layoutRes = await createSafetyCaseReleaseLayout(layoutPayload as any);
+          if (!layoutRes.success) {
+            console.warn("Failed to create safety case release layout:", layoutRes.error);
           }
         } catch (layoutErr) {
           console.warn("Failed to save layout for safety case release:", layoutErr);
