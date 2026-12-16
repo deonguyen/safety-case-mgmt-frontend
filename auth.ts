@@ -157,6 +157,11 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         }
       }
 
+      // If the token has already failed refresh, do not retry repeatedly
+      if (token.error) {
+        return token;
+      }
+
       // Refresh token proactively 60 seconds before it expires
       const bufferMs = 60 * 1000;
       if (Date.now() < ((token.expiresAt as number) ?? 0) - bufferMs) {
@@ -169,10 +174,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
 
     async session({ session, token }) {
       // Expose accessToken and idToken to client/server session
-      session.accessToken = token.accessToken;
+      session.accessToken = token.error ? undefined : token.accessToken;
       session.email = token.email;
       session.error = token.error;
-      session.idToken = token.idToken;
+      session.idToken = token.error ? undefined : token.idToken;
       session.name = token.name;
       session.user_id = token.user_id;
 

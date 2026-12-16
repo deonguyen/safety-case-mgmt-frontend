@@ -23,7 +23,14 @@ export const proxy = auth((request) => {
     if (isSessionExpired) {
       loginUrl.searchParams.set("error", request.auth?.error ?? "SessionExpired")
     }
-    return NextResponse.redirect(loginUrl)
+    const redirectResponse = NextResponse.redirect(loginUrl)
+    if (isSessionExpired) {
+      redirectResponse.cookies.delete("accessToken")
+      redirectResponse.cookies.delete("refreshToken")
+      redirectResponse.cookies.delete("user_id")
+      redirectResponse.cookies.delete("username")
+    }
+    return redirectResponse
   }
 
   // If an already-authenticated user hits /login, bounce them to the app
@@ -31,7 +38,14 @@ export const proxy = auth((request) => {
     return NextResponse.redirect(new URL("/", request.nextUrl))
   }
 
-  return NextResponse.next()
+  const response = NextResponse.next()
+  if (isLoginRoute && isSessionExpired) {
+    response.cookies.delete("accessToken")
+    response.cookies.delete("refreshToken")
+    response.cookies.delete("user_id")
+    response.cookies.delete("username")
+  }
+  return response
 })
 
 // Exclude static assets, images, and the auth API routes themselves

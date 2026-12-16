@@ -39,7 +39,7 @@ async function getAuthHeaders(): Promise<{
 /**
  * Retrieves safety case reports filtered by project and pagination.
  */
-export async function getSafetyCaseReports(
+export async function getSafetyCaseReportsByStatusId(
   statusId: number,
   projectId: number,
   page?: number,
@@ -60,6 +60,70 @@ export async function getSafetyCaseReports(
   if (statusId !== undefined && statusId !== null) {
     params.append("status_id", String(statusId));
   }
+  if (projectId !== undefined && projectId !== null) {
+    params.append("project_id", String(projectId));
+  }
+  if (page !== undefined && page !== null) {
+    params.append("page", String(page));
+  }
+  if (pageSize !== undefined && pageSize !== null) {
+    params.append("page_size", String(pageSize));
+  }
+
+  const queryString = params.toString() ? `?${params.toString()}` : "";
+
+  try {
+    const response = await fetch(
+      `${DJANGO_API_HOST}/safetycasereports/${queryString}`,
+      {
+        method: "GET",
+        headers: authHeader.headers,
+        cache: "no-store",
+      },
+    );
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      return {
+        success: false,
+        error: errData.detail || "Failed to fetch safety case reports.",
+        status: response.status,
+      };
+    }
+
+    const data = await response.json();
+    const safetyCaseReports: SafetyCaseReportModel[] = Array.isArray(data)
+      ? data
+      : data.results || [];
+    const total = Array.isArray(data) ? data.length : data.count || safetyCaseReports.length;
+
+    return { success: true, safetyCaseReports, total, status: 200 };
+  } catch (err) {
+    console.error("Error fetching safety case reports:", err);
+    return { success: false, error: `Connection error: ${err}`, status: 500 };
+  }
+}
+
+/**
+ * Retrieves safety case reports filtered by project and pagination.
+ */
+export async function getSafetyCaseReports(
+  projectId: number,
+  page?: number,
+  pageSize?: number,
+): Promise<{
+  success: boolean;
+  safetyCaseReports?: SafetyCaseReportModel[];
+  total?: number;
+  error?: string;
+  status?: number;
+}> {
+  const authHeader = await getAuthHeaders();
+  if (authHeader.error) {
+    return { success: false, error: authHeader.error, status: authHeader.status };
+  }
+
+  const params = new URLSearchParams();
   if (projectId !== undefined && projectId !== null) {
     params.append("project_id", String(projectId));
   }

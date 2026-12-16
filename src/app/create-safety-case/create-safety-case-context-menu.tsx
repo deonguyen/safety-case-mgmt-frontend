@@ -19,7 +19,7 @@ interface SafetyCaseContextMenuProps {
   onDelete: (node: SafetyCaseModel) => void;
 }
 
-export function SafetyCaseContextMenu({
+export function CreateSafetyCaseContextMenu({
   x,
   y,
   node,

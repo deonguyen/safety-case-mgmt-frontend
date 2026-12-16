@@ -77,7 +77,10 @@ export async function getSafetyCaseLayouts(
 /**
  * Fetches a single safety case layout by ID.
  */
-export async function getSafetyCaseLayoutById(id: number): Promise<{
+export async function getSafetyCaseLayoutByUserId(
+  projectId: number,
+  userId: number,
+): Promise<{
   safetyCaseLayout?: SafetyCaseLayoutModel;
   error?: string;
   status?: number;
@@ -90,8 +93,12 @@ export async function getSafetyCaseLayoutById(id: number): Promise<{
   }
 
   try {
+    const params = new URLSearchParams();
+    if (projectId) params.append("project_id", String(projectId));
+    if (userId) params.append("user_id", String(userId));
+    const queryString = params.toString() ? `?${params.toString()}` : "";
     const response = await fetch(
-      `${DJANGO_API_HOST}/safetycaselayouts/${id}/`,
+      `${DJANGO_API_HOST}/safetycaselayouts/${queryString}`,
       {
         method: "GET",
         headers: {
@@ -109,7 +116,7 @@ export async function getSafetyCaseLayoutById(id: number): Promise<{
     }
 
     const data = await response.json();
-    return { safetyCaseLayout: data, status: 200 };
+    return { safetyCaseLayout: data[0], status: 200 };
   } catch (error) {
     console.error("Cannot connect to backend API:", error);
     return { error: "An unexpected error occurred.", status: 500 };

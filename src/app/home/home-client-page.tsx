@@ -14,27 +14,41 @@ import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import {
   getSafetyCaseLevels,
   getSafetyCases,
+  updateSafetyCase,
 } from "@/src/services/safety-case-service";
+import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
+import { getGsnElements } from "@/src/services/gsn-service";
+import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
-import { AddSafetyCaseModal } from "../safety-case/add-safety-case-modal";
+import { AddSafetyCaseModal } from "../create-safety-case/add-safety-case-modal";
 import {
-  SafetyCaseDiagram,
-  SafetyCaseDiagramRef,
-} from "../safety-case/safety-case-diagram";
-import { SafetyCaseDetailsPanel } from "../safety-case/safety-case-details-panel";
-import { SafetyCaseContextMenu } from "../safety-case/safety-case-context-menu";
-import { SafetyCaseDeleteModal } from "../safety-case/safety-case-delete-modal";
-import { SafetyCaseTopGoalWarningModal } from "../safety-case/safety-case-top-goal-warning-modal";
+  CreateSafetyCaseDiagram,
+  CreateSafetyCaseDiagramRef,
+} from "../create-safety-case/create-safety-case-diagram";
+import { SafetyCaseDetailControl } from "@/src/app/controls/safety-case-detail";
+import { CreateSafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
+import { SafetyCaseDeleteModal } from "../create-safety-case/safety-case-delete-modal";
+import { SafetyCaseTopGoalWarningModal } from "../create-safety-case/safety-case-top-goal-warning-modal";
+import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
+import { getSafetyCaseLayoutByUserId } from "@/src/services/safety-case-layout-service";
 
 export default function HomeClientPage() {
-  const { projectId } = useUserSettingContext();
+  const { projectId, userId } = useUserSettingContext();
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
-  const [selectedInitialType, setSelectedInitialType] = useState<string | null>(null);
+  const [selectedInitialType, setSelectedInitialType] = useState<string | null>(
+    null,
+  );
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
   const [safetyCaseLevels, setSafetyCaseLevels] = useState<
     SafetyCaseLevelModel[]
   >([]);
+  const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
+    SafetyCaseStatusModel[]
+  >([]);
+  const [savedSafetyCaseLayout, setSavedSafetyCaseLayout] = useState<SafetyCaseLayoutModel | null>(null);
+  const [gsnElements, setGsnElements] = useState<GsnElementModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -45,14 +59,14 @@ export default function HomeClientPage() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editStatus, setEditStatus] = useState<string>("IN PROGRESS");
-  const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(null);
+  const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(
+    null,
+  );
   const [selectedDetailNode, setSelectedDetailNode] =
     useState<SafetyCaseModel | null>(null);
   const [isTopGoalWarningOpen, setIsTopGoalWarningOpen] = useState(false);
-  const [viewingCommentNode, setViewingCommentNode] =
-    useState<SafetyCaseModel | null>(null);
   const [isCommentAutoFocus, setIsCommentAutoFocus] = useState(false);
-  const diagramRef = useRef<SafetyCaseDiagramRef>(null);
+  const diagramRef = useRef<CreateSafetyCaseDiagramRef>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -68,17 +82,32 @@ export default function HomeClientPage() {
 
       setIsLoading(true);
       try {
-        const [casesResponse, levelsResponse] = await Promise.all([
+        const [safetyCasesResponse, safetyCaseLevelsResponse, safetyCaseStatusesResponse, gsnElementsResponse, safetyCaseLayoutResponse] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLevels(),
+          getSafetyCaseStatuses().catch(() => ({ safetyCaseStatuses: [] })),
+          getGsnElements().catch(() => ({ gsnElements: [] })),
+          getSafetyCaseLayoutByUserId(projectId, userId).catch(() => ({ safetyCaseLayout: null })),
         ]);
         if (isMounted) {
-          if (casesResponse.safetyCases) {
-            setSafetyCases(casesResponse.safetyCases);
+          if (safetyCasesResponse.safetyCases) {
+            setSafetyCases(safetyCasesResponse.safetyCases);
           }
-          if (levelsResponse.safetyCaseLevels) {
-            setSafetyCaseLevels(levelsResponse.safetyCaseLevels);
+          if (safetyCaseLevelsResponse.safetyCaseLevels) {
+            setSafetyCaseLevels(safetyCaseLevelsResponse.safetyCaseLevels);
           }
+          if (safetyCaseStatusesResponse.safetyCaseStatuses) {
+            setSafetyCaseStatuses(safetyCaseStatusesResponse.safetyCaseStatuses);
+          }
+          if (gsnElementsResponse.gsnElements) {
+            setGsnElements(gsnElementsResponse.gsnElements);
+          }
+          if (safetyCaseLayoutResponse?.safetyCaseLayout) {
+            setSavedSafetyCaseLayout(safetyCaseLayoutResponse.safetyCaseLayout);
+          } else {
+            setSavedSafetyCaseLayout(null);
+          }
+          setIsLoading(false)
         }
       } catch (error) {
         console.error("Failed to load safety cases:", error);
@@ -94,7 +123,7 @@ export default function HomeClientPage() {
     return () => {
       isMounted = false;
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   const handleAddNode = (newNode: SafetyCaseModel) => {
     setSafetyCases((prev) => [...prev, newNode]);
@@ -104,7 +133,6 @@ export default function HomeClientPage() {
     setContextMenu(null);
     setSelectedParentId(safetyCase.id);
     setIsAddFormOpen(false);
-    setViewingCommentNode(null);
     setSelectedDetailNode(safetyCase);
   }
 
@@ -122,7 +150,10 @@ export default function HomeClientPage() {
     });
   }
 
-  const handleContextAddInContextOf = (node: SafetyCaseModel, type: string = "context") => {
+  const handleContextAddInContextOf = (
+    node: SafetyCaseModel,
+    type: string = "context",
+  ) => {
     setSelectedParentId(node.id);
     setSelectedDetailNode(null);
     setSelectedInitialType(type);
@@ -131,19 +162,10 @@ export default function HomeClientPage() {
   };
 
   const handleContextAddSupportedBy = (node: SafetyCaseModel, type: string) => {
-    setViewingCommentNode(null);
     setSelectedDetailNode(null);
     setSelectedParentId(node.id);
     setSelectedInitialType(type);
     setIsAddFormOpen(true);
-    setContextMenu(null);
-  };
-
-  const handleContextEditNode = (node: SafetyCaseModel) => {
-    setEditingNode(node);
-    setEditName(node.name || "");
-    setEditDescription(node.statement || "");
-    setEditStatus(node.status_code || "UNDEVELOPED");
     setContextMenu(null);
   };
 
@@ -152,56 +174,63 @@ export default function HomeClientPage() {
     setSafetyCases((prev) => {
       const updatedList = prev.map((sc) =>
         sc.id === editingNode.id
-          ? { ...sc, name: editName, statement: editDescription, status: editStatus }
+          ? {
+              ...sc,
+              name: editName,
+              statement: editDescription,
+              status: editStatus,
+            }
           : sc,
       );
       return updatedList;
     });
     if (selectedDetailNode?.id === editingNode.id) {
       setSelectedDetailNode((prev) =>
-        prev ? { ...prev, name: editName, statement: editDescription, status: editStatus } : null,
+        prev
+          ? {
+              ...prev,
+              name: editName,
+              statement: editDescription,
+              status: editStatus,
+            }
+          : null,
       );
     }
     setEditingNode(null);
   };
 
-  const handleSaveDetailNode = (updatedNode: SafetyCaseModel) => {
+  const handleSaveDetailNode = async (updatedNode: SafetyCaseModel) => {
+    try {
+      await updateSafetyCase(updatedNode.id, updatedNode);
+    } catch (err) {
+      console.warn("Failed to update safety case on backend:", err);
+    }
     setSafetyCases((prev) =>
       prev.map((sc) => (sc.id === updatedNode.id ? updatedNode : sc)),
     );
     setSelectedDetailNode(updatedNode);
   };
 
+  const handleNodesUpdate = (updatedNodes: SafetyCaseModel[]) => {
+    const updatedMap = new Map(updatedNodes.map((n) => [n.id, n]));
+    setSafetyCases((prev) =>
+      prev.map((sc) => (updatedMap.has(sc.id) ? updatedMap.get(sc.id)! : sc)),
+    );
+    if (selectedDetailNode && updatedMap.has(selectedDetailNode.id)) {
+      setSelectedDetailNode(updatedMap.get(selectedDetailNode.id)!);
+    }
+  };
+
+  const handleSelectionChange = (selectedNodes: SafetyCaseModel[]) => {
+    if (selectedNodes.length > 1) {
+      setSelectedDetailNode(null);
+    } else if (selectedNodes.length === 1) {
+      setSelectedDetailNode(selectedNodes[0]);
+    }
+  };
+
   const handleCancelDetail = () => {
     setSelectedDetailNode(null);
-  };
-
-  const handleContextAddComment = (node: SafetyCaseModel) => {
-    setContextMenu(null);
-    setIsAddFormOpen(false);
-    setSelectedDetailNode(null);
-    setIsCommentAutoFocus(true);
-    setViewingCommentNode(node);
-  };
-
-  const handleContextViewComment = (node: SafetyCaseModel) => {
-    setIsAddFormOpen(false);
-    setSelectedDetailNode(null);
-    setContextMenu(null);
-    setIsCommentAutoFocus(false);
-    setViewingCommentNode(node);
-  };
-
-  const handleNodeStatusBlocked = (nodeId: number, newStatus: string = "BLOCKED") => {
-    setSafetyCases((prev) =>
-      prev.map((sc) => (sc.id === nodeId ? { ...sc, status: newStatus } : sc)),
-    );
-    setViewingCommentNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
-    );
-    setSelectedDetailNode((prev) =>
-      prev && prev.id === nodeId ? { ...prev, status: newStatus } : prev,
-    );
   };
 
   const handleContextDeleteNode = (node: SafetyCaseModel) => {
@@ -220,9 +249,6 @@ export default function HomeClientPage() {
     setSafetyCases((prev) => prev.filter((sc) => sc.id !== deletedId));
     if (selectedDetailNode?.id === deletedId) {
       setSelectedDetailNode(null);
-    }
-    if (viewingCommentNode?.id === deletedId) {
-      setViewingCommentNode(null);
     }
   };
 
@@ -276,7 +302,6 @@ export default function HomeClientPage() {
             size="sm"
             onClick={() => {
               setSelectedDetailNode(null);
-              setViewingCommentNode(null);
               setSelectedParentId(null);
               setSelectedInitialType(null);
               setIsAddFormOpen(true);
@@ -295,9 +320,12 @@ export default function HomeClientPage() {
           {!projectId ? (
             <div className="flex h-full w-full items-center justify-center">
               <div className="text-center space-y-1">
-                <p className="text-sm font-semibold text-foreground">No Project Selected</p>
+                <p className="text-sm font-semibold text-foreground">
+                  No Project Selected
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Please select a project from the top menu to view or create safety cases.
+                  Please select a project from the top menu to view or create
+                  safety cases.
                 </p>
               </div>
             </div>
@@ -311,14 +339,17 @@ export default function HomeClientPage() {
               </div>
             </div>
           ) : (
-            <SafetyCaseDiagram
+            <CreateSafetyCaseDiagram
               ref={diagramRef}
               safetyCases={safetyCases}
-              levels={safetyCaseLevels}
+              safetyCaseLevels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
               onNodeContextMenu={handleNodeContextMenu}
-              projectId={Number(projectId)}
-              storageKey={`safety_case_diagram_layout_${projectId}`}
+              onNodesUpdate={handleNodesUpdate}
+              onSelectionChange={handleSelectionChange}
+              gsnElements={gsnElements}
+              safetyCaseStatuses={safetyCaseStatuses}
+              savedSafetyCaseLayout={savedSafetyCaseLayout}
             />
           )}
         </div>
@@ -339,19 +370,25 @@ export default function HomeClientPage() {
           />
         )}
 
-        {selectedDetailNode && !isAddFormOpen && !viewingCommentNode && (
-          <SafetyCaseDetailsPanel
+        {selectedDetailNode && !isAddFormOpen && (
+          <SafetyCaseDetailControl
             node={selectedDetailNode}
             safetyCases={safetyCases}
-            levels={safetyCaseLevels}
+            safetyCaseLevels={safetyCaseLevels}
+            safetyCaseStatuses={safetyCaseStatuses}
+            gsnElements={gsnElements}
+            projectId={projectId}
+            showComments={false}
             onClose={handleCancelDetail}
+            onDelete={handleContextDeleteNode}
             onSave={handleSaveDetailNode}
+            onNodeUpdate={handleSaveDetailNode}
           />
         )}
       </div>
 
       {contextMenu && (
-        <SafetyCaseContextMenu
+        <CreateSafetyCaseContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
           node={contextMenu.node}

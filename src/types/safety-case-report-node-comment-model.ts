@@ -1,23 +1,19 @@
+import { BaseModel } from "./base-model";
 import { CommentTypeModel } from "./comment-type-model";
+import { ProjectModel } from "./project-model";
+import { SafetyCaseReportNodeModel } from "./safety-case-report-node-model";
 
-export interface SafetyCaseReportNodeCommentModel {
-  id: number;
+export interface SafetyCaseReportNodeCommentModel extends BaseModel {
+  comment: string;
+  is_resolved?: boolean;
+  project_id: number;
   safety_case_report_node_id: number;
-  comment_type_id?: number;
-  comment_type?: CommentTypeModel | string;
-  comment?: string;
-  statement?: string;
-  content?: string;
-  created_time?: string;
-  created_at?: string;
-  updated_time?: string;
-  author_id?: number;
-  author_name?: string;
-  author_email?: string;
-  created_by?: string;
-  user?: {
-    first_name?: string;
-    last_name?: string;
-    email?: string;
-  };
+  type_id: number;
+
+  // Optional nested relation representations if serialized
+  project?: ProjectModel;
+  safety_case_report_node?: SafetyCaseReportNodeModel;
+  type?: CommentTypeModel;
+  created_by_id: number;
+  created_by_name: string;
 }

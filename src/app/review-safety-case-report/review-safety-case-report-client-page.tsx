@@ -9,6 +9,7 @@ import {
   getSafetyCaseReportById,
   deleteSafetyCaseReport,
   updateSafetyCaseReport,
+  getSafetyCaseReportsByStatusId,
 } from "@/src/services/safety-case-report-service";
 import {
   deleteSafetyCaseReportNode,
@@ -128,7 +129,7 @@ export default function ReviewSafetyCaseReportClientPage() {
 
       try {
         if (submittedSafetyCaseReportStatus?.id) {
-          const resSafetyCaseReports = await getSafetyCaseReports(
+          const resSafetyCaseReports = await getSafetyCaseReportsByStatusId(
             submittedSafetyCaseReportStatus?.id,
             projectId,
           );
@@ -187,8 +188,8 @@ export default function ReviewSafetyCaseReportClientPage() {
           setSafetyCaseReportNodes([]);
         }
 
-        if (resLayout.success && resLayout.safetyCaseLayout) {
-          setSafetyCaseReportLayout(resLayout.safetyCaseLayout);
+        if (resLayout.success && resLayout.safetyCaseReportLayout) {
+          setSafetyCaseReportLayout(resLayout.safetyCaseReportLayout);
         } else {
           setSafetyCaseReportLayout(undefined);
         }
@@ -419,7 +420,7 @@ export default function ReviewSafetyCaseReportClientPage() {
           selectedSafetyCaseReport.id,
           projectId,
         );
-        const layout = layoutRes?.safetyCaseLayout || null;
+        const layout = layoutRes?.safetyCaseReportLayout || null;
         if (layout) {
           deleteSafetyCaseReportLayout(layout.id);
         }
@@ -554,7 +555,14 @@ export default function ReviewSafetyCaseReportClientPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setIsSidebarOpen((prev) => !prev)}
+            onClick={() => {
+              setIsSidebarOpen((prev) => {
+                if (prev) {
+                  setSelectedNode(null);
+                }
+                return !prev;
+              });
+            }}
             className="gap-1.5 text-xs h-8"
           >
             {isSidebarOpen ? (
@@ -634,7 +642,10 @@ export default function ReviewSafetyCaseReportClientPage() {
             safetyCaseReports={safetyCaseReports}
             selectedReport={selectedSafetyCaseReport}
             onSelectReport={handleSelectReport}
-            onClose={() => setIsSidebarOpen(false)}
+            onClose={() => {
+              setIsSidebarOpen(false);
+              setSelectedNode(null);
+            }}
             onRefresh={() =>
               fetchSafetyCaseReportDiagram(selectedSafetyCaseReport)
             }
