@@ -211,6 +211,24 @@ export default function HomeClientPage() {
     setSelectedDetailNode(updatedNode);
   };
 
+  const handleNodesUpdate = (updatedNodes: SafetyCaseModel[]) => {
+    const updatedMap = new Map(updatedNodes.map((n) => [n.id, n]));
+    setSafetyCases((prev) =>
+      prev.map((sc) => (updatedMap.has(sc.id) ? updatedMap.get(sc.id)! : sc)),
+    );
+    if (selectedDetailNode && updatedMap.has(selectedDetailNode.id)) {
+      setSelectedDetailNode(updatedMap.get(selectedDetailNode.id)!);
+    }
+  };
+
+  const handleSelectionChange = (selectedNodes: SafetyCaseModel[]) => {
+    if (selectedNodes.length > 1) {
+      setSelectedDetailNode(null);
+    } else if (selectedNodes.length === 1) {
+      setSelectedDetailNode(selectedNodes[0]);
+    }
+  };
+
   const handleCancelDetail = () => {
     setSelectedDetailNode(null);
   };
@@ -327,6 +345,8 @@ export default function HomeClientPage() {
               safetyCaseLevels={safetyCaseLevels}
               onNodeClick={handleNodeClick}
               onNodeContextMenu={handleNodeContextMenu}
+              onNodesUpdate={handleNodesUpdate}
+              onSelectionChange={handleSelectionChange}
               gsnElements={gsnElements}
               safetyCaseStatuses={safetyCaseStatuses}
               savedSafetyCaseLayout={savedSafetyCaseLayout}
@@ -363,7 +383,6 @@ export default function HomeClientPage() {
             onDelete={handleContextDeleteNode}
             onSave={handleSaveDetailNode}
             onNodeUpdate={handleSaveDetailNode}
-            readOnly={false}
           />
         )}
       </div>

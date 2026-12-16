@@ -15,7 +15,6 @@ import {
   faXmark,
   faTrash,
   faPen,
-  faLock,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -33,7 +32,7 @@ export interface SafetyCaseDetailsPanelProps {
   gsnElements: GsnElementModel[];
   projectId: number;
   showComments: boolean;
-  initialEditMode: boolean;
+  initialEditMode?: boolean;
   onClose: () => void;
   onDelete?: (node: SafetyCaseModel) => void;
   onSave?: (updatedNode: SafetyCaseModel) => Promise<void> | void;
@@ -47,12 +46,10 @@ export function SafetyCaseDetailsPanel({
   gsnElements = [],
   projectId,
   showComments = false,
-  initialEditMode = true,
   onClose,
   onDelete,
   onSave,
 }: SafetyCaseDetailsPanelProps) {
-  const [isEditing, setIsEditing] = useState(initialEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -86,8 +83,7 @@ export function SafetyCaseDetailsPanel({
     setParentId(node.parent_id !== null ? Number(node.parent_id) : null,);
     setFormError("");
     setSuccessMsg("");
-    setIsEditing(initialEditMode);
-  }, [node, initialEditMode]);
+  }, [node]);
 
   // Fetch lookup data if not provided via props
   useEffect(() => {
@@ -221,19 +217,6 @@ export function SafetyCaseDetailsPanel({
         </div>
         <div className="flex items-center gap-1.5">
           <Button
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-[11px] gap-1.5"
-            onClick={() => {
-              if (isEditing) resetFormValues();
-              setIsEditing((prev) => !prev);
-            }}
-            title={isEditing ? "Disable editing" : "Enable editing"}
-          >
-            <FontAwesomeIcon icon={isEditing ? faLock : faPen} className="h-3 w-3" />
-            <span>{isEditing ? "Disable Edit" : "Enable Edit"}</span>
-          </Button>
-          <Button
             variant="ghost"
             size="sm"
             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
@@ -261,7 +244,7 @@ export function SafetyCaseDetailsPanel({
         <div>
           <label className="font-semibold block mb-1">Safety Case Type</label>
           <Select
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             value={typeId !== undefined && typeId !== null ? String(typeId) : undefined}
             onValueChange={(val) => {
               setTypeId(Number(val));
@@ -286,7 +269,7 @@ export function SafetyCaseDetailsPanel({
         <div>
           <label className="font-semibold block mb-1">Status</label>
           <Select
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             value={statusId.toString()}
             onValueChange={(val) => {
               setStatusId(Number(val));
@@ -311,7 +294,7 @@ export function SafetyCaseDetailsPanel({
             Safety Case Level (Pillar) <span className="text-destructive">*</span>
           </label>
           <Select
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             value={levelId !== undefined && levelId !== null ? String(levelId) : undefined}
             onValueChange={(val) => {
               setLevelId(Number(val));
@@ -334,7 +317,7 @@ export function SafetyCaseDetailsPanel({
         <div>
           <label className="font-semibold block mb-1">Parent Safety Case</label>
           <Select
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             value={parentId !== undefined && parentId !== null ? String(parentId) : "null"}
             onValueChange={(val) => {
               setParentId(val === "null" ? null : Number(val));
@@ -360,7 +343,7 @@ export function SafetyCaseDetailsPanel({
             Safety Case Identifier (ID) <span className="text-destructive">*</span>
           </label>
           <Input
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             placeholder="e.g. G1, S1_1, Sn2_1"
             value={code}
             onChange={(e) => {
@@ -375,7 +358,7 @@ export function SafetyCaseDetailsPanel({
             Title <span className="text-destructive">*</span>
           </label>
           <Input
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             placeholder="e.g. System Hazard Mitigation"
             value={name}
             onChange={(e) => {
@@ -390,7 +373,7 @@ export function SafetyCaseDetailsPanel({
             Statement <span className="text-destructive">*</span>
           </label>
           <textarea
-            disabled={!isEditing || isSubmitting}
+            disabled={isSubmitting}
             rows={4}
             placeholder="Brief explanation of the goal, strategy, or evidence..."
             value={statement}
@@ -422,49 +405,26 @@ export function SafetyCaseDetailsPanel({
         )}
 
         <div className="flex items-center gap-2">
-          {isEditing ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => {
-                  resetFormValues();
-                  setIsEditing(false);
-                }}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                className="h-7 text-xs"
-                onClick={handleSave}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? "Saving..." : "Save Changes"}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={onClose}
-              >
-                Close
-              </Button>
-              <Button
-                size="sm"
-                className="h-7 text-xs gap-1.5"
-                onClick={() => setIsEditing(true)}
-              >
-                <FontAwesomeIcon icon={faPen} className="h-3 w-3" />
-                <span>Edit</span>
-              </Button>
-            </>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => {
+              resetFormValues();
+              onClose();
+            }}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-7 text-xs"
+            onClick={handleSave}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Saving..." : "Save Changes"}
+          </Button>
         </div>
       </div>
     </div>

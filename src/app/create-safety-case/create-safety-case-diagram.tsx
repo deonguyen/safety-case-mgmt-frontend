@@ -21,6 +21,7 @@ import ReactFlow, {
   Node,
   MarkerType,
   ConnectionMode,
+  SelectionMode,
   BaseEdge,
   EdgeLabelRenderer,
   EdgeProps,
@@ -31,11 +32,13 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTrash } from "@fortawesome/free-solid-svg-icons";
+import { CheckCircle2 } from "lucide-react";
+import { Button } from "@/src/components/ui/button";
 import { nodeTypes } from "@/src/app/controls/diagram/gsn-node-control";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
-import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
+import { getSafetyCaseLevels, updateSafetyCase } from "@/src/services/safety-case-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
@@ -279,7 +282,7 @@ export function resolveEdgeAnnotations(targetNode: SafetyCaseModel): {
 const OriginalGsnNode = nodeTypes.gsnNode;
 
 function DecoratedGsnNode(props: any) {
-  const { data } = props;
+  const { data, selected } = props;
   const isUndeveloped = Boolean(data?.isUndeveloped);
   const isUninstantiated = Boolean(data?.isUninstantiated);
   const isDefeated = Boolean(data?.isDefeated);
@@ -301,6 +304,10 @@ function DecoratedGsnNode(props: any) {
       className={`relative group transition-all duration-200 ${
         isDimmed
           ? "opacity-40 blur-[1.5px] hover:blur-none hover:opacity-100"
+          : ""
+      } ${
+        selected
+          ? "ring-2 ring-primary ring-offset-2 ring-offset-background rounded-sm"
           : ""
       }`}
     >
@@ -1348,6 +1355,8 @@ interface CreateSafetyCaseDiagramProps {
     positions: Record<string, { x: number; y: number }>,
     edges?: Edge[],
   ) => void;
+  onNodesUpdate?: (updatedNodes: SafetyCaseModel[]) => void;
+  onSelectionChange?: (selectedNodes: SafetyCaseModel[]) => void;
 }
 
 export interface CreateSafetyCaseDiagramRef {
@@ -1375,6 +1384,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
     onNodeClick,
     onNodeContextMenu,
     onSaveLayout,
+    onNodesUpdate,
+    onSelectionChange: onSelectionChangeProp,
   },
   ref,
 ) {
@@ -1395,6 +1406,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
     { x: number; y: number }
   > | null>(null);
   const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [isUpdatingReadyStatus, setIsUpdatingReadyStatus] = useState(false);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -1523,6 +1536,113 @@ export const CreateSafetyCaseDiagram = forwardRef<
       verifiedStatusIds: verified,
     };
   }, [statuses]);
+
+  const onSelectionChange = useCallback(
+    ({ nodes: selectedFlowNodes }: { nodes: Node[] }) => {
+      const ids = selectedFlowNodes.map((n) => n.id);
+      setSelectedNodeIds(ids);
+      if (onSelectionChangeProp) {
+        const selected = safetyCases.filter((sc) => ids.includes(String(sc.id)));
+        onSelectionChangeProp(selected);
+      }
+    },
+    [safetyCases, onSelectionChangeProp],
+  );
+
+  const selectedNodes = useMemo(() => {
+    return safetyCases.filter((sc) => selectedNodeIds.includes(String(sc.id)));
+  }, [safetyCases, selectedNodeIds]);
+
+  const readyStatus = useMemo(() => {
+    return safetyCaseStatuses.find((s) => {
+      const code = (s.code || "").toUpperCase();
+      const name = (s.name || "").toUpperCase();
+      return (
+        code === "READY_FOR_VERIFICATION" ||
+        name === "READY_FOR_VERIFICATION" ||
+        (code.includes("READY") && code.includes("VERIF")) ||
+        (name.includes("READY") && name.includes("VERIF"))
+      );
+    });
+  }, [safetyCaseStatuses]);
+
+  const unreadySelectedNodes = useMemo(() => {
+    return selectedNodes.filter((node) => {
+      return !(
+        Boolean((node as any).is_ready_for_verification) ||
+        Boolean((node as any).ready_for_verification) ||
+        node.status_code === "READY_FOR_VERIFICATION" ||
+        (node as any).status === "READY_FOR_VERIFICATION" ||
+        (readyStatus?.id && node.status_id === readyStatus.id)
+      );
+    });
+  }, [selectedNodes, readyStatus]);
+
+  const handleMarkSelectedReadyForVerification = useCallback(async () => {
+    if (unreadySelectedNodes.length === 0 || isUpdatingReadyStatus) return;
+
+    setIsUpdatingReadyStatus(true);
+    setStatusMsg(
+      `Marking ${unreadySelectedNodes.length} node(s) as Ready for Verification...`,
+    );
+
+    const readyStatusCode = readyStatus?.code || "READY_FOR_VERIFICATION";
+    const readyStatusId = readyStatus?.id;
+
+    const updatedNodes: SafetyCaseModel[] = unreadySelectedNodes.map((node) => ({
+      ...node,
+      status: readyStatusCode,
+      status_code: readyStatusCode,
+      is_ready_for_verification: true,
+      is_defeated: false,
+      is_blocked: false,
+      ...(readyStatusId ? { status_id: readyStatusId } : {}),
+    }));
+
+    try {
+      await Promise.allSettled(
+        updatedNodes.map((n) => updateSafetyCase(n.id, n)),
+      );
+
+      setNodes((prevNodes) => {
+        const updatedMap = new Map(updatedNodes.map((u) => [String(u.id), u]));
+        return prevNodes.map((flowNode) => {
+          const updated = updatedMap.get(flowNode.id);
+          if (!updated) return flowNode;
+          return {
+            ...flowNode,
+            data: {
+              ...flowNode.data,
+              isReadyForVerification: true,
+              isDefeated: false,
+              isBlocked: false,
+              status: readyStatusCode,
+            },
+          };
+        });
+      });
+
+      if (onNodesUpdate) {
+        onNodesUpdate(updatedNodes);
+      }
+
+      setStatusMsg(
+        `${updatedNodes.length} node(s) marked as Ready for Verification`,
+      );
+    } catch (err) {
+      console.error("Failed to mark nodes ready for verification:", err);
+      setStatusMsg("Failed to mark some nodes ready for verification");
+    } finally {
+      setIsUpdatingReadyStatus(false);
+      setTimeout(() => setStatusMsg(null), 3000);
+    }
+  }, [
+    unreadySelectedNodes,
+    isUpdatingReadyStatus,
+    readyStatus,
+    onNodesUpdate,
+    setNodes,
+  ]);
 
   useEffect(() => {
     if (!edgeMenu) return;
@@ -2143,10 +2263,15 @@ export const CreateSafetyCaseDiagram = forwardRef<
 
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, flowNode: Node) => {
-      setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
-      const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
-      if (matched && onNodeClick) {
-        onNodeClick(matched);
+      const isMulti = event.shiftKey || event.ctrlKey || event.metaKey;
+      if (isMulti) {
+        setSelectedNodeId(null);
+      } else {
+        setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
+        const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
+        if (matched && onNodeClick) {
+          onNodeClick(matched);
+        }
       }
     },
     [safetyCases, onNodeClick],
@@ -2166,6 +2291,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
 
   const handlePaneClick = useCallback(() => {
     setSelectedNodeId(null);
+    setSelectedNodeIds([]);
   }, []);
 
   const currentEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
@@ -2196,6 +2322,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
       edges={edges}
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
+      onSelectionChange={onSelectionChange}
       onNodeClick={handleNodeClick}
       onNodeContextMenu={handleNodeContextMenu}
       onPaneClick={handlePaneClick}
@@ -2205,6 +2332,9 @@ export const CreateSafetyCaseDiagram = forwardRef<
       onConnect={onConnect}
       isValidConnection={isValidConnection}
       connectionMode={ConnectionMode.Loose}
+      selectionMode={SelectionMode.Partial}
+      selectionKeyCode="Shift"
+      multiSelectionKeyCode={["Meta", "Shift", "Control"]}
       deleteKeyCode={["Backspace", "Delete"]}
       defaultEdgeOptions={{
         type: "gsnEdge",
@@ -2303,6 +2433,54 @@ export const CreateSafetyCaseDiagram = forwardRef<
           Draft
         </span>
       </Panel>
+      {selectedNodeIds.length > 1 && (
+        <Panel
+          position="top-right"
+          className="bg-card/95 backdrop-blur-xs text-card-foreground border shadow-lg rounded-lg p-2 flex items-center gap-2 select-none z-20"
+        >
+          <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold text-muted-foreground border-r pr-3">
+            <span className="inline-flex items-center justify-center bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[11px] font-bold">
+              {selectedNodeIds.length}
+            </span>
+            <span>Selected</span>
+          </div>
+
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs gap-1.5 border-emerald-500 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+            disabled={isUpdatingReadyStatus || unreadySelectedNodes.length === 0}
+            onClick={handleMarkSelectedReadyForVerification}
+            title={
+              unreadySelectedNodes.length === 0
+                ? "All selected nodes are already ready for verification"
+                : `Mark ${unreadySelectedNodes.length} node(s) as Ready for Verification`
+            }
+          >
+            <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              {isUpdatingReadyStatus
+                ? "Updating..."
+                : unreadySelectedNodes.length === 0
+                  ? "All Ready for Verification"
+                  : `Ready for Verification (${unreadySelectedNodes.length})`}
+            </span>
+          </Button>
+
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              setSelectedNodeIds([]);
+              setNodes((nds) => nds.map((n) => ({ ...n, selected: false })));
+            }}
+            title="Clear selection"
+          >
+            Clear
+          </Button>
+        </Panel>
+      )}
       {statusMsg && (
         <Panel
           position="bottom-center"

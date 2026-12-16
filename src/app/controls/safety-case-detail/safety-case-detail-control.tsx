@@ -16,13 +16,8 @@ import {
 } from "@/src/components/ui/select";
 import {
   X,
-  Edit2,
   Save,
   Trash2,
-  ShieldAlert,
-  Layers,
-  FileText,
-  Info,
   CheckCircle2,
 } from "lucide-react";
 import { SafetyCaseCommentControl } from "./safety-case-comment-control";
@@ -34,7 +29,6 @@ export interface SafetyCaseDetailControlProps {
   safetyCaseStatuses?: SafetyCaseStatusModel[];
   gsnElements?: GsnElementModel[];
   projectId: number;
-  readOnly: boolean;
   showComments: boolean;
   onClose?: () => void;
   onSave?: (updatedNode: SafetyCaseModel) => void | Promise<void>;
@@ -49,14 +43,12 @@ export function SafetyCaseDetailControl({
   safetyCaseStatuses = [],
   gsnElements = [],
   projectId,
-  readOnly = false,
   showComments = true,
   onClose,
   onSave,
   onDelete,
   onNodeUpdate,
 }: SafetyCaseDetailControlProps) {
-  const [isEditing, setIsEditing] = useState(false);
   const [code, setCode] = useState(node.code || "");
   const [name, setName] = useState(node.name || "");
   const [statement, setStatement] = useState(node.statement || "");
@@ -76,21 +68,10 @@ export function SafetyCaseDetailControl({
     setStatusId(node.status_id);
     setTypeId(node.type_id);
     setParentId(node.parent_id ? Number(node.parent_id) : null);
-    setIsEditing(node.status_code === "UNDEVELOPED" ? true : false);
   }, [node]);
 
-  const matchedLevel = safetyCaseLevels.find(
-    (l) => l.id === node.level_id || String(l.id) === String(node.level_id),
-  );
   const matchedStatus = safetyCaseStatuses.find(
     (s) => s.id === node.status_id || String(s.id) === String(node.status_id),
-  );
-  const matchedType = gsnElements.find(
-    (e) => e.id === node.type_id || String(e.id) === String(node.type_id),
-  );
-  const parentNode = safetyCases.find(
-    (sc) =>
-      sc.id === node.parent_id || String(sc.id) === String(node.parent_id),
   );
 
   const isReadyForVerification = Boolean(
@@ -105,7 +86,7 @@ export function SafetyCaseDetailControl({
   );
 
   const handleMarkReadyForVerification = async () => {
-    if (readOnly || isSaving) return;
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const readyStatus = safetyCaseStatuses.find((s) => {
@@ -144,8 +125,18 @@ export function SafetyCaseDetailControl({
     }
   };
 
+  const handleCancel = () => {
+    setCode(node.code || "");
+    setName(node.name || "");
+    setStatement(node.statement || "");
+    setLevelId(node.level_id);
+    setStatusId(node.status_id);
+    setTypeId(node.type_id);
+    setParentId(node.parent_id ? Number(node.parent_id) : null);
+    onClose?.();
+  };
+
   const handleSave = async () => {
-    if (readOnly) return;
     setIsSaving(true);
     try {
       const updatedNode: SafetyCaseModel = {
@@ -162,7 +153,6 @@ export function SafetyCaseDetailControl({
       if (onSave) {
         await onSave(updatedNode);
       }
-      setIsEditing(false);
     } finally {
       setIsSaving(false);
     }
@@ -179,22 +169,11 @@ export function SafetyCaseDetailControl({
             {node.code || `SC-${node.id}`}
           </span>
           <h2 className="text-sm font-semibold truncate text-foreground">
-            {isEditing ? "Edit Node Details" : node.name || "Node Details"}
+            {node.name || "Node Details"}
           </h2>
         </div>
         <div className="flex items-center gap-1">
-          {!readOnly && !isEditing && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-              onClick={() => setIsEditing(true)}
-              title="Edit node"
-            >
-              <Edit2 className="size-3.5" />
-            </Button>
-          )}
-          {onDelete && !readOnly && (
+          {onDelete && (
             <Button
               variant="ghost"
               size="sm"
@@ -220,7 +199,6 @@ export function SafetyCaseDetailControl({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-        {isEditing ? (
           <div className="space-y-3">
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
@@ -358,137 +336,60 @@ export function SafetyCaseDetailControl({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t">
-              
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setIsEditing(false)}
-                disabled={isSaving}
-              >
-                Cancel
-              </Button>
+            <div className="pt-2 border-t space-y-2">
               <Button
                 size="sm"
-                className="h-7 text-xs gap-1"
-                onClick={handleSave}
-                disabled={isSaving}
+                variant={isReadyForVerification ? "secondary" : "outline"}
+                className={`w-full h-8 text-xs gap-1.5 font-medium ${
+                  isReadyForVerification
+                    ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300"
+                    : "border-primary/40 text-primary hover:bg-primary/10"
+                }`}
+                onClick={handleMarkReadyForVerification}
+                disabled={isSaving || isReadyForVerification}
+                title={
+                  isReadyForVerification
+                    ? "Node is already marked as ready for verification"
+                    : "Mark node as ready for verification"
+                }
               >
-                <Save className="size-3.5" />
-                {isSaving ? "Saving..." : "Save"}
+                <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  {isSaving
+                    ? "Updating Status..."
+                    : isReadyForVerification
+                      ? "Ready for Verification"
+                      : "Mark Ready for Verification"}
+                </span>
               </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3.5">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                Title
-              </span>
-              <p className="font-semibold text-sm text-foreground">
-                {node.name || "Untitled Safety Case"}
-              </p>
-            </div>
 
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                Statement
-              </span>
-              <p className="text-muted-foreground whitespace-pre-wrap leading-relaxed bg-muted/20 p-2.5 rounded-md border">
-                {node.statement || "No statement provided."}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                  Pillar
-                </span>
-                <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                  <Layers className="size-3 text-muted-foreground" />
-                  {matchedLevel?.name || matchedLevel?.code || "Top Level"}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                  Status
-                </span>
-                <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                  <ShieldAlert className="size-3 text-muted-foreground" />
-                  {matchedStatus?.name ||
-                    matchedStatus?.code ||
-                    (node as any).status ||
-                    "Draft"}
-                </span>
-              </div>
-
-              {matchedType && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                    Type
-                  </span>
-                  <span className="font-medium text-foreground">
-                    {matchedType.type}
-                  </span>
-                </div>
-              )}
-
-              {parentNode && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-0.5">
-                    Parent
-                  </span>
-                  <span
-                    className="font-medium text-foreground truncate block"
-                    title={parentNode.name || parentNode.code}
-                  >
-                    {parentNode.code ||
-                      parentNode.name ||
-                      `Node #${parentNode.id}`}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {!readOnly && (
-              <div className="pt-2 border-t">
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleCancel}
+                  disabled={isSaving}
+                >
+                  Cancel
+                </Button>
                 <Button
                   size="sm"
-                  variant={isReadyForVerification ? "secondary" : "outline"}
-                  className={`w-full h-8 text-xs gap-1.5 font-medium ${
-                    isReadyForVerification
-                      ? "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300"
-                      : "border-primary/40 text-primary hover:bg-primary/10"
-                  }`}
-                  onClick={handleMarkReadyForVerification}
-                  disabled={isSaving || isReadyForVerification}
-                  title={
-                    isReadyForVerification
-                      ? "Node is already marked as ready for verification"
-                      : "Mark node as ready for verification"
-                  }
+                  className="h-7 text-xs gap-1"
+                  onClick={handleSave}
+                  disabled={isSaving}
                 >
-                  <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>
-                    {isSaving
-                      ? "Updating Status..."
-                      : isReadyForVerification
-                        ? "Ready for Verification"
-                        : "Mark Ready for Verification"}
-                  </span>
+                  <Save className="size-3.5" />
+                  {isSaving ? "Saving..." : "Save Changes"}
                 </Button>
               </div>
-            )}
+            </div>
           </div>
-        )}
 
         {showComments && (
           <SafetyCaseCommentControl
             node={node}
             projectId={projectId}
-            readOnly={readOnly}
             onNodeUpdate={onNodeUpdate}
           />
         )}
