@@ -90,6 +90,8 @@ export function parseSavedLayout(rawLayout: any): {
   let edges: Edge[] | null = null;
   if (Array.isArray(parsed.edges)) {
     edges = parsed.edges;
+  } else if (Array.isArray(parsed.connectors)) {
+    edges = parsed.connectors;
   }
 
   let positions: Record<string, { x: number; y: number }> | null = null;
@@ -1850,30 +1852,92 @@ export const CreateSafetyCaseDiagram = forwardRef<
   }, [selectedNodeId]);
 
   const handleSaveLayout = useCallback(async () => {
+    const scMap = new Map<string, SafetyCaseModel>();
+    safetyCases.forEach((sc) => {
+      scMap.set(String(sc.id), sc);
+      if (sc.code) {
+        scMap.set(sc.code.trim().toUpperCase(), sc);
+      }
+    });
+
     const currentPositions: Record<string, { x: number; y: number }> = {};
     nodes.forEach((n) => {
-      currentPositions[n.id] = { ...n.position };
+      if (n?.position) {
+        const pos = { x: n.position.x, y: n.position.y };
+        currentPositions[n.id] = pos;
+        const sc = scMap.get(n.id);
+        if (sc?.code) {
+          currentPositions[sc.code] = pos;
+          currentPositions[sc.code.trim().toUpperCase()] = pos;
+        }
+      }
     });
+
+    const serializedNodes = nodes.map((n) => ({
+      id: String(n.id),
+      type: n.type || "gsnNode",
+      position: { x: n.position.x, y: n.position.y },
+      data: n.data,
+      width: n.width,
+      height: n.height,
+    }));
 
     const currentEdges: Edge[] = edges.map((e) => {
       const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
+      const isContext = Boolean(e.data?.isContext);
+      const isDefeated = Boolean(e.data?.isDefeated);
+      const connectorType = (e.data?.connectorType as string) || "bezier";
+
+      const sourceNode = nodes.find((n) => n.id === e.source);
+      const targetNode = nodes.find((n) => n.id === e.target);
+
+      let sourceHandle = e.sourceHandle;
+      let targetHandle = e.targetHandle;
+      if (!sourceHandle || !targetHandle) {
+        if (isContext) {
+          if (sourceNode && targetNode && targetNode.position.x < sourceNode.position.x) {
+            sourceHandle = sourceHandle || "source-left";
+            targetHandle = targetHandle || "target-right";
+          } else {
+            sourceHandle = sourceHandle || "source-right";
+            targetHandle = targetHandle || "target-left";
+          }
+        } else {
+          sourceHandle = sourceHandle || "source-bottom";
+          targetHandle = targetHandle || "target-top";
+        }
+      }
+
+      const defaultStyle = {
+        stroke: isDefeated ? "#ef4444" : isContext ? "#94a3b8" : "#0284c7",
+        strokeWidth: isDefeated ? 2.5 : 2,
+        strokeDasharray: isDefeated ? "4 3" : isContext ? "5 5" : undefined,
+      };
+
+      const defaultMarkerEnd = isDefeated
+        ? { type: MarkerType.ArrowClosed, color: "#ef4444", width: 14, height: 14 }
+        : isContext
+          ? { type: MarkerType.Arrow, color: "#94a3b8", width: 14, height: 14 }
+          : { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 };
+
       return {
         id: e.id,
         source: String(e.source),
         target: String(e.target),
-        sourceHandle: e.sourceHandle || undefined,
-        targetHandle: e.targetHandle || undefined,
+        sourceHandle: sourceHandle || undefined,
+        targetHandle: targetHandle || undefined,
         type: e.type || "gsnEdge",
-        style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : undefined,
-        markerEnd: e.markerEnd,
+        style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : defaultStyle,
+        markerEnd: e.markerEnd || defaultMarkerEnd,
         data: {
-          isContext: Boolean(e.data?.isContext),
-          isDefeated: Boolean(e.data?.isDefeated),
+          ...e.data,
+          isContext,
+          isDefeated,
           isChoice: Boolean(e.data?.isChoice),
           choiceLabel: e.data?.choiceLabel,
           isOptional: Boolean(e.data?.isOptional),
           multiplicity: e.data?.multiplicity,
-          connectorType: e.data?.connectorType || "bezier",
+          connectorType,
         },
       };
     });
@@ -1890,7 +1954,9 @@ export const CreateSafetyCaseDiagram = forwardRef<
       ...currentPositions,
       positions: currentPositions,
       nodes: currentPositions,
+      serializedNodes,
       edges: currentEdges,
+      connectors: currentEdges,
     };
 
     try {
@@ -1934,6 +2000,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
   }, [
     nodes,
     edges,
+    safetyCases,
     onSaveLayout,
     savedSafetyCaseLayout,
     projectId,
