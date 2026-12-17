@@ -1346,6 +1346,7 @@ interface CreateSafetyCaseDiagramProps {
   safetyCases: SafetyCaseModel[];
   safetyCaseStatuses: SafetyCaseStatusModel[];
   savedSafetyCaseLayout?: SafetyCaseLayoutModel | null;
+  autoSave?: boolean;
   onConnect?: (connection: Connection) => void;
   onEdgesDelete?: (edges: Edge[]) => void;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
@@ -1381,6 +1382,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     safetyCases = [],
     safetyCaseStatuses = [],
     savedSafetyCaseLayout,
+    autoSave = true,
     onConnect: onConnectProp,
     onEdgesDelete: onEdgesDeleteProp,
     onNodeClick,
@@ -1407,6 +1409,19 @@ export const CreateSafetyCaseDiagram = forwardRef<
     string,
     { x: number; y: number }
   > | null>(null);
+  const [layoutRecord, setLayoutRecord] = useState<SafetyCaseLayoutModel | null>(
+    savedSafetyCaseLayout || null,
+  );
+  const layoutRecordRef = useRef<SafetyCaseLayoutModel | null>(
+    savedSafetyCaseLayout || null,
+  );
+  const isSavingRef = useRef(false);
+  const hasPendingSaveRef = useRef(false);
+  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
   const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [isUpdatingReadyStatus, setIsUpdatingReadyStatus] = useState(false);
@@ -1426,6 +1441,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
   // Synchronize layout when passed from parent props
   useEffect(() => {
     if (savedSafetyCaseLayout?.layout) {
+      setLayoutRecord(savedSafetyCaseLayout);
+      layoutRecordRef.current = savedSafetyCaseLayout;
       const { positions, edges: loadedEdges } = parseSavedLayout(
         savedSafetyCaseLayout.layout,
       );
@@ -1704,6 +1721,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
         const activeLayout = fetchedLayout || savedSafetyCaseLayout;
 
         if (activeLayout?.layout) {
+          setLayoutRecord(activeLayout);
+          layoutRecordRef.current = activeLayout;
           const { positions, edges: loadedEdges } = parseSavedLayout(
             activeLayout.layout,
           );
@@ -1851,7 +1870,10 @@ export const CreateSafetyCaseDiagram = forwardRef<
     });
   }, [selectedNodeId]);
 
-  const handleSaveLayout = useCallback(async () => {
+  const executeSaveLayout = useCallback(async (isAutoSave = false) => {
+    const currentNodes = nodesRef.current;
+    const currentEdges = edgesRef.current;
+
     const scMap = new Map<string, SafetyCaseModel>();
     safetyCases.forEach((sc) => {
       scMap.set(String(sc.id), sc);
@@ -1861,7 +1883,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     });
 
     const currentPositions: Record<string, { x: number; y: number }> = {};
-    nodes.forEach((n) => {
+    currentNodes.forEach((n) => {
       if (n?.position) {
         const pos = { x: n.position.x, y: n.position.y };
         currentPositions[n.id] = pos;
@@ -1873,7 +1895,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
       }
     });
 
-    const serializedNodes = nodes.map((n) => ({
+    const serializedNodes = currentNodes.map((n) => ({
       id: String(n.id),
       type: n.type || "gsnNode",
       position: { x: n.position.x, y: n.position.y },
@@ -1882,14 +1904,14 @@ export const CreateSafetyCaseDiagram = forwardRef<
       height: n.height,
     }));
 
-    const currentEdges: Edge[] = edges.map((e) => {
+    const edgesToSave: Edge[] = currentEdges.map((e) => {
       const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
       const isContext = Boolean(e.data?.isContext);
       const isDefeated = Boolean(e.data?.isDefeated);
       const connectorType = (e.data?.connectorType as string) || "bezier";
 
-      const sourceNode = nodes.find((n) => n.id === e.source);
-      const targetNode = nodes.find((n) => n.id === e.target);
+      const sourceNode = currentNodes.find((n) => n.id === e.source);
+      const targetNode = currentNodes.find((n) => n.id === e.target);
 
       let sourceHandle = e.sourceHandle;
       let targetHandle = e.targetHandle;
@@ -1943,38 +1965,73 @@ export const CreateSafetyCaseDiagram = forwardRef<
     });
 
     if (!projectId) {
-      setStatusMsg("Project ID is required to save layout");
+      if (!isAutoSave) {
+        setStatusMsg("Project ID is required to save layout");
+      }
       return;
     }
 
+    if (isSavingRef.current) {
+      hasPendingSaveRef.current = true;
+      return;
+    }
+
+    isSavingRef.current = true;
     setIsSavingLayout(true);
-    setStatusMsg("Saving layout...");
+    setStatusMsg(isAutoSave ? "Auto-saving layout..." : "Saving layout...");
 
     const layoutDataToSave = {
       ...currentPositions,
       positions: currentPositions,
       nodes: currentPositions,
       serializedNodes,
-      edges: currentEdges,
-      connectors: currentEdges,
+      edges: edgesToSave,
+      connectors: edgesToSave,
     };
 
     try {
       setSavedPositions(currentPositions);
-      setSavedEdges(currentEdges);
+      setSavedEdges(edgesToSave);
       if (onSaveLayout) {
-        onSaveLayout(currentPositions, currentEdges);
+        onSaveLayout(currentPositions, edgesToSave);
       }
 
-      // Check if layout record exists on backend to update or create
-      if (savedSafetyCaseLayout) {
-        const updateRes = await updateSafetyCaseLayout(savedSafetyCaseLayout.id, {
+      // Check if layout record exists in ref, state, or backend before creating
+      let activeRecord =
+        layoutRecordRef.current || layoutRecord || savedSafetyCaseLayout;
+
+      if (!activeRecord?.id && userId) {
+        try {
+          const existing = await getSafetyCaseLayoutByUserId(projectId, userId);
+          if (existing?.safetyCaseLayout?.id) {
+            activeRecord = existing.safetyCaseLayout;
+            layoutRecordRef.current = activeRecord;
+            setLayoutRecord(activeRecord);
+          } else {
+            const allLayouts = await getSafetyCaseLayouts(projectId);
+            const userLayout = allLayouts?.safetyCaseLayouts?.find(
+              (l) => (l as any).user_id === userId || (l as any).owner_id === userId,
+            );
+            if (userLayout?.id) {
+              activeRecord = userLayout;
+              layoutRecordRef.current = activeRecord;
+              setLayoutRecord(activeRecord);
+            }
+          }
+        } catch (err) {
+          console.warn("Failed to check existing layout before saving:", err);
+        }
+      }
+      if (activeRecord?.id) {
+        const updateRes = await updateSafetyCaseLayout(activeRecord.id, {
           layout: layoutDataToSave as any,
           project_id: projectId,
           name: `update-safety-case-layout-user-${userId}`,
         } as any);
         if (updateRes.success && updateRes.safetyCaseLayout) {
-          setStatusMsg("Layout saved to database!");
+          layoutRecordRef.current = updateRes.safetyCaseLayout;
+          setLayoutRecord(updateRes.safetyCaseLayout);
+          setStatusMsg(isAutoSave ? "Layout auto-saved" : "Layout saved to database!");
         } else {
           setStatusMsg(updateRes.error || "Failed to update layout");
         }
@@ -1985,40 +2042,99 @@ export const CreateSafetyCaseDiagram = forwardRef<
           project_id: projectId,
         } as any);
         if (createRes.success && createRes.safetyCaseLayout) {
-          setStatusMsg("Layout saved to database!");
+          layoutRecordRef.current = createRes.safetyCaseLayout;
+          setLayoutRecord(createRes.safetyCaseLayout);
+          setStatusMsg(isAutoSave ? "Layout auto-saved" : "Layout saved to database!");
         } else {
           setStatusMsg(createRes.error || "Failed to create layout");
         }
       }
     } catch (e) {
       console.error("Failed to save layout to backend:", e);
-      setStatusMsg("Failed to save to database");
+      setStatusMsg("Failed to save layout to database");
     } finally {
+      isSavingRef.current = false;
       setIsSavingLayout(false);
       setTimeout(() => setStatusMsg(null), 2500);
+
+      if (hasPendingSaveRef.current) {
+        hasPendingSaveRef.current = false;
+        if (autoSaveTimerRef.current) {
+          clearTimeout(autoSaveTimerRef.current);
+        }
+        autoSaveTimerRef.current = setTimeout(() => {
+          executeSaveLayoutRef.current(true);
+        }, 500);
+      }
     }
   }, [
-    nodes,
-    edges,
     safetyCases,
     onSaveLayout,
+    layoutRecord,
     savedSafetyCaseLayout,
     projectId,
     userId,
   ]);
+
+  const executeSaveLayoutRef = useRef(executeSaveLayout);
+  executeSaveLayoutRef.current = executeSaveLayout;
+
+  const triggerAutoSave = useCallback(() => {
+    if (!autoSave) return;
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+    autoSaveTimerRef.current = setTimeout(() => {
+      executeSaveLayoutRef.current(true);
+    }, 800);
+  }, [autoSave]);
+
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleNodeDragStop = useCallback(
+    (_event: React.MouseEvent, node: Node, draggedNodes: Node[]) => {
+      const targetNodes =
+        draggedNodes && draggedNodes.length > 0 ? draggedNodes : [node];
+      const draggedMap = new Map(targetNodes.map((n) => [n.id, n.position]));
+      nodesRef.current = nodesRef.current.map((n) =>
+        draggedMap.has(n.id)
+          ? { ...n, position: { ...draggedMap.get(n.id)! } }
+          : n,
+      );
+      triggerAutoSave();
+    },
+    [triggerAutoSave],
+  );
+
+  const handleSaveLayout = useCallback(async () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+    await executeSaveLayout(false);
+  }, [executeSaveLayout]);
 
   const handleLoadLayout = useCallback(() => {
     loadLayoutFromBackend(true);
   }, [loadLayoutFromBackend]);
 
   const handleResetAutoLayout = useCallback(async () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
     if (!projectId) return;
 
     setIsSavingLayout(true);
     setStatusMsg("Resetting layout...");
 
     try {
-      let recordToDelete = savedSafetyCaseLayout;
+      const recordToDelete =
+        layoutRecordRef.current || layoutRecord || savedSafetyCaseLayout;
       
       if (recordToDelete && recordToDelete.id) {
         const deleteRes = await deleteSafetyCaseLayout(recordToDelete.id);
@@ -2029,6 +2145,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
     } catch (err) {
       console.error("Failed to delete layout on backend:", err);
     } finally {
+      setLayoutRecord(null);
+      layoutRecordRef.current = null;
       setSavedPositions(null);
       setSavedEdges(null);
       const { flowNodes, flowEdges } = layoutSafetyCases(
@@ -2050,6 +2168,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
       setTimeout(() => setStatusMsg(null), 2500);
     }
   }, [
+    layoutRecord,
     savedSafetyCaseLayout,
     safetyCases,
     safetyCaseLevels,
@@ -2150,14 +2269,19 @@ export const CreateSafetyCaseDiagram = forwardRef<
             },
       };
 
-      setEdges((eds) => addEdge(newEdge, eds));
+      setEdges((eds) => {
+        const updatedEdges = addEdge(newEdge, eds);
+        edgesRef.current = updatedEdges;
+        return updatedEdges;
+      });
       if (onConnectProp) {
         onConnectProp(params);
       }
       setStatusMsg("Connector created");
       setTimeout(() => setStatusMsg(null), 2500);
+      triggerAutoSave();
     },
-    [safetyCases, elements, nodes, onConnectProp, setEdges],
+    [safetyCases, elements, nodes, onConnectProp, setEdges, triggerAutoSave],
   );
 
   const isValidConnection = useCallback((connection: Connection) => {
@@ -2202,19 +2326,23 @@ export const CreateSafetyCaseDiagram = forwardRef<
         if (edgeToDelete && onEdgesDeleteProp) {
           onEdgesDeleteProp([edgeToDelete]);
         }
-        return eds.filter((e) => e.id !== edgeId);
+        const updatedEdges = eds.filter((e) => e.id !== edgeId);
+        edgesRef.current = updatedEdges;
+        return updatedEdges;
       });
       setEdgeMenu(null);
       setStatusMsg("Connector deleted");
       setTimeout(() => setStatusMsg(null), 2500);
+      triggerAutoSave();
     },
-    [onEdgesDeleteProp, setEdges],
+    [onEdgesDeleteProp, setEdges, triggerAutoSave],
   );
 
   const handleChangeConnectorRouting = useCallback(
     (edgeId: string, routingType: "bezier" | "smoothstep" | "straight") => {
       setEdges((eds) =>
-        eds.map((e) => {
+        {
+          const updatedEdges = eds.map((e) => {
           if (e.id !== edgeId) return e;
           return {
             ...e,
@@ -2223,19 +2351,24 @@ export const CreateSafetyCaseDiagram = forwardRef<
               connectorType: routingType,
             },
           };
-        }),
+          });
+          edgesRef.current = updatedEdges;
+          return updatedEdges;
+        },
       );
       setStatusMsg(`Connector path set to ${routingType}`);
       setTimeout(() => setStatusMsg(null), 2000);
       setEdgeMenu(null);
+      triggerAutoSave();
     },
-    [setEdges],
+    [setEdges, triggerAutoSave],
   );
 
   const handleChangeRelationshipType = useCallback(
     (edgeId: string, relationshipType: "supportedBy" | "inContextOf") => {
       setEdges((eds) =>
-        eds.map((e) => {
+        {
+          const updatedEdges = eds.map((e) => {
           if (e.id !== edgeId) return e;
           const isContext = relationshipType === "inContextOf";
           const isDefeated = Boolean(e.data?.isDefeated);
@@ -2306,15 +2439,19 @@ export const CreateSafetyCaseDiagram = forwardRef<
               choiceLabel: isContext ? undefined : e.data?.choiceLabel,
             },
           };
-        }),
+          });
+          edgesRef.current = updatedEdges;
+          return updatedEdges;
+        },
       );
       setStatusMsg(
         `Relationship set to ${relationshipType === "supportedBy" ? "SupportedBy" : "InContextOf"}`,
       );
       setTimeout(() => setStatusMsg(null), 2000);
       setEdgeMenu(null);
+      triggerAutoSave();
     },
-    [nodes, setEdges],
+    [nodes, setEdges, triggerAutoSave],
   );
 
   const handleEdgesDelete = useCallback(
@@ -2322,10 +2459,13 @@ export const CreateSafetyCaseDiagram = forwardRef<
       if (onEdgesDeleteProp) {
         onEdgesDeleteProp(deletedEdges);
       }
+      const deletedIds = new Set(deletedEdges.map((e) => e.id));
+      edgesRef.current = edgesRef.current.filter((e) => !deletedIds.has(e.id));
       setStatusMsg("Connector deleted");
       setTimeout(() => setStatusMsg(null), 2500);
+      triggerAutoSave();
     },
-    [onEdgesDeleteProp],
+    [onEdgesDeleteProp, triggerAutoSave],
   );
 
   const handleNodeClick = useCallback(
@@ -2388,6 +2528,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
       nodes={nodes}
       edges={edges}
       onNodesChange={onNodesChange}
+      onNodeDragStop={handleNodeDragStop}
       onEdgesChange={onEdgesChange}
       onSelectionChange={onSelectionChange}
       onNodeClick={handleNodeClick}
