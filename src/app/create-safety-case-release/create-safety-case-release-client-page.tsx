@@ -18,6 +18,8 @@ import {
   createSafetyCaseRelease,
   getSafetyCaseReleases,
 } from "@/src/services/safety-case-release-service";
+import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
+import { getGsnElements } from "@/src/services/gsn-service";
 import { SafetyCaseReleaseModel } from "@/src/types/safety-case-release-model";
 import {
   createSafetyCaseReleaseNodesBulk,
@@ -52,6 +54,8 @@ import { SafetyCaseReportLayoutModel } from "@/src/types/safety-case-report-layo
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
 import { SafetyCaseReleaseLayoutModel } from "@/src/types/safety-case-release-layout-model";
 import { SafetyCaseReleaseNodeModel } from "@/src/types/safety-case-release-node-model";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
 
 export default function CreateSafetyCaseReleaseClientPage() {
   const { projectId, userId } = useUserSettingContext();
@@ -77,6 +81,8 @@ export default function CreateSafetyCaseReleaseClientPage() {
   const [selectedSafetyCaseReport, setSelectedSafetyCaseReport] = useState<SafetyCaseReportModel | null>(null);
   const [safetyCaseReportNodes, setSafetyCaseReportNodes] = useState<SafetyCaseReportNodeModel[]>([]);
   const [safetyCaseReportLayout, setSafetyCaseReportLayout] = useState<SafetyCaseReportLayoutModel>();
+  const [safetyCaseLevels, setSafetyCaseLevels] = useState<SafetyCaseLevelModel[]>([]);
+  const [gsnElements, setGsnElements] = useState<GsnElementModel[]>([]);
 
   const fetchSafetyCaseReportDiagram = useCallback(
     async (reportToLoad?: SafetyCaseReportModel | null) => {
@@ -118,6 +124,42 @@ export default function CreateSafetyCaseReleaseClientPage() {
     },
     [projectId, selectedSafetyCaseReport],
   );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchMetadata() {
+      try {
+        const [levelsRes, elementsRes] = await Promise.all([
+          getSafetyCaseLevels().catch((err) => {
+            console.warn("Failed to fetch safety case levels:", err);
+            return { safetyCaseLevels: [] };
+          }),
+          getGsnElements().catch((err) => {
+            console.warn("Failed to fetch GSN elements:", err);
+            return { gsnElements: [] };
+          }),
+        ]);
+
+        if (isMounted) {
+          if (levelsRes?.safetyCaseLevels) {
+            setSafetyCaseLevels(levelsRes.safetyCaseLevels);
+          }
+          if (elementsRes?.gsnElements) {
+            setGsnElements(elementsRes.gsnElements);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to load metadata for release diagram:", err);
+      }
+    }
+
+    fetchMetadata();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -249,11 +291,15 @@ export default function CreateSafetyCaseReleaseClientPage() {
         // 1. Build lookup tables to find parent report nodes by report node ID or safety case ID
         const reportNodeById = new Map<string, SafetyCaseReportNodeModel>();
         const reportNodeBySafetyCaseId = new Map<string, SafetyCaseReportNodeModel>();
+        const reportNodeByCode = new Map<string, SafetyCaseReportNodeModel>();
 
         safetyCaseReportNodes.forEach((node) => {
           reportNodeById.set(String(node.id), node);
           if (node.safety_case_id != null) {
             reportNodeBySafetyCaseId.set(String(node.safety_case_id), node);
+          }
+          if (node.code) {
+            reportNodeByCode.set(node.code.trim().toUpperCase(), node);
           }
         });
 
@@ -261,8 +307,11 @@ export default function CreateSafetyCaseReleaseClientPage() {
           node: SafetyCaseReportNodeModel,
         ): SafetyCaseReportNodeModel | null => {
           if (node.parent_id == null) return null;
-          const pId = String(node.parent_id);
-          const parent = reportNodeById.get(pId) || reportNodeBySafetyCaseId.get(pId);
+          const pId = String(node.parent_id).trim();
+          const parent =
+            reportNodeById.get(pId) ||
+            reportNodeBySafetyCaseId.get(pId) ||
+            reportNodeByCode.get(pId.toUpperCase());
           if (parent && String(parent.id) === String(node.id)) return null;
           return parent || null;
         };
@@ -304,6 +353,7 @@ export default function CreateSafetyCaseReleaseClientPage() {
         // 4. Map created release node IDs back to original report node & safety case IDs
         const releaseNodeIdByReportNodeId = new Map<string, number>();
         const releaseNodeIdBySafetyCaseId = new Map<string, number>();
+        const releaseNodeIdByCode = new Map<string, number>();
 
         // 5. Create release nodes level-by-level from root (depth 0) to leaf nodes
         for (const depth of sortedDepths) {
@@ -316,6 +366,9 @@ export default function CreateSafetyCaseReleaseClientPage() {
                 releaseNodeIdByReportNodeId.get(String(parentReportNode.id)) ??
                 (parentReportNode.safety_case_id != null
                   ? releaseNodeIdBySafetyCaseId.get(String(parentReportNode.safety_case_id))
+                  : undefined) ??
+                (parentReportNode.code
+                  ? releaseNodeIdByCode.get(parentReportNode.code.trim().toUpperCase())
                   : undefined);
               if (releaseParentId !== undefined) {
                 mappedParentId = releaseParentId;
@@ -383,12 +436,18 @@ export default function CreateSafetyCaseReleaseClientPage() {
             if (createdNode.safety_case_id != null) {
               releaseNodeIdBySafetyCaseId.set(String(createdNode.safety_case_id), releaseNodeId);
             }
+            if (createdNode.code) {
+              releaseNodeIdByCode.set(createdNode.code.trim().toUpperCase(), releaseNodeId);
+            }
 
             const sourceNode = levelPayloads[index]?.sourceNode;
             if (sourceNode) {
               releaseNodeIdByReportNodeId.set(String(sourceNode.id), releaseNodeId);
               if (sourceNode.safety_case_id != null) {
                 releaseNodeIdBySafetyCaseId.set(String(sourceNode.safety_case_id), releaseNodeId);
+              }
+              if (sourceNode.code) {
+                releaseNodeIdByCode.set(sourceNode.code.trim().toUpperCase(), releaseNodeId);
               }
             }
           });
@@ -397,8 +456,16 @@ export default function CreateSafetyCaseReleaseClientPage() {
         // 6. Serialize all diagram nodes, edges, and connectors for later render
         try {
           const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
-          const parsedReportLayout = parseSavedLayout(safetyCaseReportLayout?.layout);
-          const autoLayout = layoutSafetyCases(safetyCaseReportNodes as any);
+          const parsedReportLayout = parseSavedLayout(
+            safetyCaseReportLayout?.layout || safetyCaseReportLayout,
+          );
+          const autoLayout = layoutSafetyCases(
+            safetyCaseReportNodes as any,
+            safetyCaseLevels,
+            gsnElements,
+            parsedReportLayout?.positions,
+            parsedReportLayout?.edges,
+          );
 
           const rawPositions: Record<string, { x: number; y: number }> =
             currentDiagramLayout?.positions &&
@@ -424,7 +491,9 @@ export default function CreateSafetyCaseReleaseClientPage() {
 
           const rnCodeToReleaseNodeId = new Map<string, number>();
           safetyCaseReportNodes.forEach((rn) => {
-            const relId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const relId =
+              releaseNodeIdByReportNodeId.get(String(rn.id)) ??
+              (rn.safety_case_id != null ? releaseNodeIdBySafetyCaseId.get(String(rn.safety_case_id)) : undefined);
             if (relId && rn.code) {
               rnCodeToReleaseNodeId.set(rn.code.trim().toUpperCase(), relId);
             }
@@ -434,8 +503,18 @@ export default function CreateSafetyCaseReleaseClientPage() {
             identifier: string | number,
           ): number | undefined => {
             const str = String(identifier).trim();
+            const cleanStr = str.replace(/^(node|gsn)-/i, "");
             if (releaseNodeIdByReportNodeId.has(str)) {
               return releaseNodeIdByReportNodeId.get(str);
+            }
+            if (releaseNodeIdByReportNodeId.has(cleanStr)) {
+              return releaseNodeIdByReportNodeId.get(cleanStr);
+            }
+            if (releaseNodeIdBySafetyCaseId.has(str)) {
+              return releaseNodeIdBySafetyCaseId.get(str);
+            }
+            if (releaseNodeIdBySafetyCaseId.has(cleanStr)) {
+              return releaseNodeIdBySafetyCaseId.get(cleanStr);
             }
             const num = Number(str);
             if (!isNaN(num)) {
@@ -453,19 +532,33 @@ export default function CreateSafetyCaseReleaseClientPage() {
             if (rnCodeToReleaseNodeId.has(upper)) {
               return rnCodeToReleaseNodeId.get(upper);
             }
+            if (releaseNodeIdByCode.has(upper)) {
+              return releaseNodeIdByCode.get(upper);
+            }
             return undefined;
           };
 
           const mappedPositions: Record<string, { x: number; y: number }> = {};
+          const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
+
           safetyCaseReportNodes.forEach((rn) => {
-            const relNodeId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const relNodeId =
+              releaseNodeIdByReportNodeId.get(String(rn.id)) ??
+              (rn.safety_case_id != null ? releaseNodeIdBySafetyCaseId.get(String(rn.safety_case_id)) : undefined) ??
+              (rn.code ? releaseNodeIdByCode.get(rn.code.trim().toUpperCase()) : undefined);
+            const flowNode =
+              flowNodeMap.get(String(rn.id)) ||
+              (rn.safety_case_id != null ? flowNodeMap.get(String(rn.safety_case_id)) : undefined);
+            const fallbackPos = flowNode?.position || { x: 0, y: 0 };
+
             const pos =
               rawPositions[String(rn.id)] ||
               (rn.safety_case_id != null ? rawPositions[String(rn.safety_case_id)] : undefined) ||
               (rn.code ? rawPositions[rn.code] : undefined) ||
               (rn.code ? rawPositions[rn.code.toUpperCase()] : undefined) ||
               (rn.code ? rawPositions[rn.code.toLowerCase()] : undefined) ||
-              (relNodeId ? rawPositions[String(relNodeId)] : undefined);
+              (relNodeId ? rawPositions[String(relNodeId)] : undefined) ||
+              fallbackPos;
 
             if (pos) {
               if (relNodeId) {
@@ -482,10 +575,11 @@ export default function CreateSafetyCaseReleaseClientPage() {
             }
           });
 
-          const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
-
           const serializedNodes = safetyCaseReportNodes.map((rn) => {
-            const relNodeId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const relNodeId =
+              releaseNodeIdByReportNodeId.get(String(rn.id)) ??
+              (rn.safety_case_id != null ? releaseNodeIdBySafetyCaseId.get(String(rn.safety_case_id)) : undefined) ??
+              (rn.code ? releaseNodeIdByCode.get(rn.code.trim().toUpperCase()) : undefined);
             const nodeId = relNodeId ? String(relNodeId) : String(rn.id);
             const pos =
               mappedPositions[nodeId] ||
@@ -513,6 +607,10 @@ export default function CreateSafetyCaseReleaseClientPage() {
             .map((edge) => {
               const sourceRelId = resolveToReleaseNodeId(edge.source);
               const targetRelId = resolveToReleaseNodeId(edge.target);
+
+            if (!sourceRelId || !targetRelId) {
+              return null;
+            }
 
               const newSource = sourceRelId ? String(sourceRelId) : String(edge.source);
               const newTarget = targetRelId ? String(targetRelId) : String(edge.target);
@@ -576,18 +674,42 @@ export default function CreateSafetyCaseReleaseClientPage() {
                 },
               };
             })
-            .filter((edge) => edge.source && edge.target);
+          .filter((edge): edge is NonNullable<typeof edge> => Boolean(edge && edge.source && edge.target));
+
+          // Fallback: If no valid edges were mapped from raw layout, construct hierarchy from release node parents
+          const finalEdges =
+            mappedEdges.length > 0
+              ? mappedEdges
+              : safetyCaseReportNodes
+                  .map((rn) => {
+                    const childRelId = releaseNodeIdByReportNodeId.get(String(rn.id));
+                    const parentNode = findParentReportNode(rn);
+                    const parentRelId = parentNode
+                      ? releaseNodeIdByReportNodeId.get(String(parentNode.id))
+                      : null;
+                    if (!childRelId || !parentRelId) return null;
+                    return {
+                      id: `e-${parentRelId}-${childRelId}`,
+                      source: String(parentRelId),
+                      target: String(childRelId),
+                      type: "gsnEdge",
+                      style: { stroke: "#0284c7", strokeWidth: 2 },
+                      markerEnd: { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 },
+                    };
+                  })
+                  .filter(Boolean);
 
           const mappedLayout = {
             ...mappedPositions,
             positions: mappedPositions,
             nodes: mappedPositions,
             serializedNodes,
-            edges: mappedEdges,
-            connectors: mappedEdges,
+            edges: finalEdges,
+            connectors: finalEdges,
           };
 
           const layoutPayload = {
+            name: `safety_case_release_layout_${releaseId}`,
             layout: mappedLayout,
             project_id: projectId,
             safety_case_release_id: releaseId,
@@ -597,6 +719,11 @@ export default function CreateSafetyCaseReleaseClientPage() {
           const layoutRes = await createSafetyCaseReleaseLayout(layoutPayload as any);
           if (!layoutRes.success) {
             console.warn("Failed to create safety case release layout:", layoutRes.error);
+          } else if (typeof window !== "undefined") {
+            localStorage.setItem(
+              `safety_case_release_layout_${releaseId}`,
+              JSON.stringify(mappedLayout),
+            );
           }
         } catch (layoutErr) {
           console.warn("Failed to save layout for safety case release:", layoutErr);
@@ -751,6 +878,8 @@ export default function CreateSafetyCaseReleaseClientPage() {
                     ref={diagramRef}
                     key={`report-diagram-${selectedSafetyCaseReport.id}`}
                     safetyCases={safetyCaseReportNodes}
+                    levels={safetyCaseLevels}
+                    elements={gsnElements}
                     layout={safetyCaseReportLayout}
                     projectId={projectId}
                     readOnly={true}
