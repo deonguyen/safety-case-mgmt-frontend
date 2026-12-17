@@ -14,7 +14,7 @@ pnpm dev
 bun dev
 ```
 
-Open http://localhost:3002 with your browser to see the result.
+Open http://localhost:3000 with your browser to see the result.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
@@ -95,7 +95,7 @@ We provide environment-specific Docker Compose files that automatically handle b
 
 | Environment | Docker Compose File | Envoy Exposed Port | Internal Container Port | Local Access URL |
 | :--- | :--- | :--- | :--- | :--- |
-| **Development** | `docker-compose.dev.yml` | `3082` | `3002` | `http://localhost:3082` |
+| **Development** | `docker-compose.dev.yml` | `3082` | `3000` | `http://localhost:3082` |
 | **stage** | `docker-compose.stage.yml` | `3081` | `3001` | `http://localhost:3081` |
 | **Production** | `docker-compose.prod.yml` | `3080` | `3000` | `http://localhost:3080` |
 
@@ -125,15 +125,15 @@ Because we need to sync your local file changes with the container in real-time,
 
 **On Mac / Linux / PowerShell:**
 ```bash
-docker run -d -p 3082:3002 --name sq-spec-portal-frontend-dev -v "${PWD}:/app" -v /app/node_modules sq-spec-portal-frontend-dev
+docker run -d -p 3082:3000 --name sq-spec-portal-frontend-dev -v "${PWD}:/app" -v /app/node_modules sq-spec-portal-frontend-dev
 ```
 
 **On Windows (CMD):**
 ```cmd
-docker run -d -p 3002:3002 --name sq-spec-portal-frontend-dev -v "%cd%:/app" -v /app/node_modules sq-spec-portal-frontend-dev
+docker run -d -p 3000:3000 --name sq-spec-portal-frontend-dev -v "%cd%:/app" -v /app/node_modules sq-spec-portal-frontend-dev
 ```
 
-*Your app is now running at `http://localhost:3002`. Any changes to your local files will instantly reflect in the browser.*
+*Your app is now running at `http://localhost:3000`. Any changes to your local files will instantly reflect in the browser.*
 
 #### 2. stage Environment
 The stage container simulates the production environment but uses stage-specific environment variables (baked in during the build via `npm run build:stage`).

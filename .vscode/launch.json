@@ -10,7 +10,7 @@
       "name": "Next.js: debug client-side",
       "type": "chrome",
       "request": "launch",
-      "url": "http://localhost:3002"
+      "url": "http://localhost:3000"
     },
     {
       "name": "Next.js: debug full stack",

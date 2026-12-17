@@ -32,7 +32,7 @@
         },
         {
           "name": "PORT",
-          "value": "3002"
+          "value": "3000"
         }
       ],
       "logConfiguration": {
@@ -46,16 +46,16 @@
       },
       "portMappings": [
         {
-          "name": "frontend-3002-tcp",
-          "containerPort": 3002,
-          "hostPort": 3002,
+          "name": "frontend-3000-tcp",
+          "containerPort": 3000,
+          "hostPort": 3000,
           "protocol": "tcp"
         }
       ],
       "healthCheck": {
         "command": [
           "CMD-SHELL",
-          "curl -f http://127.0.0.1:3002/api/health || exit 1"
+          "curl -f http://127.0.0.1:3000/api/health || exit 1"
         ],
         "interval": 30,
         "timeout": 10,

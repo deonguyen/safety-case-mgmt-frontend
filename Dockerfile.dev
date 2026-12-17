@@ -17,7 +17,7 @@ COPY ${ENV_FILE} .env.dev
 # We skip copying the source code here.
 # When running this container, mount your local directory to /app to enable hot-reloading.
 
-EXPOSE 3002
-ENV PORT=3002
+EXPOSE 3000
+ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 CMD ["npm", "run", "dev"]
