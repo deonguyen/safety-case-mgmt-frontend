@@ -38,6 +38,8 @@ import {
   createSafetyCaseLayout,
   updateSafetyCaseLayout,
   deleteSafetyCaseLayout,
+  getSafetyCaseLayoutByUserId,
+  getSafetyCaseLayouts,
 } from "@/src/services/safety-case-layout-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import {
@@ -148,7 +150,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
     },
     ref,
   ) {
-    const { projectId: contextProjectId } = useUserSettingContext();
+    const { projectId: contextProjectId, userId } = useUserSettingContext();
     const effectiveProjectId = propProjectId ?? contextProjectId;
 
     const [levels, setLevels] = useState<SafetyCaseLevelModel[]>(propLevels || []);
@@ -160,6 +162,8 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
     const [savedPositions, setSavedPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
     const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
     const [layoutRecord, setLayoutRecord] = useState<SafetyCaseLayoutModel | null>(null);
+    const layoutRecordRef = useRef<SafetyCaseLayoutModel | null>(null);
+    const isSavingRef = useRef(false);
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
     const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -268,6 +272,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           setSavedPositions(null);
           setSavedEdges(null);
           setLayoutRecord(null);
+          layoutRecordRef.current = null;
           return;
         }
 
@@ -296,6 +301,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
         if (positions && Object.keys(positions).length > 0) {
           if (typeof propLayout === "object" && propLayout !== null && "id" in propLayout) {
             setLayoutRecord(propLayout as SafetyCaseLayoutModel);
+            layoutRecordRef.current = propLayout as SafetyCaseLayoutModel;
           }
           setSavedPositions(positions);
           setSavedEdges(loadedEdges);
@@ -306,6 +312,8 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
         } else {
           setSavedPositions(null);
           setSavedEdges(null);
+          setLayoutRecord(null);
+          layoutRecordRef.current = null;
           if (showFeedback) {
             setStatusMsg("No valid layout positions found in JSON input");
             setTimeout(() => setStatusMsg(null), 2500);
@@ -378,92 +386,90 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       ref,
       () => ({
         saveLayout: async () => {
-          const scMap = new Map<string, SafetyCaseModel>();
-          normalizedSafetyCases.forEach((sc) => {
-            scMap.set(String(sc.id), sc);
-            if (sc.code) {
-              scMap.set(sc.code.trim().toUpperCase(), sc);
-            }
-          });
-
+          if (isSavingRef.current) return;
+          isSavingRef.current = true;
+          try {
           const currentPositions: Record<string, { x: number; y: number }> = {};
           nodes.forEach((n) => {
-            if (n?.position) {
-              const pos = { x: n.position.x, y: n.position.y };
-              currentPositions[n.id] = pos;
-              const sc = scMap.get(n.id);
-              if (sc?.code) {
-                currentPositions[sc.code] = pos;
-                currentPositions[sc.code.trim().toUpperCase()] = pos;
-              }
-            }
+            if (n?.position) currentPositions[n.id] = { ...n.position };
           });
-
-          const serializedNodes = nodes.map((n) => ({
-            id: String(n.id),
-            type: n.type || "gsnNode",
-            position: { x: n.position.x, y: n.position.y },
-            data: n.data,
-            width: n.width,
-            height: n.height,
+          const currentEdges: Edge[] = edges.map((e) => ({
+            id: e.id,
+            source: String(e.source),
+            target: String(e.target),
+            type: e.type || "gsnEdge",
+            sourceHandle: e.sourceHandle || undefined,
+            targetHandle: e.targetHandle || undefined,
+            data: e.data,
           }));
-
-          const currentEdges: Edge[] = edges.map((e) => {
-            const { opacity, filter, ...cleanedStyle } = (e.style || {}) as any;
-            return {
-              id: e.id,
-              source: String(e.source),
-              target: String(e.target),
-              type: e.type || "gsnEdge",
-              sourceHandle: e.sourceHandle || undefined,
-              targetHandle: e.targetHandle || undefined,
-              style: Object.keys(cleanedStyle).length > 0 ? cleanedStyle : undefined,
-              markerEnd: e.markerEnd,
-              data: e.data,
-            };
-          });
-
-          const layoutDataToSave = {
-            ...currentPositions,
-            positions: currentPositions,
-            nodes: currentPositions,
-            serializedNodes,
-            edges: currentEdges,
-            connectors: currentEdges,
-          };
 
           setSavedPositions(currentPositions);
           setSavedEdges(currentEdges);
           onSaveLayout?.(currentPositions, currentEdges);
 
           if (effectiveProjectId) {
-            try {
-              const layoutPayload = {
-                name: `safety_case_layout_${effectiveProjectId}`,
-                layout: layoutDataToSave,
-                project_id: effectiveProjectId,
-              };
-              if (layoutRecord?.id) {
-                await updateSafetyCaseLayout(layoutRecord.id, layoutPayload as any);
-              } else {
-                const res = await createSafetyCaseLayout(layoutPayload as any);
-                if (res.safetyCaseLayout) setLayoutRecord(res.safetyCaseLayout);
+            const layoutPayload = {
+              layout: { positions: currentPositions, edges: currentEdges, nodes: currentPositions },
+              project_id: effectiveProjectId,
+            };
+
+            let activeRecord = layoutRecordRef.current || layoutRecord;
+            if (!activeRecord?.id && effectiveProjectId) {
+              try {
+                if (userId) {
+                  const existing = await getSafetyCaseLayoutByUserId(effectiveProjectId, userId);
+                  if (existing?.safetyCaseLayout?.id) {
+                    activeRecord = existing.safetyCaseLayout;
+                  }
+                }
+                if (!activeRecord?.id) {
+                  const allLayouts = await getSafetyCaseLayouts(effectiveProjectId);
+                  const userLayout =
+                    allLayouts?.safetyCaseLayouts?.find(
+                      (l) =>
+                        String((l as any).user_id) === String(userId) ||
+                        String((l as any).owner_id) === String(userId) ||
+                        String((l as any).user) === String(userId),
+                    ) || allLayouts?.safetyCaseLayouts?.[0];
+                  if (userLayout?.id) {
+                    activeRecord = userLayout;
+                  }
+                }
+                if (activeRecord?.id) {
+                  layoutRecordRef.current = activeRecord;
+                  setLayoutRecord(activeRecord);
+                }
+              } catch (err) {
+                console.warn("Failed to check existing layout before saving:", err);
               }
-              setStatusMsg("Layout saved to database");
-              setTimeout(() => setStatusMsg(null), 2500);
-            } catch (err) {
-              console.error("Failed to save layout to database:", err);
-              setStatusMsg("Failed to save layout to database");
-              setTimeout(() => setStatusMsg(null), 2500);
             }
+
+            if (activeRecord?.id) {
+              const updateRes = await updateSafetyCaseLayout(activeRecord.id, layoutPayload as any);
+              if (updateRes.safetyCaseLayout) {
+                layoutRecordRef.current = updateRes.safetyCaseLayout;
+                setLayoutRecord(updateRes.safetyCaseLayout);
+              }
+            } else {
+              const res = await createSafetyCaseLayout(layoutPayload as any);
+              if (res.safetyCaseLayout) {
+                layoutRecordRef.current = res.safetyCaseLayout;
+                setLayoutRecord(res.safetyCaseLayout);
+              }
+            }
+          }
+          } finally {
+            isSavingRef.current = false;
           }
         },
         loadLayout: () => loadLayoutFromInput(true),
         resetAutoLayout: async () => {
-          if (layoutRecord?.id) {
-            await deleteSafetyCaseLayout(layoutRecord.id).catch(() => null);
+          const recordToDelete = layoutRecordRef.current || layoutRecord;
+          if (recordToDelete?.id) {
+            await deleteSafetyCaseLayout(recordToDelete.id).catch(() => null);
           }
           setLayoutRecord(null);
+          layoutRecordRef.current = null;
           setSavedPositions(null);
           setSavedEdges(null);
         },
@@ -475,7 +481,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           return { positions: currentPositions, edges };
         },
       }),
-      [nodes, edges, effectiveProjectId, layoutRecord, onSaveLayout, loadLayoutFromInput, normalizedSafetyCases],
+      [nodes, edges, effectiveProjectId, userId, layoutRecord, onSaveLayout, loadLayoutFromInput],
     );
 
     const handleNodeClick = useCallback(

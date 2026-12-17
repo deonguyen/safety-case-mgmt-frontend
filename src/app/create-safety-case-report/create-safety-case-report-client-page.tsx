@@ -6,7 +6,8 @@ import { useUserSettingContext } from "@/src/components/context/user-setting-con
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
-import { getSafetyCases } from "@/src/services/safety-case-service";
+import { getSafetyCases, getSafetyCaseLevels } from "@/src/services/safety-case-service";
+import { getGsnElements } from "@/src/services/gsn-service";
 import {
   createSafetyCaseReport,
   updateSafetyCaseReport,
@@ -14,6 +15,7 @@ import {
 } from "@/src/services/safety-case-report-service";
 import {
   createSafetyCaseReportNode,
+  createSafetyCaseReportNodesBulk,
   updateSafetyCaseReportNode,
   getSafetyCaseReportNodes,
   deleteSafetyCaseReportNode,
@@ -27,6 +29,7 @@ import { Button } from "@/src/components/ui/button";
 import {
   SafetyCaseDiagramControl,
   layoutSafetyCases,
+  parseSavedLayout,
   SafetyCaseDiagramControlRef,
 } from "@/src/app/controls/safety-case-diagram-control";
 import { SafetyCaseLayoutModel } from "@/src/types/safety-case-layout-model";
@@ -38,6 +41,8 @@ import {
   getSafetyCaseReportStatuses,
 } from "@/src/services/safety-case-report-status-service";
 import { SafetyCaseReportStatusModel } from "@/src/types/safety-case-report-status-model";
+import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
+import { GsnElementModel } from "@/src/types/gsn-element-model";
 
 function getNextVersion(
   existingVersions: (string | undefined | null)[],
@@ -109,6 +114,8 @@ export default function CreateSafetyCaseReportClientPage() {
     useState<SafetyCaseReportStatusModel>();
   const [safetyCaseLayout, setSafetyCaseLayout] =
     useState<SafetyCaseLayoutModel>();
+  const [safetyCaseLevels, setSafetyCaseLevels] = useState<SafetyCaseLevelModel[]>([]);
+  const [gsnElements, setGsnElements] = useState<GsnElementModel[]>([]);
 
   // Form state
   const [reportTitle, setReportTitle] = useState("");
@@ -150,6 +157,8 @@ export default function CreateSafetyCaseReportClientPage() {
           safetyCaseStatusesRes,
           safetyCaseReportStatusesRes,
           safetyCaseReportsRes,
+          safetyCaseLevelsRes,
+          gsnElementsRes,
         ] = await Promise.all([
           getSafetyCases(projectId),
           getSafetyCaseLayoutByUserId(projectId, userSetting.user_id),
@@ -165,6 +174,14 @@ export default function CreateSafetyCaseReportClientPage() {
             console.warn("Failed to fetch safety case reports:", err);
             return { safetyCaseReports: [] };
           }),
+          getSafetyCaseLevels().catch((err) => {
+            console.warn("Failed to fetch safety case levels:", err);
+            return { safetyCaseLevels: [] };
+          }),
+          getGsnElements().catch((err) => {
+            console.warn("Failed to fetch GSN elements:", err);
+            return { gsnElements: [] };
+          }),
         ]);
 
         if (isMounted) {
@@ -173,6 +190,12 @@ export default function CreateSafetyCaseReportClientPage() {
           }
           if (safetyCaseLayoutRes.safetyCaseLayout) {
             setSafetyCaseLayout(safetyCaseLayoutRes.safetyCaseLayout);
+          }
+          if (safetyCaseLevelsRes?.safetyCaseLevels) {
+            setSafetyCaseLevels(safetyCaseLevelsRes.safetyCaseLevels);
+          }
+          if (gsnElementsRes?.gsnElements) {
+            setGsnElements(gsnElementsRes.gsnElements);
           }
           if (safetyCaseStatusesRes.safetyCaseStatuses) {
             setSafetyCaseStatuses(safetyCaseStatusesRes.safetyCaseStatuses);
@@ -380,22 +403,22 @@ export default function CreateSafetyCaseReportClientPage() {
       const existingReportNodes = existingNodesRes?.safetyCaseReportNodes || [];
 
       // Match existing report nodes to current safety cases
-      const matchedExistingMap = new Map<number, SafetyCaseReportNodeModel>();
+      const matchedExistingMap = new Map<string, SafetyCaseReportNodeModel>();
       const usedExistingIds = new Set<number>();
 
       safetyCases.forEach((sc) => {
         const match = existingReportNodes.find(
           (rn) =>
             !usedExistingIds.has(rn.id) &&
-            ((rn as any).safety_case_id === sc.id ||
+            (String((rn as any).safety_case_id) === String(sc.id) ||
               (rn.code &&
                 sc.code &&
                 rn.code.trim().toUpperCase() ===
                   sc.code.trim().toUpperCase()) ||
-              rn.id === sc.id),
+              String(rn.id) === String(sc.id)),
         );
         if (match) {
-          matchedExistingMap.set(sc.id, match);
+          matchedExistingMap.set(String(sc.id), match);
           usedExistingIds.add(match.id);
         }
       });
@@ -420,22 +443,23 @@ export default function CreateSafetyCaseReportClientPage() {
       }
 
       // Build topological depth map to process parents before children
-      const scMap = new Map<number, SafetyCaseModel>(
-        safetyCases.map((sc) => [sc.id, sc]),
+      const scMap = new Map<string, SafetyCaseModel>(
+        safetyCases.map((sc) => [String(sc.id), sc]),
       );
       const getNodeDepth = (
         sc: SafetyCaseModel,
-        visited = new Set<number>(),
+        visited = new Set<string>(),
       ): number => {
+        const scKey = String(sc.id);
         if (
-          visited.has(sc.id) ||
+          visited.has(scKey) ||
           sc.parent_id == null ||
-          !scMap.has(sc.parent_id)
+          !scMap.has(String(sc.parent_id))
         ) {
           return 0;
         }
-        visited.add(sc.id);
-        const parent = scMap.get(sc.parent_id);
+        visited.add(scKey);
+        const parent = scMap.get(String(sc.parent_id));
         return parent ? 1 + getNodeDepth(parent, visited) : 0;
       };
 
@@ -450,10 +474,14 @@ export default function CreateSafetyCaseReportClientPage() {
         depthBuckets.get(depth)!.push(sc);
       });
 
-      // Map safetyCase.id -> safetyCaseReportNode.id
-      const scIdToReportNodeId = new Map<number, number>();
+      // Map safetyCase.id (and code) -> safetyCaseReportNode.id
+      const scIdToReportNodeId = new Map<string, number>();
+      const scCodeToReportNodeId = new Map<string, number>();
       matchedExistingMap.forEach((rn, scId) => {
-        scIdToReportNodeId.set(scId, rn.id);
+        scIdToReportNodeId.set(String(scId), rn.id);
+        if (rn.code) {
+          scCodeToReportNodeId.set(rn.code.trim().toUpperCase(), rn.id);
+        }
       });
 
       // Synchronize nodes level-by-level so parent_id is always resolved
@@ -462,43 +490,84 @@ export default function CreateSafetyCaseReportClientPage() {
           const nodesAtDepth = depthBuckets.get(depth) || [];
           if (nodesAtDepth.length === 0) continue;
 
-          await Promise.all(
-            nodesAtDepth.map(async (sc) => {
-              const existing = matchedExistingMap.get(sc.id);
-              const mappedParentId =
-                sc.parent_id != null
-                  ? (scIdToReportNodeId.get(sc.parent_id) ?? null)
-                  : null;
+          const toCreate: { sc: SafetyCaseModel; payload: any }[] = [];
+          const toUpdate: { existingId: number; sc: SafetyCaseModel; payload: any }[] = [];
 
-              const nodePayload: any = {
-                safety_case_report_id: reportId,
-                project_id: projectId,
-                code: sc.code,
-                name: sc.name,
-                statement: sc.statement,
-                version: reportPayload.version,
-                type_id: sc.type_id,
-                level_id: sc.level_id,
-                status_id: sc.status_id,
-                parent_id: mappedParentId,
-                owner_id: sc.owner_id,
-                safety_case_id: sc.id,
-              };
+          nodesAtDepth.forEach((sc) => {
+            const existing = matchedExistingMap.get(String(sc.id));
+            const mappedParentId =
+              sc.parent_id != null
+                ? (scIdToReportNodeId.get(String(sc.parent_id)) ?? null)
+                : null;
 
-              if (existing?.id) {
+            const nodePayload: any = {
+              safety_case_report_id: reportId,
+              project_id: projectId,
+              code: sc.code,
+              name: sc.name,
+              statement: sc.statement,
+              version: reportPayload.version,
+              type_id: sc.type_id,
+              level_id: sc.level_id,
+              status_id: sc.status_id,
+              parent_id: mappedParentId,
+              owner_id: sc.owner_id,
+              safety_case_id: sc.id,
+            };
+
+            if (existing?.id) {
+              toUpdate.push({ existingId: existing.id, sc, payload: nodePayload });
+            } else {
+              toCreate.push({ sc, payload: nodePayload });
+            }
+          });
+
+          // Handle updates
+          if (toUpdate.length > 0) {
+            await Promise.allSettled(
+              toUpdate.map(async ({ existingId, sc, payload }) => {
                 await updateSafetyCaseReportNode(existing.id, nodePayload);
-                scIdToReportNodeId.set(sc.id, existing.id);
-              } else {
-                const createRes = await createSafetyCaseReportNode(nodePayload);
-                if (createRes.success && createRes.safetyCaseReportNode?.id) {
-                  scIdToReportNodeId.set(
-                    sc.id,
-                    createRes.safetyCaseReportNode.id,
-                  );
-                }
+                scIdToReportNodeId.set(String(sc.id), existingId);
+                if (sc.code) scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), existingId);
+              }),
+            );
+          }
+
+          // Handle creations (try bulk first, fallback to individual)
+          if (toCreate.length > 0) {
+            let createdList: SafetyCaseReportNodeModel[] = [];
+            try {
+              const bulkRes = await createSafetyCaseReportNodesBulk(toCreate.map((item) => item.payload));
+              if (bulkRes.success && Array.isArray(bulkRes.safetyCaseReportNodes) && bulkRes.safetyCaseReportNodes.length > 0) {
+                createdList = bulkRes.safetyCaseReportNodes;
               }
-            }),
-          );
+            } catch (bulkErr) {
+              console.warn("Bulk node creation fallback to individual at depth", depth, bulkErr);
+            }
+
+            if (createdList.length === 0) {
+              const settled = await Promise.allSettled(
+                toCreate.map(({ payload }) => createSafetyCaseReportNode(payload)),
+              );
+              createdList = settled
+                .filter((r): r is PromiseFulfilledResult<{ success: boolean; safetyCaseReportNode?: SafetyCaseReportNodeModel }> =>
+                  r.status === "fulfilled" && Boolean(r.value?.success && r.value?.safetyCaseReportNode))
+                .map((r) => r.value.safetyCaseReportNode!)
+                .filter(Boolean);
+            }
+
+            createdList.forEach((createdNode, index) => {
+              if (!createdNode?.id) return;
+              const sc = toCreate[index]?.sc;
+              if (sc) {
+                scIdToReportNodeId.set(String(sc.id), createdNode.id);
+                if (sc.code) scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), createdNode.id);
+              }
+              if (createdNode.safety_case_id != null) {
+                scIdToReportNodeId.set(String(createdNode.safety_case_id), createdNode.id);
+              }
+            });
+          }
         }
       }
 
@@ -506,14 +575,24 @@ export default function CreateSafetyCaseReportClientPage() {
       try {
         const reportLayoutName = `safety_case_report_layout_${reportId}`;
 
-        // Get live layout positions and edges directly from the current diagram instance
+        // Get live layout positions and edges from diagram, saved project layout, or auto-layout
         const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
-        const autoLayout = layoutSafetyCases(safetyCases);
+        const parsedSavedLayout = parseSavedLayout(safetyCaseLayout?.layout);
+        const autoLayout = layoutSafetyCases(
+          safetyCases,
+          safetyCaseLevels,
+          gsnElements,
+          parsedSavedLayout?.positions,
+          parsedSavedLayout?.edges,
+        );
 
         const rawPositions: Record<string, { x: number; y: number }> =
           currentDiagramLayout?.positions &&
           Object.keys(currentDiagramLayout.positions).length > 0
             ? currentDiagramLayout.positions
+            : parsedSavedLayout?.positions &&
+              Object.keys(parsedSavedLayout.positions).length > 0
+            ? parsedSavedLayout.positions
             : autoLayout.flowNodes.reduce<
                 Record<string, { x: number; y: number }>
               >((acc, fn) => {
@@ -582,7 +661,7 @@ export default function CreateSafetyCaseReportClientPage() {
         const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
 
         const serializedNodes = safetyCases.map((sc) => {
-          const reportNodeId = scIdToReportNodeId.get(sc.id);
+          const reportNodeId = scIdToReportNodeId.get(String(sc.id));
           const nodeId = reportNodeId ? String(reportNodeId) : String(sc.id);
           const pos =
             mappedPositions[nodeId] ||
@@ -773,8 +852,8 @@ export default function CreateSafetyCaseReportClientPage() {
             <SafetyCaseDiagramControl
               ref={diagramRef}
               safetyCases={safetyCases}
-              levels={[]}
-              elements={[]}
+              levels={safetyCaseLevels}
+              elements={gsnElements}
               statuses={safetyCaseStatuses}
               layout={safetyCaseLayout}
             />
