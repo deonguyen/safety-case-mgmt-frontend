@@ -35,6 +35,7 @@ import {
   FileText,
   RefreshCw,
   User,
+  UserCheck,
   AlertCircle,
   PanelRightClose,
   PanelRightOpen,
@@ -939,6 +940,53 @@ export default function CreateSafetyCaseReleaseClientPage() {
                       : rawStatus?.code || rawStatus?.name || "");
                   const statusUpper = statusCode.toUpperCase();
 
+                  const reporter =
+                    (report as any).reporter_name ||
+                    (report as any).reporter?.name ||
+                    ([
+                      (report as any).reporter?.first_name,
+                      (report as any).reporter?.last_name,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") ||
+                      null) ||
+                    (report as any).created_by_name ||
+                    (typeof (report as any).reporter === "string" ? (report as any).reporter : "") ||
+                    (report as any).reporter_email ||
+                    (report as any).reporter?.email ||
+                    (report as any).created_by_email;
+
+                  const reviewer =
+                    (report as any).reviewer_name ||
+                    (report as any).reviewer?.name ||
+                    ([
+                      (report as any).reviewer?.first_name,
+                      (report as any).reviewer?.last_name,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") ||
+                      null) ||
+                    (typeof (report as any).reviewer === "string" ? (report as any).reviewer : "") ||
+                    report.reviewer_email ||
+                    (report as any).reviewer?.email;
+
+                  const approver =
+                    (report as any).approver_name ||
+                    (report as any).approver?.name ||
+                    (report as any).approved_by_name ||
+                    ([
+                      (report as any).approver?.first_name || (report as any).approved_by?.first_name,
+                      (report as any).approver?.last_name || (report as any).approved_by?.last_name,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") ||
+                      null) ||
+                    (typeof (report as any).approver === "string" ? (report as any).approver : "") ||
+                    (typeof (report as any).approved_by === "string" ? (report as any).approved_by : "") ||
+                    (report as any).approver_email ||
+                    (report as any).approver?.email ||
+                    (report as any).approved_by_email;
+
                   const reportDate =
                     report.created_at || (report as any).created_time || report.updated_at;
                   let formattedDate = "";
@@ -997,12 +1045,32 @@ export default function CreateSafetyCaseReleaseClientPage() {
                         </div>
                       )}
 
-                      {report.reviewer_email && (
-                        <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
-                          <User className="size-3 shrink-0" />
-                          <span className="truncate">
-                            {report.reviewer_email}
-                          </span>
+                      {(reporter || reviewer || approver) && (
+                        <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                          {reporter && (
+                            <div className="truncate flex items-center gap-1" title={`Reporter: ${reporter}`}>
+                              <User className="size-3 shrink-0" />
+                              <span className="truncate">
+                                <span className="font-medium text-foreground/80">Reporter:</span> {reporter}
+                              </span>
+                            </div>
+                          )}
+                          {reviewer && (
+                            <div className="truncate flex items-center gap-1" title={`Reviewer: ${reviewer}`}>
+                              <UserCheck className="size-3 shrink-0" />
+                              <span className="truncate">
+                                <span className="font-medium text-foreground/80">Reviewer:</span> {reviewer}
+                              </span>
+                            </div>
+                          )}
+                          {approver && (
+                            <div className="truncate flex items-center gap-1" title={`Approver: ${approver}`}>
+                              <ShieldCheck className="size-3 shrink-0" />
+                              <span className="truncate">
+                                <span className="font-medium text-foreground/80">Approver:</span> {approver}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       )}
 
