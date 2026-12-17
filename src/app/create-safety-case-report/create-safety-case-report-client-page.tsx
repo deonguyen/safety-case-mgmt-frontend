@@ -526,7 +526,7 @@ export default function CreateSafetyCaseReportClientPage() {
           if (toUpdate.length > 0) {
             await Promise.allSettled(
               toUpdate.map(async ({ existingId, sc, payload }) => {
-                await updateSafetyCaseReportNode(existing.id, nodePayload);
+                await updateSafetyCaseReportNode(existingId, payload);
                 scIdToReportNodeId.set(String(sc.id), existingId);
                 if (sc.code) scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), existingId);
               }),
@@ -608,7 +608,7 @@ export default function CreateSafetyCaseReportClientPage() {
         // Build code-to-reportNodeId mapping for code-based edge references
         const scCodeToReportNodeId = new Map<string, number>();
         safetyCases.forEach((sc) => {
-          const rnId = scIdToReportNodeId.get(sc.id);
+          const rnId = scIdToReportNodeId.get(sc.id.toString());
           if (rnId && sc.code) {
             scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), rnId);
           }
@@ -619,8 +619,8 @@ export default function CreateSafetyCaseReportClientPage() {
         ): number | undefined => {
           const str = String(identifier).trim();
           const num = Number(str);
-          if (!isNaN(num) && scIdToReportNodeId.has(num)) {
-            return scIdToReportNodeId.get(num);
+          if (!isNaN(num) && scIdToReportNodeId.has(num.toString())) {
+            return scIdToReportNodeId.get(num.toString());
           }
           const upper = str.toUpperCase();
           if (scCodeToReportNodeId.has(upper)) {
@@ -638,7 +638,7 @@ export default function CreateSafetyCaseReportClientPage() {
         // Map positions to report node IDs (with fallback keys for safety case ID and code)
         const mappedPositions: Record<string, { x: number; y: number }> = {};
         safetyCases.forEach((sc) => {
-          const reportNodeId = scIdToReportNodeId.get(sc.id);
+          const reportNodeId = scIdToReportNodeId.get(sc.id.toString());
           const pos =
             rawPositions[String(sc.id)] ||
             (sc.code ? rawPositions[sc.code] : undefined) ||

@@ -246,7 +246,7 @@ export async function createSafetyCaseReleaseNodesBulk(
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/safetycasereleasenodes/bulk/`,
+      `${DJANGO_API_HOST}/safetycasereleasenodes/bulk_create/`,
       {
         method: "POST",
         headers: authHeader.headers,

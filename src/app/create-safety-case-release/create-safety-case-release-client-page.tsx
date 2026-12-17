@@ -24,6 +24,7 @@ import { SafetyCaseReleaseModel } from "@/src/types/safety-case-release-model";
 import {
   createSafetyCaseReleaseNodesBulk,
   createSafetyCaseReleaseNode,
+  updateSafetyCaseReleaseNode,
 } from "@/src/services/safety-case-release-node-service";
 import {
   getSafetyCaseReportLayoutBySafetyCaseReportId,
@@ -316,144 +317,112 @@ export default function CreateSafetyCaseReleaseClientPage() {
           return parent || null;
         };
 
-        // 2. Compute depth for each node to ensure parent release nodes are created before children
-        const depthMap = new Map<string, number>();
-        const calculateDepth = (
-          node: SafetyCaseReportNodeModel,
-          visited = new Set<string>(),
-        ): number => {
-          const key = String(node.id);
-          if (depthMap.has(key)) return depthMap.get(key)!;
-          if (visited.has(key)) return 0;
-          visited.add(key);
+        // 2. Prepare payloads and bulk create all safety case release nodes in a single request
+        const nodePayloads = safetyCaseReportNodes.map((node) => ({
+          code: node.code,
+          level_id: node.level_id,
+          name: node.name,
+          owner_id: node.owner_id,
+          parent_id: null,
+          project_id: projectId,
+          safety_case_id: node.safety_case_id,
+          safety_case_release_id: releaseId,
+          safety_case_report_id: selectedSafetyCaseReport.id,
+          safety_case_report_node_id: node.id,
+          statement: node.statement,
+          status_id: node.status_id,
+          type_id: node.type_id,
+          version: releasePayload.version,
+        }));
 
-          const parent = findParentReportNode(node);
-          if (!parent) {
-            depthMap.set(key, 0);
-            return 0;
+        let createdNodes: SafetyCaseReleaseNodeModel[] = [];
+
+        try {
+          const bulkRes = await createSafetyCaseReleaseNodesBulk(nodePayloads);
+          if (
+            bulkRes.success &&
+            Array.isArray(bulkRes.safetyCaseReleaseNodes) &&
+            bulkRes.safetyCaseReleaseNodes.length > 0
+          ) {
+            createdNodes = bulkRes.safetyCaseReleaseNodes;
           }
+        } catch (bulkErr) {
+          console.warn("Bulk release node creation failed, falling back to individual creation:", bulkErr);
+        }
 
-          const depth = 1 + calculateDepth(parent, visited);
-          depthMap.set(key, depth);
-          return depth;
-        };
+        if (createdNodes.length === 0) {
+          const settled = await Promise.allSettled(
+            nodePayloads.map((payload) => createSafetyCaseReleaseNode(payload as any)),
+          );
+          createdNodes = settled
+            .filter(
+              (r): r is PromiseFulfilledResult<{ success: boolean; safetyCaseReleaseNode?: SafetyCaseReleaseNodeModel }> =>
+                r.status === "fulfilled" && Boolean(r.value?.success && r.value?.safetyCaseReleaseNode),
+            )
+            .map((r) => r.value.safetyCaseReleaseNode!)
+            .filter(Boolean);
+        }
 
-        safetyCaseReportNodes.forEach((node) => calculateDepth(node));
-
-        // 3. Group nodes by hierarchy depth level
-        const depthGroups = new Map<number, SafetyCaseReportNodeModel[]>();
-        safetyCaseReportNodes.forEach((node) => {
-          const d = depthMap.get(String(node.id)) || 0;
-          if (!depthGroups.has(d)) depthGroups.set(d, []);
-          depthGroups.get(d)!.push(node);
-        });
-
-        const sortedDepths = Array.from(depthGroups.keys()).sort((a, b) => a - b);
-
-        // 4. Map created release node IDs back to original report node & safety case IDs
+        // 3. Map created release node IDs back to original report node & safety case IDs
         const releaseNodeIdByReportNodeId = new Map<string, number>();
         const releaseNodeIdBySafetyCaseId = new Map<string, number>();
         const releaseNodeIdByCode = new Map<string, number>();
 
-        // 5. Create release nodes level-by-level from root (depth 0) to leaf nodes
-        for (const depth of sortedDepths) {
-          const levelNodes = depthGroups.get(depth) || [];
-          const levelPayloads = levelNodes.map((node) => {
-            let mappedParentId: number | null = null;
-            const parentReportNode = findParentReportNode(node);
-            if (parentReportNode) {
-              const releaseParentId =
-                releaseNodeIdByReportNodeId.get(String(parentReportNode.id)) ??
-                (parentReportNode.safety_case_id != null
-                  ? releaseNodeIdBySafetyCaseId.get(String(parentReportNode.safety_case_id))
-                  : undefined) ??
-                (parentReportNode.code
-                  ? releaseNodeIdByCode.get(parentReportNode.code.trim().toUpperCase())
-                  : undefined);
-              if (releaseParentId !== undefined) {
-                mappedParentId = releaseParentId;
-              }
-            }
+        createdNodes.forEach((createdNode, index) => {
+          if (!createdNode?.id) return;
+          const releaseNodeId = createdNode.id;
 
-            return {
-              sourceNode: node,
-              payload: {
-                code: node.code,
-                level_id: node.level_id,
-                name: node.name,
-                owner_id: node.owner_id,
-                parent_id: mappedParentId,
-                project_id: projectId,
-                safety_case_id: node.safety_case_id,
-                safety_case_release_id: releaseId,
-                safety_case_report_id: selectedSafetyCaseReport.id,
-                safety_case_report_node_id: node.id,
-                statement: node.statement,
-                status_id: node.status_id,
-                type_id: node.type_id,
-                version: releasePayload.version,
-              },
-            };
-          });
-
-          let createdNodes: SafetyCaseReleaseNodeModel[] | null = null;
-
-          try {
-            const bulkRes = await createSafetyCaseReleaseNodesBulk(
-              levelPayloads.map((item) => item.payload),
-            );
-            if (
-              bulkRes.success &&
-              Array.isArray(bulkRes.safetyCaseReleaseNodes) &&
-              bulkRes.safetyCaseReleaseNodes.length > 0
-            ) {
-              createdNodes = bulkRes.safetyCaseReleaseNodes;
-            }
-          } catch (bulkErr) {
-            console.warn("Bulk release node creation failed at depth level", depth, bulkErr);
+          if (createdNode.safety_case_report_node_id != null) {
+            releaseNodeIdByReportNodeId.set(String(createdNode.safety_case_report_node_id), releaseNodeId);
+          }
+          if (createdNode.safety_case_id != null) {
+            releaseNodeIdBySafetyCaseId.set(String(createdNode.safety_case_id), releaseNodeId);
+          }
+          if (createdNode.code) {
+            releaseNodeIdByCode.set(createdNode.code.trim().toUpperCase(), releaseNodeId);
           }
 
-          if (!createdNodes || createdNodes.length === 0) {
-            const settled = await Promise.allSettled(
-              levelPayloads.map(({ payload }) => createSafetyCaseReleaseNode(payload as any)),
-            );
-            createdNodes = settled
-              .filter(
-                (r): r is PromiseFulfilledResult<{ success: boolean; safetyCaseReleaseNode?: SafetyCaseReleaseNodeModel }> =>
-                  r.status === "fulfilled" && Boolean(r.value?.success && r.value?.safetyCaseReleaseNode),
-              )
-              .map((r) => r.value.safetyCaseReleaseNode!)
-              .filter(Boolean);
+          const sourceNode = safetyCaseReportNodes[index];
+          if (sourceNode) {
+            releaseNodeIdByReportNodeId.set(String(sourceNode.id), releaseNodeId);
+            if (sourceNode.safety_case_id != null) {
+              releaseNodeIdBySafetyCaseId.set(String(sourceNode.safety_case_id), releaseNodeId);
+            }
+            if (sourceNode.code) {
+              releaseNodeIdByCode.set(sourceNode.code.trim().toUpperCase(), releaseNodeId);
+            }
           }
+        });
 
-          createdNodes.forEach((createdNode, index) => {
-            if (!createdNode?.id) return;
-            const releaseNodeId = createdNode.id;
+        // 4. Update parent_id references for release nodes that have parents
+        const parentUpdatePromises = safetyCaseReportNodes
+          .map((rn) => {
+            if (rn.parent_id == null) return null;
+            const releaseNodeId = releaseNodeIdByReportNodeId.get(String(rn.id));
+            const parentReportNode = findParentReportNode(rn);
+            if (!releaseNodeId || !parentReportNode) return null;
 
-            if (createdNode.safety_case_report_node_id != null) {
-              releaseNodeIdByReportNodeId.set(String(createdNode.safety_case_report_node_id), releaseNodeId);
-            }
-            if (createdNode.safety_case_id != null) {
-              releaseNodeIdBySafetyCaseId.set(String(createdNode.safety_case_id), releaseNodeId);
-            }
-            if (createdNode.code) {
-              releaseNodeIdByCode.set(createdNode.code.trim().toUpperCase(), releaseNodeId);
-            }
+            const parentReleaseId =
+              releaseNodeIdByReportNodeId.get(String(parentReportNode.id)) ??
+              (parentReportNode.safety_case_id != null
+                ? releaseNodeIdBySafetyCaseId.get(String(parentReportNode.safety_case_id))
+                : undefined) ??
+              (parentReportNode.code
+                ? releaseNodeIdByCode.get(parentReportNode.code.trim().toUpperCase())
+                : undefined);
 
-            const sourceNode = levelPayloads[index]?.sourceNode;
-            if (sourceNode) {
-              releaseNodeIdByReportNodeId.set(String(sourceNode.id), releaseNodeId);
-              if (sourceNode.safety_case_id != null) {
-                releaseNodeIdBySafetyCaseId.set(String(sourceNode.safety_case_id), releaseNodeId);
-              }
-              if (sourceNode.code) {
-                releaseNodeIdByCode.set(sourceNode.code.trim().toUpperCase(), releaseNodeId);
-              }
+            if (parentReleaseId != null) {
+              return updateSafetyCaseReleaseNode(releaseNodeId, { parent_id: parentReleaseId });
             }
-          });
+            return null;
+          })
+          .filter((p): p is Promise<any> => Boolean(p));
+
+        if (parentUpdatePromises.length > 0) {
+          await Promise.allSettled(parentUpdatePromises);
         }
 
-        // 6. Serialize all diagram nodes, edges, and connectors for later render
+        // 5. Serialize all diagram nodes, edges, and connectors for later render
         try {
           const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
           const parsedReportLayout = parseSavedLayout(
