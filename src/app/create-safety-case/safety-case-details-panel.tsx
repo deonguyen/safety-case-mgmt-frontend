@@ -18,6 +18,7 @@ import {
   faPlus,
   faLink,
   faExternalLinkAlt,
+  faSpinner,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -78,6 +79,7 @@ export function SafetyCaseDetailsPanel({
   const [attachments, setAttachments] = useState<SafetyCaseAttachmentModel[]>([]);
   const [newAttachmentLink, setNewAttachmentLink] = useState("");
   const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
+  const [isLoadingAttachments, setIsLoadingAttachments] = useState(false);
 
   // Fallback options state
   const [internalLevels, setInternalLevels] = useState<SafetyCaseLevelModel[]>(safetyCaseLevels);
@@ -101,17 +103,43 @@ export function SafetyCaseDetailsPanel({
     if (!node?.id) {
       setAttachments([]);
       setNewAttachmentLink("");
+      setIsLoadingAttachments(false);
       return;
     }
 
+    // Pre-populate if node already carries attached documents
+    const existingAttachments =
+      (node as any).attachments ||
+      (node as any).support_documents ||
+      (node as any).safetyCaseAttachments ||
+      (node as any).safety_case_attachments;
+
+    if (Array.isArray(existingAttachments) && existingAttachments.length > 0) {
+      setAttachments(existingAttachments);
+    } else {
+      setAttachments([]);
+    }
+
     let isMounted = true;
+    setIsLoadingAttachments(true);
+
     getSafetyCaseAttachments(node.id)
-      .then((res) => {
-        if (isMounted && res?.safetyCaseAttachments) {
-          setAttachments(res.safetyCaseAttachments);
+      .then((res: any) => {
+        if (!isMounted) return;
+        const fetched =
+          res?.safetyCaseAttachments ||
+          res?.attachments ||
+          res?.safety_case_attachments ||
+          (Array.isArray(res) ? res : null) ||
+          res?.results;
+        if (fetched && Array.isArray(fetched)) {
+          setAttachments(fetched);
         }
       })
-      .catch((err) => console.error("Failed to load attachments:", err));
+      .catch((err) => console.error("Failed to load attachments:", err))
+      .finally(() => {
+        if (isMounted) setIsLoadingAttachments(false);
+      });
 
     return () => {
       isMounted = false;
@@ -184,8 +212,12 @@ export function SafetyCaseDetailsPanel({
         safety_case_id: node.id,
         link: trimmed,
       });
-      if (res.success && res.safetyCaseAttachment) {
-        setAttachments((prev) => [...prev, res.safetyCaseAttachment!]);
+      const newAttachment =
+        res?.safetyCaseAttachment ||
+        (res as any)?.attachment ||
+        (res as any)?.data;
+      if ((res?.success || newAttachment) && newAttachment) {
+        setAttachments((prev) => [...prev, newAttachment]);
         setNewAttachmentLink("");
       }
     } catch (err) {
@@ -459,7 +491,7 @@ export function SafetyCaseDetailsPanel({
           <label className="font-semibold block mb-1">Support Documents</label>
           <div className="flex gap-1.5 mb-2">
             <Input
-              disabled={isSubmitting || isSubmittingAttachment}
+              disabled={isSubmitting || isSubmittingAttachment || isLoadingAttachments}
               placeholder="e.g. https://... or docs/spec.pdf"
               value={newAttachmentLink}
               onChange={(e) => setNewAttachmentLink(e.target.value)}
