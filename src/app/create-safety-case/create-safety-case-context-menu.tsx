@@ -16,6 +16,7 @@ interface SafetyCaseContextMenuProps {
   onClose: () => void;
   onAddInContextOf: (node: SafetyCaseModel, type: string) => void;
   onAddSupportedBy: (node: SafetyCaseModel, type: string) => void;
+  onAddClaimArgumentEvidence?: (node: SafetyCaseModel, type: string) => void;
   onDelete: (node: SafetyCaseModel) => void;
 }
 
@@ -26,6 +27,7 @@ export function CreateSafetyCaseContextMenu({
   onClose,
   onAddInContextOf,
   onAddSupportedBy,
+  onAddClaimArgumentEvidence,
   onDelete,
 }: SafetyCaseContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -111,7 +113,7 @@ export function CreateSafetyCaseContextMenu({
         </div>
       </div>
 
-      <div className="relative group/submenu">
+      <div className="relative group/supportedby-submenu">
         <button
           type="button"
           className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
@@ -122,7 +124,7 @@ export function CreateSafetyCaseContextMenu({
           </div>
           <FontAwesomeIcon icon={faChevronRight} className="h-2.5 w-2.5 text-muted-foreground" />
         </button>
-        <div className="hidden group-hover/submenu:flex flex-col absolute left-full top-0 ml-0.5 min-w-[140px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs z-50">
+        <div className="hidden group-hover/supportedby-submenu:flex flex-col absolute left-full top-0 ml-0.5 min-w-[140px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs z-50">
           <button
             type="button"
             className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
@@ -146,6 +148,57 @@ export function CreateSafetyCaseContextMenu({
           >
             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full inline-block shrink-0" />
             <span>Solution</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="relative group/cae-submenu">
+        <button
+          type="button"
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5 text-primary" />
+            <span>Claim-Argument-Evidence</span>
+          </div>
+          <FontAwesomeIcon icon={faChevronRight} className="h-2.5 w-2.5 text-muted-foreground" />
+        </button>
+        <div className="hidden group-hover/cae-submenu:flex flex-col absolute left-full top-0 ml-0.5 min-w-[140px] bg-card text-card-foreground border border-border rounded-md shadow-lg py-1 text-xs z-50">
+          <button
+            type="button"
+            className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() =>
+              onAddClaimArgumentEvidence
+                ? onAddClaimArgumentEvidence(node, "claim")
+                : onAddSupportedBy(node, "claim")
+            }
+          >
+            <span className="w-2.5 h-2.5 bg-sky-500 rounded-full inline-block shrink-0" />
+            <span>Claim</span>
+          </button>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() =>
+              onAddClaimArgumentEvidence
+                ? onAddClaimArgumentEvidence(node, "argument")
+                : onAddSupportedBy(node, "argument")
+            }
+          >
+            <span className="w-2.5 h-2.5 bg-amber-500 rounded-xs inline-block shrink-0" />
+            <span>Argument</span>
+          </button>
+          <button
+            type="button"
+            className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-accent hover:text-accent-foreground text-left transition-colors cursor-pointer"
+            onClick={() =>
+              onAddClaimArgumentEvidence
+                ? onAddClaimArgumentEvidence(node, "evidence")
+                : onAddSupportedBy(node, "evidence")
+            }
+          >
+            <span className="w-2.5 h-2.5 bg-emerald-500 rounded-none inline-block shrink-0" />
+            <span>Evidence</span>
           </button>
         </div>
       </div>

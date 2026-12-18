@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faXmark, faPlus } from "@fortawesome/free-solid-svg-icons";
+import { faXmark, faPlus, faTrash, faLink } from "@fortawesome/free-solid-svg-icons";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
@@ -20,6 +20,7 @@ import {
   getSafetyCaseLevels,
   getSafetyCases,
 } from "@/src/services/safety-case-service";
+import { createSafetyCaseAttachment } from "@/src/services/safety-case-attachment-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
@@ -42,25 +43,29 @@ function findMatchingElementTypeId(
     if (target.includes("goal")) {
       return t.includes("goal") || name.includes("goal");
     }
-    if (target.includes("strat")) {
-      return t.includes("strat") || name.includes("strat");
+    if (target.includes("strategy")) {
+      return t.includes("strategy") || name.includes("strategy");
     }
-    if (target.includes("solut") || target.includes("evid")) {
-      return (
-        t.includes("solut") ||
-        t.includes("evid") ||
-        name.includes("solut") ||
-        name.includes("evid")
-      );
+    if (target.includes("solution")) {
+      return t.includes("solution") || name.includes("solution");
     }
-    if (target.includes("assump")) {
-      return t.includes("assump") || name.includes("assump");
+    if (target.includes("claim")) {
+      return t.includes("claim") || name.includes("claim");
     }
-    if (target.includes("justif")) {
-      return t.includes("justif") || name.includes("justif");
+    if (target.includes("argument")) {
+      return t.includes("argument") || name.includes("argument");
     }
-    if (target.includes("cont")) {
-      return t.includes("cont") || name.includes("cont");
+    if (target.includes("evidence")) {
+      return t.includes("evidence") || name.includes("evidence");
+    }
+    if (target.includes("assumption")) {
+      return t.includes("assumption") || name.includes("assumption");
+    }
+    if (target.includes("justification")) {
+      return t.includes("justification") || name.includes("justification");
+    }
+    if (target.includes("context")) {
+      return t.includes("context") || name.includes("context");
     }
     return t === target || name === target;
   });
@@ -75,7 +80,6 @@ function findMatchingElementTypeId(
     );
     if (fallback) return fallback.id;
   }
-
   return undefined;
 }
 
@@ -125,6 +129,8 @@ export function AddSafetyCaseModal({
   const [safetyCaseName, setSafetyCaseName] = useState<string>("");
   const [safetyCaseDescription, setSafetyCaseDescription] =
     useState<string>("");
+  const [attachmentLinks, setAttachmentLinks] = useState<string[]>([]);
+  const [newAttachmentLink, setNewAttachmentLink] = useState<string>("");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -141,7 +147,9 @@ export function AddSafetyCaseModal({
       setSafetyCaseName("G0");
       setSelectedParentSafetyCase(null);
       if (safetyCaseTypes.length > 0) {
-        const defaultTopLevel = safetyCaseLevels.find((lvl) => lvl.code?.trim().toUpperCase() === "0")?.id;
+        const defaultTopLevel = safetyCaseLevels.find(
+          (lvl) => lvl.code?.trim().toUpperCase() === "0",
+        )?.id;
         setSelectedSafetyCaseLevel(defaultTopLevel ?? null);
       }
     } else {
@@ -162,6 +170,8 @@ export function AddSafetyCaseModal({
     }
 
     setSafetyCaseDescription("");
+    setAttachmentLinks([]);
+    setNewAttachmentLink("");
     setFormError("");
 
     async function fetchData() {
@@ -255,11 +265,12 @@ export function AddSafetyCaseModal({
 
   const isAddSupportedBy = useMemo(() => {
     const target = (initialType || "").toLowerCase();
-    return (
-      target === "goal" ||
-      target === "strategy" ||
-      target === "solution"
-    );
+    return target === "goal" || target === "strategy" || target === "solution";
+  }, [initialType]);
+
+  const isAddClaimArgumentEvidence = useMemo(() => {
+    const target = (initialType || "").toLowerCase();
+    return target === "claim" || target === "argument" || target === "evidence";
   }, [initialType]);
 
   const isAddInContextOf = useMemo(() => {
@@ -315,6 +326,20 @@ export function AddSafetyCaseModal({
 
   if (!isOpen) return null;
 
+  const handleAddAttachmentLink = () => {
+    const trimmed = newAttachmentLink.trim();
+    if (!trimmed) return;
+    if (attachmentLinks.includes(trimmed)) {
+      return;
+    }
+    setAttachmentLinks((prev) => [...prev, trimmed]);
+    setNewAttachmentLink("");
+  };
+
+  const handleRemoveAttachmentLink = (indexToRemove: number) => {
+    setAttachmentLinks((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
   const handleSubmit = async () => {
     const trimmedId = safetyCaseCode.trim();
     const trimmedTitle = safetyCaseName.trim();
@@ -330,7 +355,9 @@ export function AddSafetyCaseModal({
 
     if (!trimmedId) {
       setFormError(
-        "Safety Case Identifier (ID) is required (e.g. G1_2, Sn1_2).",
+        isAddClaimArgumentEvidence
+          ? "Safety Case Identifier (ID) is required (e.g. C1_1, A1_1, E1_1)."
+          : "Safety Case Identifier (ID) is required (e.g. G1_2, Sn1_2).",
       );
       return;
     }
@@ -365,7 +392,9 @@ export function AddSafetyCaseModal({
       (effectiveProjectId ? Number(effectiveProjectId) : undefined);
 
     if (!targetProjectId) {
-      setFormError("Project ID is required. Please select a project before creating a safety case.");
+      setFormError(
+        "Project ID is required. Please select a project before creating a safety case.",
+      );
       return;
     }
 
@@ -401,12 +430,24 @@ export function AddSafetyCaseModal({
       }
 
       if (response.safetyCase) {
+        if (attachmentLinks.length > 0) {
+          await Promise.allSettled(
+            attachmentLinks.map((link) =>
+              createSafetyCaseAttachment({
+                safety_case_id: response.safetyCase!.id,
+                link,
+              }),
+            ),
+          );
+        }
         onAdd(response.safetyCase);
       }
 
       setSafetyCaseCode("");
       setSafetyCaseName("");
       setSafetyCaseDescription("");
+      setAttachmentLinks([]);
+      setNewAttachmentLink("");
       setSelectedSafetyCaseType(undefined);
       setSelectedSafetyCaseLevel(null);
       setSelectedParentSafetyCase(undefined);
@@ -431,7 +472,9 @@ export function AddSafetyCaseModal({
             className="h-3.5 w-3.5 text-primary shrink-0"
           />
           <h3 className="font-semibold text-xs truncate">
-            Add New Safety Case
+            {isAddClaimArgumentEvidence
+              ? `Add New ${initialType ? initialType.charAt(0).toUpperCase() + initialType.slice(1) : "Element"}`
+              : "Add New Safety Case"}
           </h3>
         </div>
         <Button
@@ -480,7 +523,10 @@ export function AddSafetyCaseModal({
             <span className="text-destructive">*</span>
           </label>
           <Select
-            disabled={isAddInContextOf || (!initialParentId && hasTopGoal && isContextual)}
+            disabled={
+              isAddInContextOf ||
+              (!initialParentId && hasTopGoal && isContextual)
+            }
             value={selectedSafetyCaseLevel?.toString()}
             onValueChange={(value: string) => {
               setSelectedSafetyCaseLevel(Number(value));
@@ -540,7 +586,15 @@ export function AddSafetyCaseModal({
             <span className="text-destructive">*</span>
           </label>
           <Input
-            placeholder="e.g. G1_2, Sn2_1"
+            placeholder={
+              initialType === "claim"
+                ? "e.g. C1_1, C1_2"
+                : initialType === "argument"
+                  ? "e.g. A1_1, A1_2"
+                  : initialType === "evidence"
+                    ? "e.g. E1_1, Sn1_1"
+                    : "e.g. G1_2, Sn2_1"
+            }
             value={safetyCaseCode}
             onChange={(e) => {
               setSafetyCaseCode(e.target.value);
@@ -554,7 +608,15 @@ export function AddSafetyCaseModal({
             Title <span className="text-destructive">*</span>
           </label>
           <Input
-            placeholder="e.g. G1.2: Safety Metric Assurance"
+            placeholder={
+              initialType === "claim"
+                ? "e.g. C1.1: System Integrity Claim"
+                : initialType === "argument"
+                  ? "e.g. A1.1: Argument by Hazard Mitigation"
+                  : initialType === "evidence"
+                    ? "e.g. E1.1: Verification Test Results"
+                    : "e.g. G1.2: Safety Metric Assurance"
+            }
             value={safetyCaseName}
             onChange={(e) => {
               setSafetyCaseName(e.target.value);
@@ -567,14 +629,76 @@ export function AddSafetyCaseModal({
           <label className="font-semibold block mb-1">
             Statement <span className="text-destructive">*</span>
           </label>
-          <Input
-            placeholder="Brief explanation of the goal or evidence"
+          <textarea
+            disabled={isSubmitting}
+            rows={4}
+            placeholder={
+              isAddClaimArgumentEvidence
+                ? "Brief explanation of the claim, argument, or evidence..."
+                : "Brief explanation of the goal, strategy, or evidence..."
+            }
             value={safetyCaseDescription}
             onChange={(e) => {
               setSafetyCaseDescription(e.target.value);
               if (formError) setFormError("");
             }}
+            className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none disabled:cursor-not-allowed disabled:opacity-50"
           />
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">Support Documents</label>
+          <div className="flex gap-1.5 mb-2">
+            <Input
+              disabled={isSubmitting}
+              placeholder="e.g. https://jama.corp.com/... or docs/spec.pdf"
+              value={newAttachmentLink}
+              onChange={(e) => setNewAttachmentLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddAttachmentLink();
+                }
+              }}
+              className="text-xs h-8"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting || !newAttachmentLink.trim()}
+              onClick={handleAddAttachmentLink}
+              className="h-8 text-xs shrink-0 px-2.5"
+            >
+              <FontAwesomeIcon icon={faPlus} className="h-3 w-3 mr-1" />
+              Add
+            </Button>
+          </div>
+
+          {attachmentLinks.length > 0 && (
+            <div className="space-y-1.5 max-h-32 overflow-y-auto rounded-md border p-2 bg-muted/20">
+              {attachmentLinks.map((link, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-2 p-1.5 rounded bg-background border text-xs"
+                >
+                  <span className="flex items-center gap-1.5 truncate text-muted-foreground min-w-0" title={link}>
+                    <FontAwesomeIcon icon={faLink} className="h-3 w-3 shrink-0 text-primary" />
+                    <span className="truncate">{link}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleRemoveAttachmentLink(idx)}
+                    className="text-muted-foreground hover:text-destructive shrink-0 p-0.5"
+                    title="Remove document"
+                  >
+                    <FontAwesomeIcon icon={faTrash} className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

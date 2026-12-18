@@ -10,9 +10,9 @@ services:
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:3002"
+      - "--entrypoints.web.address=:3000"
     ports:
-      - "3082:3002"
+      - "3082:3000"
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
 
@@ -32,4 +32,4 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.frontend.rule=Host(`localhost`)"
       - "traefik.http.routers.frontend.entrypoints=web"
-      - "traefik.http.services.frontend.loadbalancer.server.port=3002" # Internal dev server port
+      - "traefik.http.services.frontend.loadbalancer.server.port=3000" # Internal dev server port

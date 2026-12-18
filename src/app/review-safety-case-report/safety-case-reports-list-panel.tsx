@@ -6,6 +6,7 @@ import {
   FileText,
   RefreshCw,
   User,
+  UserCheck,
   AlertCircle,
   PanelRightClose,
 } from "lucide-react";
@@ -98,6 +99,22 @@ export function SafetyCaseReportsListPanel({
           safetyCaseReports.map((report) => {
             const isSelected = selectedReport?.id === report.id;
             const statusCode = report.status_code || (report as any).status;
+            const reporter =
+              (report as any).reporter_email ||
+              (report as any).reporter_name ||
+              (report as any).reporter?.email ||
+              (report as any).reporter?.name ||
+              (typeof (report as any).reporter === "string" ? (report as any).reporter : "") ||
+              (report as any).created_by_name ||
+              (report as any).created_by_email;
+
+            const reviewer =
+              report.reviewer_email ||
+              (report as any).reviewer_name ||
+              (report as any).reviewer?.email ||
+              (report as any).reviewer?.name ||
+              (typeof (report as any).reviewer === "string" ? (report as any).reviewer : "");
+
             return (
               <button
                 key={report.id}
@@ -133,10 +150,24 @@ export function SafetyCaseReportsListPanel({
                   )}
                 </div>
 
-                {report.reviewer_email && (
-                  <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
-                    <User className="size-3 shrink-0" />
-                    <span className="truncate">{report.reviewer_email}</span>
+                {(reporter || reviewer) && (
+                  <div className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                    {reporter && (
+                      <div className="truncate flex items-center gap-1" title={`Reporter: ${reporter}`}>
+                        <User className="size-3 shrink-0" />
+                        <span className="truncate">
+                          <span className="font-medium text-foreground/80">Reporter:</span> {reporter}
+                        </span>
+                      </div>
+                    )}
+                    {reviewer && (
+                      <div className="truncate flex items-center gap-1" title={`Reviewer: ${reviewer}`}>
+                        <UserCheck className="size-3 shrink-0" />
+                        <span className="truncate">
+                          <span className="font-medium text-foreground/80">Reviewer:</span> {reviewer}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 

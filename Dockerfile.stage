@@ -48,5 +48,5 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 USER nextjs
 
-EXPOSE 3002
-CMD ["env", "HOSTNAME=0.0.0.0", "PORT=3002", "node", "server.js"]
+EXPOSE 3000
+CMD ["env", "HOSTNAME=0.0.0.0", "PORT=3000", "node", "server.js"]
