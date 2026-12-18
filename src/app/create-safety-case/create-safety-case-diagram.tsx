@@ -31,7 +31,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faTrash, faPaperclip } from "@fortawesome/free-solid-svg-icons";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { nodeTypes } from "@/src/app/controls/diagram/gsn-node-control";
@@ -43,6 +43,8 @@ import { useUserSettingContext } from "@/src/components/context/user-setting-con
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
+import { SafetyCaseAttachmentModel } from "@/src/types/safety-case-attachment-model";
+import { getSafetyCaseAttachments } from "@/src/services/safety-case-attachment-service";
 import {
   getSafetyCaseLayouts,
   getSafetyCaseLayoutByUserId,
@@ -295,6 +297,7 @@ function DecoratedGsnNode(props: any) {
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
   const isVerified = Boolean(data?.isVerified);
   const isDimmed = Boolean(data?.isDimmed);
+  const attachmentCount = Number(data?.attachmentCount || 0);
 
   const typeLower = (data?.type || "").toLowerCase();
   const isClaim = typeLower === "claim";
@@ -397,6 +400,22 @@ function DecoratedGsnNode(props: any) {
             />
             {statusConfig.label}
           </span>
+        </div>
+      )}
+
+      {/* Support Documents / Attachments Badge */}
+      {attachmentCount > 0 && (
+        <div
+          className={`absolute -bottom-2 left-1.5 z-20 flex items-center gap-1 bg-card/95 text-foreground border border-border px-1.5 py-0.2 rounded-full shadow-xs text-[9px] font-semibold pointer-events-none select-none ${
+            data?.isDimmed ? "opacity-30" : "opacity-100"
+          }`}
+          title={`${attachmentCount} support document${attachmentCount > 1 ? "s" : ""}`}
+        >
+          <FontAwesomeIcon
+            icon={faPaperclip}
+            className="h-2.5 w-2.5 text-primary"
+          />
+          <span>{attachmentCount}</span>
         </div>
       )}
 
@@ -801,6 +820,7 @@ export function layoutSafetyCases(
   blockedStatusIds: Set<number> = new Set(),
   verifiedStatusIds: Set<number> = new Set(),
   statuses: SafetyCaseStatusModel[] = [],
+  attachmentsByCaseId: Map<number, SafetyCaseAttachmentModel[]> = new Map(),
 ): {
   flowNodes: Node[];
   flowEdges: Edge[];
@@ -1276,6 +1296,12 @@ export function layoutSafetyCases(
       node.status_code ||
       (node as any).status_name;
 
+    const nodeAttachments =
+      attachmentsByCaseId.get(node.id) ||
+      (node as any).attachments ||
+      (node as any).safetyCaseAttachments ||
+      [];
+
     return {
       id: String(node.id),
       type: "gsnNode",
@@ -1295,6 +1321,8 @@ export function layoutSafetyCases(
         isReadyForVerification,
         isVerified,
         status: resolvedStatus,
+        attachments: nodeAttachments,
+        attachmentCount: nodeAttachments.length,
       },
     };
   });
@@ -1491,6 +1519,9 @@ export const CreateSafetyCaseDiagram = forwardRef<
   const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>(
     safetyCaseStatuses || [],
   );
+  const [attachmentsMap, setAttachmentsMap] = useState<
+    Map<number, SafetyCaseAttachmentModel[]>
+  >(new Map());
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [savedPositions, setSavedPositions] = useState<Record<
@@ -1606,6 +1637,61 @@ export const CreateSafetyCaseDiagram = forwardRef<
       isMounted = false;
     };
   }, [safetyCaseStatuses]);
+
+  // Fetch attachments by safety case ID for all nodes in the diagram
+  useEffect(() => {
+    if (!safetyCases || safetyCases.length === 0 || !projectId) {
+      setAttachmentsMap(new Map());
+      return;
+    }
+
+    let isMounted = true;
+
+    const fetchAttachments = async () => {
+      const initialMap = new Map<number, SafetyCaseAttachmentModel[]>();
+
+      safetyCases.forEach((sc) => {
+        const existing =
+          (sc as any).attachments ||
+          (sc as any).support_documents ||
+          (sc as any).safetyCaseAttachments ||
+          (sc as any).safety_case_attachments;
+        if (Array.isArray(existing) && existing.length > 0) {
+          initialMap.set(sc.id, existing);
+        }
+      });
+
+      if (initialMap.size > 0 && isMounted) {
+        setAttachmentsMap(new Map(initialMap));
+      }
+
+      try {
+        const results = await Promise.allSettled(
+          safetyCases.map((sc) => getSafetyCaseAttachments(projectId, sc.id)),
+        );
+
+        if (!isMounted) return;
+
+        const updatedMap = new Map(initialMap);
+        results.forEach((res, idx) => {
+          if (res.status === "fulfilled" && res.value?.safetyCaseAttachments) {
+            const scId = safetyCases[idx].id;
+            updatedMap.set(scId, res.value.safetyCaseAttachments);
+          }
+        });
+
+        setAttachmentsMap(updatedMap);
+      } catch (err) {
+        console.error("Failed to load attachments by safety case:", err);
+      }
+    };
+
+    fetchAttachments();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [safetyCases, projectId]);
 
   const {
     readyForVerificationStatusIds,
@@ -1860,6 +1946,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
       blockedStatusIds,
       verifiedStatusIds,
       safetyCaseStatuses,
+      attachmentsMap,
     );
     setNodes(flowNodes);
     setEdges(flowEdges);
@@ -1877,6 +1964,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     blockedStatusIds,
     verifiedStatusIds,
     safetyCaseStatuses,
+    attachmentsMap,
     setNodes,
     setEdges,
   ]);
@@ -2248,6 +2336,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
         blockedStatusIds,
         verifiedStatusIds,
         safetyCaseStatuses,
+        attachmentsMap,
       );
       setNodes(flowNodes);
       setEdges(flowEdges);
@@ -2266,6 +2355,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     blockedStatusIds,
     verifiedStatusIds,
     safetyCaseStatuses,
+    attachmentsMap,
     setNodes,
     setEdges,
   ]);
@@ -2565,11 +2655,15 @@ export const CreateSafetyCaseDiagram = forwardRef<
         setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
         const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
         if (matched && onNodeClick) {
-          onNodeClick(matched);
+          const nodeAttachments = attachmentsMap.get(matched.id);
+          const nodeWithAttachments = nodeAttachments
+            ? ({ ...matched, attachments: nodeAttachments, safetyCaseAttachments: nodeAttachments } as SafetyCaseModel)
+            : matched;
+          onNodeClick(nodeWithAttachments);
         }
       }
     },
-    [safetyCases, onNodeClick],
+    [safetyCases, onNodeClick, attachmentsMap],
   );
 
   const handleNodeContextMenu = useCallback(
@@ -2578,10 +2672,14 @@ export const CreateSafetyCaseDiagram = forwardRef<
       setSelectedNodeId(flowNode.id);
       const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
       if (matched && onNodeContextMenu) {
-        onNodeContextMenu(matched, event);
+        const nodeAttachments = attachmentsMap.get(matched.id);
+        const nodeWithAttachments = nodeAttachments
+          ? ({ ...matched, attachments: nodeAttachments, safetyCaseAttachments: nodeAttachments } as SafetyCaseModel)
+          : matched;
+        onNodeContextMenu(nodeWithAttachments, event);
       }
     },
-    [safetyCases, onNodeContextMenu],
+    [safetyCases, onNodeContextMenu, attachmentsMap],
   );
 
   const handlePaneClick = useCallback(() => {

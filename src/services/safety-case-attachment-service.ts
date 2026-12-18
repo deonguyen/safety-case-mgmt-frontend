@@ -37,10 +37,11 @@ async function getAuthHeaders(): Promise<{
 }
 
 /**
- * Fetches safety case attachments, optionally filtered by safety case ID.
+ * Fetches safety case attachments filtered by safety case ID and project ID.
  */
 export async function getSafetyCaseAttachments(
-  safetyCaseId?: number,
+  safetyCaseId: number,
+  projectId: number,
   page?: number,
   pageSize?: number,
 ): Promise<{
@@ -54,11 +55,14 @@ export async function getSafetyCaseAttachments(
     return { error: authHeader.error, status: authHeader.status };
   }
 
+  if (!safetyCaseId || !projectId) {
+    return { error: "Safety Case ID and Project ID are required.", status: 400 };
+  }
+
   try {
     const params = new URLSearchParams();
-    if (safetyCaseId !== undefined && safetyCaseId !== null) {
-      params.append("safety_case_id", String(safetyCaseId));
-    }
+    params.append("project_id", String(projectId));
+    params.append("safety_case_id", String(safetyCaseId));
     if (page) params.append("page", page.toString());
     if (pageSize) params.append("page_size", pageSize.toString());
 
@@ -142,6 +146,7 @@ export async function getSafetyCaseAttachmentById(id: number): Promise<{
  */
 export async function createSafetyCaseAttachment(
   payload: Partial<SafetyCaseAttachmentModel> & {
+    project_id: number;
     safety_case_id: number;
     link: string;
   },

@@ -100,7 +100,7 @@ export function SafetyCaseDetailsPanel({
   }, [node]);
 
   useEffect(() => {
-    if (!node?.id) {
+    if (!node?.id || !projectId) {
       setAttachments([]);
       setNewAttachmentLink("");
       setIsLoadingAttachments(false);
@@ -123,7 +123,7 @@ export function SafetyCaseDetailsPanel({
     let isMounted = true;
     setIsLoadingAttachments(true);
 
-    getSafetyCaseAttachments(node.id)
+    getSafetyCaseAttachments(node.id, projectId)
       .then((res: any) => {
         if (!isMounted) return;
         const fetched =
@@ -144,7 +144,7 @@ export function SafetyCaseDetailsPanel({
     return () => {
       isMounted = false;
     };
-  }, [node?.id]);
+  }, [node?.id, projectId]);
 
   // Fetch lookup data if not provided via props
   useEffect(() => {
@@ -209,6 +209,7 @@ export function SafetyCaseDetailsPanel({
     setIsSubmittingAttachment(true);
     try {
       const res = await createSafetyCaseAttachment({
+        project_id: projectId,
         safety_case_id: node.id,
         link: trimmed,
       });
