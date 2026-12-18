@@ -169,6 +169,17 @@ export default function HomeClientPage() {
     setContextMenu(null);
   };
 
+  const handleContextAddClaimArgumentEvidence = (
+    node: SafetyCaseModel,
+    type: string,
+  ) => {
+    setSelectedDetailNode(null);
+    setSelectedParentId(node.id);
+    setSelectedInitialType(type);
+    setIsAddFormOpen(true);
+    setContextMenu(null);
+  };
+
   const handleSaveEditNode = () => {
     if (!editingNode) return;
     setSafetyCases((prev) => {
@@ -395,6 +406,7 @@ export default function HomeClientPage() {
           onClose={() => setContextMenu(null)}
           onAddInContextOf={handleContextAddInContextOf}
           onAddSupportedBy={handleContextAddSupportedBy}
+          onAddClaimArgumentEvidence={handleContextAddClaimArgumentEvidence}
           onDelete={handleContextDeleteNode}
         />
       )}

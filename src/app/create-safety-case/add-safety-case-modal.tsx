@@ -42,25 +42,29 @@ function findMatchingElementTypeId(
     if (target.includes("goal")) {
       return t.includes("goal") || name.includes("goal");
     }
-    if (target.includes("strat")) {
-      return t.includes("strat") || name.includes("strat");
+    if (target.includes("strategy")) {
+      return t.includes("strategy") || name.includes("strategy");
     }
-    if (target.includes("solut") || target.includes("evid")) {
-      return (
-        t.includes("solut") ||
-        t.includes("evid") ||
-        name.includes("solut") ||
-        name.includes("evid")
-      );
+    if (target.includes("solution")) {
+      return t.includes("solution") || name.includes("solution");
     }
-    if (target.includes("assump")) {
-      return t.includes("assump") || name.includes("assump");
+    if (target.includes("claim")) {
+      return t.includes("claim") || name.includes("claim");
     }
-    if (target.includes("justif")) {
-      return t.includes("justif") || name.includes("justif");
+    if (target.includes("argument")) {
+      return t.includes("argument") || name.includes("argument");
     }
-    if (target.includes("cont")) {
-      return t.includes("cont") || name.includes("cont");
+    if (target.includes("evidence")) {
+      return t.includes("evidence") || name.includes("evidence");
+    }
+    if (target.includes("assumption")) {
+      return t.includes("assumption") || name.includes("assumption");
+    }
+    if (target.includes("justification")) {
+      return t.includes("justification") || name.includes("justification");
+    }
+    if (target.includes("context")) {
+      return t.includes("context") || name.includes("context");
     }
     return t === target || name === target;
   });
@@ -75,7 +79,6 @@ function findMatchingElementTypeId(
     );
     if (fallback) return fallback.id;
   }
-
   return undefined;
 }
 
@@ -141,7 +144,9 @@ export function AddSafetyCaseModal({
       setSafetyCaseName("G0");
       setSelectedParentSafetyCase(null);
       if (safetyCaseTypes.length > 0) {
-        const defaultTopLevel = safetyCaseLevels.find((lvl) => lvl.code?.trim().toUpperCase() === "0")?.id;
+        const defaultTopLevel = safetyCaseLevels.find(
+          (lvl) => lvl.code?.trim().toUpperCase() === "0",
+        )?.id;
         setSelectedSafetyCaseLevel(defaultTopLevel ?? null);
       }
     } else {
@@ -255,11 +260,12 @@ export function AddSafetyCaseModal({
 
   const isAddSupportedBy = useMemo(() => {
     const target = (initialType || "").toLowerCase();
-    return (
-      target === "goal" ||
-      target === "strategy" ||
-      target === "solution"
-    );
+    return target === "goal" || target === "strategy" || target === "solution";
+  }, [initialType]);
+
+  const isAddClaimArgumentEvidence = useMemo(() => {
+    const target = (initialType || "").toLowerCase();
+    return target === "claim" || target === "argument" || target === "evidence";
   }, [initialType]);
 
   const isAddInContextOf = useMemo(() => {
@@ -330,7 +336,9 @@ export function AddSafetyCaseModal({
 
     if (!trimmedId) {
       setFormError(
-        "Safety Case Identifier (ID) is required (e.g. G1_2, Sn1_2).",
+        isAddClaimArgumentEvidence
+          ? "Safety Case Identifier (ID) is required (e.g. C1_1, A1_1, E1_1)."
+          : "Safety Case Identifier (ID) is required (e.g. G1_2, Sn1_2).",
       );
       return;
     }
@@ -365,7 +373,9 @@ export function AddSafetyCaseModal({
       (effectiveProjectId ? Number(effectiveProjectId) : undefined);
 
     if (!targetProjectId) {
-      setFormError("Project ID is required. Please select a project before creating a safety case.");
+      setFormError(
+        "Project ID is required. Please select a project before creating a safety case.",
+      );
       return;
     }
 
@@ -431,7 +441,9 @@ export function AddSafetyCaseModal({
             className="h-3.5 w-3.5 text-primary shrink-0"
           />
           <h3 className="font-semibold text-xs truncate">
-            Add New Safety Case
+            {isAddClaimArgumentEvidence
+              ? `Add New ${initialType ? initialType.charAt(0).toUpperCase() + initialType.slice(1) : "Element"}`
+              : "Add New Safety Case"}
           </h3>
         </div>
         <Button
@@ -480,7 +492,10 @@ export function AddSafetyCaseModal({
             <span className="text-destructive">*</span>
           </label>
           <Select
-            disabled={isAddInContextOf || (!initialParentId && hasTopGoal && isContextual)}
+            disabled={
+              isAddInContextOf ||
+              (!initialParentId && hasTopGoal && isContextual)
+            }
             value={selectedSafetyCaseLevel?.toString()}
             onValueChange={(value: string) => {
               setSelectedSafetyCaseLevel(Number(value));
@@ -540,7 +555,15 @@ export function AddSafetyCaseModal({
             <span className="text-destructive">*</span>
           </label>
           <Input
-            placeholder="e.g. G1_2, Sn2_1"
+            placeholder={
+              initialType === "claim"
+                ? "e.g. C1_1, C1_2"
+                : initialType === "argument"
+                  ? "e.g. A1_1, A1_2"
+                  : initialType === "evidence"
+                    ? "e.g. E1_1, Sn1_1"
+                    : "e.g. G1_2, Sn2_1"
+            }
             value={safetyCaseCode}
             onChange={(e) => {
               setSafetyCaseCode(e.target.value);
@@ -554,7 +577,15 @@ export function AddSafetyCaseModal({
             Title <span className="text-destructive">*</span>
           </label>
           <Input
-            placeholder="e.g. G1.2: Safety Metric Assurance"
+            placeholder={
+              initialType === "claim"
+                ? "e.g. C1.1: System Integrity Claim"
+                : initialType === "argument"
+                  ? "e.g. A1.1: Argument by Hazard Mitigation"
+                  : initialType === "evidence"
+                    ? "e.g. E1.1: Verification Test Results"
+                    : "e.g. G1.2: Safety Metric Assurance"
+            }
             value={safetyCaseName}
             onChange={(e) => {
               setSafetyCaseName(e.target.value);
@@ -568,7 +599,11 @@ export function AddSafetyCaseModal({
             Statement <span className="text-destructive">*</span>
           </label>
           <Input
-            placeholder="Brief explanation of the goal or evidence"
+            placeholder={
+              isAddClaimArgumentEvidence
+                ? "Brief explanation of the claim, argument, or evidence"
+                : "Brief explanation of the goal or evidence"
+            }
             value={safetyCaseDescription}
             onChange={(e) => {
               setSafetyCaseDescription(e.target.value);
