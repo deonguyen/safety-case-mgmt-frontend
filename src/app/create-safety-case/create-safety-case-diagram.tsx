@@ -56,7 +56,10 @@ import { resolveStatusConfig } from "@/src/app/controls/safety-case-diagram-cont
 function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
   if (typeLower.includes("strat")) return "parallelogram";
-  if (typeLower.includes("evid")) return "circle";
+  if (typeLower.includes("solu")) return "circle";
+  if (typeLower.includes("claim")) return "oval";
+  if (typeLower.includes("arg")) return "rounded-rectangle";
+  if (typeLower.includes("evid")) return "rectangle";
   if (typeLower.includes("assump") || typeLower.includes("justif"))
     return "oval";
   if (typeLower.includes("cont")) return "rounded-rectangle";
@@ -293,6 +296,13 @@ function DecoratedGsnNode(props: any) {
   const isVerified = Boolean(data?.isVerified);
   const isDimmed = Boolean(data?.isDimmed);
 
+  const typeLower = (data?.type || "").toLowerCase();
+  const isClaim = typeLower === "claim";
+  const isArgument = typeLower === "argument";
+  const isEvidence = typeLower === "evidence";
+  const isAssumption = typeLower === "assumption";
+  const isJustification = typeLower === "justification";
+
   const statusConfig = resolveStatusConfig({
     status: data?.status,
     isDefeated,
@@ -313,7 +323,62 @@ function DecoratedGsnNode(props: any) {
           : ""
       }`}
     >
-      <OriginalGsnNode {...props} />
+      <div
+        className={`w-full h-full ${
+          isClaim
+            ? "[&_[data-shape]]:!border-sky-500 [&_[data-shape]]:!bg-sky-500/10 dark:[&_[data-shape]]:!bg-sky-950/30 [&>div]:!border-sky-500 [&>div]:!bg-sky-500/10 dark:[&>div]:!bg-sky-950/30"
+            : isArgument
+              ? "[&_[data-shape]]:!border-emerald-500 [&_[data-shape]]:!bg-emerald-500/10 dark:[&_[data-shape]]:!bg-emerald-950/30 [&>div]:!border-emerald-500 [&>div]:!bg-emerald-500/10 dark:[&>div]:!bg-emerald-950/30"
+              : isEvidence
+                ? "[&_[data-shape]]:!border-pink-500 [&_[data-shape]]:!bg-pink-500/10 dark:[&_[data-shape]]:!bg-pink-950/30 [&>div]:!border-pink-500 [&>div]:!bg-pink-500/10 dark:[&>div]:!bg-pink-950/30"
+                : ""
+        }`}
+      >
+        <OriginalGsnNode {...props} />
+      </div>
+
+      {/* Assumption: Oval with an 'A' at bottom right */}
+      {isAssumption && (
+        <div
+          className="absolute -bottom-2 -right-1.5 z-20 w-4 h-4 rounded-full bg-indigo-600 text-white font-black text-[10px] flex items-center justify-center shadow-xs border border-background pointer-events-none select-none"
+          title="Assumption (A)"
+        >
+          A
+        </div>
+      )}
+
+      {/* Justification: Oval with a 'J' at bottom right */}
+      {isJustification && (
+        <div
+          className="absolute -bottom-2 -right-1.5 z-20 w-4 h-4 rounded-full bg-sky-600 text-white font-black text-[10px] flex items-center justify-center shadow-xs border border-background pointer-events-none select-none"
+          title="Justification (J)"
+        >
+          J
+        </div>
+      )}
+
+      {/* CAE Type Badges */}
+      {isClaim && (
+        <div className="absolute -top-2.5 left-1 z-30 pointer-events-none select-none">
+          <span className="bg-sky-500 text-white text-[8px] font-bold px-1.5 py-0.2 rounded-full uppercase tracking-wider shadow-xs">
+            Claim
+          </span>
+        </div>
+      )}
+      {isArgument && (
+        <div className="absolute -top-2.5 left-1 z-30 pointer-events-none select-none">
+          <span className="bg-emerald-600 text-white text-[8px] font-bold px-1.5 py-0.2 rounded-xs uppercase tracking-wider shadow-xs">
+            Argument
+          </span>
+        </div>
+      )}
+      {isEvidence && (
+        <div className="absolute -top-2.5 left-1 z-30 pointer-events-none select-none">
+          <span className="bg-pink-600 text-white text-[8px] font-bold px-1.5 py-0.2 rounded-none uppercase tracking-wider shadow-xs">
+            Evidence
+          </span>
+        </div>
+      )}
 
       {/* Status Highlight Badge without border box */}
       {statusConfig && (
@@ -581,6 +646,19 @@ function resolveGsnElement(
   node: SafetyCaseModel,
   elements: GsnElementModel[] = [],
 ): { type: string; shape: string; typeName: string } {
+  if (node.cae_type) {
+    const caeLower = node.cae_type.toLowerCase();
+    if (caeLower === "claim") {
+      return { type: "claim", shape: "oval", typeName: "Claim" };
+    }
+    if (caeLower === "argument") {
+      return { type: "argument", shape: "rounded-rectangle", typeName: "Argument" };
+    }
+    if (caeLower === "evidence") {
+      return { type: "evidence", shape: "rectangle", typeName: "Evidence" };
+    }
+  }
+
   if (node.type_id !== null && node.type_id !== undefined) {
     const matched = elements.find(
       (el) => el.id === node.type_id || String(el.id) === String(node.type_id),
@@ -589,6 +667,9 @@ function resolveGsnElement(
       const typeLower = (matched.type || "").toLowerCase();
       let resolvedType = "goal";
       if (typeLower.includes("strat")) resolvedType = "strategy";
+      else if (typeLower.includes("claim")) resolvedType = "claim";
+      else if (typeLower.includes("arg")) resolvedType = "argument";
+      else if (typeLower.includes("solu")) resolvedType = "solution";
       else if (typeLower.includes("evid")) resolvedType = "evidence";
       else if (typeLower.includes("assump")) resolvedType = "assumption";
       else if (typeLower.includes("justif")) resolvedType = "justification";
@@ -606,15 +687,22 @@ function resolveGsnElement(
   }
 
   const codeUpper = (node.code || "").trim().toUpperCase();
+  const textLower = `${node.name || ""} ${node.statement || ""}`.toLowerCase();
   let fallbackType = "goal";
-  if (codeUpper.startsWith("C")) {
+  if (codeUpper.startsWith("SN")) {
+    fallbackType = "solution";
+  } else if (codeUpper.startsWith("E")) {
+    fallbackType = "evidence";
+  } else if (codeUpper.startsWith("A") && textLower.includes("argument")) {
+    fallbackType = "argument";
+  } else if (codeUpper.startsWith("C") && textLower.includes("claim")) {
+    fallbackType = "claim";
+  } else if (codeUpper.startsWith("C")) {
     fallbackType = "context";
   } else if (codeUpper.startsWith("A")) {
     fallbackType = "assumption";
   } else if (codeUpper.startsWith("J")) {
     fallbackType = "justification";
-  } else if (codeUpper.startsWith("SN") || codeUpper.startsWith("E")) {
-    fallbackType = "evidence";
   } else if (codeUpper.startsWith("S")) {
     fallbackType = "strategy";
   }
@@ -2564,45 +2652,75 @@ export const CreateSafetyCaseDiagram = forwardRef<
         {elements.length > 0 ? (
           elements.map((el) => {
             const typeLower = el.type.toLowerCase();
+            const isAssump = typeLower.includes("assump");
+            const isJustif = typeLower.includes("justif");
             const badgeClass = typeLower.includes("goal")
-              ? "bg-sky-500 rounded-xs"
+              ? "bg-sky-500 rounded-none"
               : typeLower.includes("strat")
                 ? "bg-amber-500 skew-x-[-8deg] rounded-xs"
-                : typeLower.includes("evid")
+                : typeLower.includes("solu")
                   ? "bg-emerald-500 rounded-full"
-                  : "bg-slate-400 rounded-full";
+                  : typeLower.includes("claim")
+                    ? "bg-sky-500 rounded-full"
+                    : typeLower.includes("arg")
+                      ? "bg-emerald-500 rounded-xs"
+                      : typeLower.includes("evid")
+                        ? "bg-pink-500 rounded-none"
+                    : isAssump
+                      ? "bg-indigo-500 rounded-full"
+                      : isJustif
+                        ? "bg-sky-600 rounded-full"
+                        : "bg-slate-400 rounded-xs";
             return (
               <span key={el.id} className="flex items-center gap-1.5">
-                <span className={`w-2.5 h-2.5 inline-block ${badgeClass}`} />
+                {isAssump ? (
+                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-flex items-center justify-center text-[7px] text-white font-bold">A</span>
+                ) : isJustif ? (
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-flex items-center justify-center text-[7px] text-white font-bold">J</span>
+                ) : (
+                  <span className={`w-2.5 h-2.5 inline-block ${badgeClass}`} />
+                )}
                 {el.type} {el.shape ? `(${el.shape})` : ""}
               </span>
             );
           })
         ) : (
           <>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5" title="Goal: Rectangle">
               <span className="w-2.5 h-2.5 rounded-none bg-sky-500 inline-block" />{" "}
               Goal
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5" title="Strategy: Parallelogram">
               <span className="w-2.5 h-2.5 rounded-none bg-amber-500 skew-x-[-8deg] inline-block" />{" "}
               Strategy
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5" title="Solution: Circle">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />{" "}
-              Evidence
+              Solution
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5" title="Context: Rounded Rectangle">
               <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />{" "}
               Context
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" />{" "}
+            <span className="flex items-center gap-1.5" title="Assumption: Oval with an A at the bottom right">
+              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-flex items-center justify-center text-[7px] text-white font-bold">A</span>{" "}
               Assumption
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" />{" "}
+            <span className="flex items-center gap-1.5" title="Justification: Oval with a J at the bottom right">
+              <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-flex items-center justify-center text-[7px] text-white font-bold">J</span>{" "}
               Justification
+            </span>
+            <span className="flex items-center gap-1.5" title="Claim: Blue Oval / Circle">
+              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />{" "}
+              Claim
+            </span>
+            <span className="flex items-center gap-1.5" title="Argument: Green Rounded Rectangle">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />{" "}
+              Argument
+            </span>
+            <span className="flex items-center gap-1.5" title="Evidence: Pink Rectangle">
+              <span className="w-2.5 h-2.5 rounded-none bg-pink-500 inline-block" />{" "}
+              Evidence
             </span>
           </>
         )}

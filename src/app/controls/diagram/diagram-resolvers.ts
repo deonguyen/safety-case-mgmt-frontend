@@ -5,7 +5,10 @@ import { StatusConfig } from "./diagram-types";
 export function getDefaultShape(type: string): string {
   const typeLower = type.toLowerCase();
   if (typeLower.includes("strat")) return "parallelogram";
-  if (typeLower.includes("evid")) return "circle";
+  if (typeLower.includes("solu")) return "circle";
+  if (typeLower.includes("claim")) return "oval";
+  if (typeLower.includes("arg")) return "rounded-rectangle";
+  if (typeLower.includes("evid")) return "rectangle";
   if (typeLower.includes("assump") || typeLower.includes("justif")) return "oval";
   if (typeLower.includes("cont")) return "rounded-rectangle";
   return "rectangle";
@@ -299,6 +302,9 @@ export function resolveGsnElement(
       const typeLower = (matched.type || "").toLowerCase();
       let resolvedType = "goal";
       if (typeLower.includes("strat")) resolvedType = "strategy";
+      else if (typeLower.includes("claim")) resolvedType = "claim";
+      else if (typeLower.includes("arg")) resolvedType = "argument";
+      else if (typeLower.includes("solu")) resolvedType = "solution";
       else if (typeLower.includes("evid")) resolvedType = "evidence";
       else if (typeLower.includes("assump")) resolvedType = "assumption";
       else if (typeLower.includes("justif")) resolvedType = "justification";
