@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faXmark, faPlus } from "@fortawesome/free-solid-svg-icons";
+import { faXmark, faPlus, faTrash, faLink } from "@fortawesome/free-solid-svg-icons";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
@@ -20,6 +20,7 @@ import {
   getSafetyCaseLevels,
   getSafetyCases,
 } from "@/src/services/safety-case-service";
+import { createSafetyCaseAttachment } from "@/src/services/safety-case-attachment-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
@@ -128,6 +129,8 @@ export function AddSafetyCaseModal({
   const [safetyCaseName, setSafetyCaseName] = useState<string>("");
   const [safetyCaseDescription, setSafetyCaseDescription] =
     useState<string>("");
+  const [attachmentLinks, setAttachmentLinks] = useState<string[]>([]);
+  const [newAttachmentLink, setNewAttachmentLink] = useState<string>("");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -167,6 +170,8 @@ export function AddSafetyCaseModal({
     }
 
     setSafetyCaseDescription("");
+    setAttachmentLinks([]);
+    setNewAttachmentLink("");
     setFormError("");
 
     async function fetchData() {
@@ -321,6 +326,20 @@ export function AddSafetyCaseModal({
 
   if (!isOpen) return null;
 
+  const handleAddAttachmentLink = () => {
+    const trimmed = newAttachmentLink.trim();
+    if (!trimmed) return;
+    if (attachmentLinks.includes(trimmed)) {
+      return;
+    }
+    setAttachmentLinks((prev) => [...prev, trimmed]);
+    setNewAttachmentLink("");
+  };
+
+  const handleRemoveAttachmentLink = (indexToRemove: number) => {
+    setAttachmentLinks((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
   const handleSubmit = async () => {
     const trimmedId = safetyCaseCode.trim();
     const trimmedTitle = safetyCaseName.trim();
@@ -411,12 +430,24 @@ export function AddSafetyCaseModal({
       }
 
       if (response.safetyCase) {
+        if (attachmentLinks.length > 0) {
+          await Promise.allSettled(
+            attachmentLinks.map((link) =>
+              createSafetyCaseAttachment({
+                safety_case_id: response.safetyCase!.id,
+                link,
+              }),
+            ),
+          );
+        }
         onAdd(response.safetyCase);
       }
 
       setSafetyCaseCode("");
       setSafetyCaseName("");
       setSafetyCaseDescription("");
+      setAttachmentLinks([]);
+      setNewAttachmentLink("");
       setSelectedSafetyCaseType(undefined);
       setSelectedSafetyCaseLevel(null);
       setSelectedParentSafetyCase(undefined);
@@ -598,18 +629,76 @@ export function AddSafetyCaseModal({
           <label className="font-semibold block mb-1">
             Statement <span className="text-destructive">*</span>
           </label>
-          <Input
+          <textarea
+            disabled={isSubmitting}
+            rows={4}
             placeholder={
               isAddClaimArgumentEvidence
-                ? "Brief explanation of the claim, argument, or evidence"
-                : "Brief explanation of the goal or evidence"
+                ? "Brief explanation of the claim, argument, or evidence..."
+                : "Brief explanation of the goal, strategy, or evidence..."
             }
             value={safetyCaseDescription}
             onChange={(e) => {
               setSafetyCaseDescription(e.target.value);
               if (formError) setFormError("");
             }}
+            className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none disabled:cursor-not-allowed disabled:opacity-50"
           />
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">Support Documents</label>
+          <div className="flex gap-1.5 mb-2">
+            <Input
+              disabled={isSubmitting}
+              placeholder="e.g. https://jama.corp.com/... or docs/spec.pdf"
+              value={newAttachmentLink}
+              onChange={(e) => setNewAttachmentLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddAttachmentLink();
+                }
+              }}
+              className="text-xs h-8"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting || !newAttachmentLink.trim()}
+              onClick={handleAddAttachmentLink}
+              className="h-8 text-xs shrink-0 px-2.5"
+            >
+              <FontAwesomeIcon icon={faPlus} className="h-3 w-3 mr-1" />
+              Add
+            </Button>
+          </div>
+
+          {attachmentLinks.length > 0 && (
+            <div className="space-y-1.5 max-h-32 overflow-y-auto rounded-md border p-2 bg-muted/20">
+              {attachmentLinks.map((link, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-2 p-1.5 rounded bg-background border text-xs"
+                >
+                  <span className="flex items-center gap-1.5 truncate text-muted-foreground min-w-0" title={link}>
+                    <FontAwesomeIcon icon={faLink} className="h-3 w-3 shrink-0 text-primary" />
+                    <span className="truncate">{link}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleRemoveAttachmentLink(idx)}
+                    className="text-muted-foreground hover:text-destructive shrink-0 p-0.5"
+                    title="Remove document"
+                  >
+                    <FontAwesomeIcon icon={faTrash} className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

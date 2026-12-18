@@ -15,14 +15,23 @@ import {
   faXmark,
   faTrash,
   faPen,
+  faPlus,
+  faLink,
+  faExternalLinkAlt,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
 import { SafetyCaseStatusModel } from "@/src/types/safety-case-status-model";
 import { GsnElementModel } from "@/src/types/gsn-element-model";
+import { SafetyCaseAttachmentModel } from "@/src/types/safety-case-attachment-model";
 import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { getGsnElements } from "@/src/services/gsn-service";
+import {
+  getSafetyCaseAttachments,
+  createSafetyCaseAttachment,
+  deleteSafetyCaseAttachment,
+} from "@/src/services/safety-case-attachment-service";
 
 export interface SafetyCaseDetailsPanelProps {
   node: SafetyCaseModel;
@@ -66,6 +75,9 @@ export function SafetyCaseDetailsPanel({
       ? Number(node.parent_id)
       : null,
   );
+  const [attachments, setAttachments] = useState<SafetyCaseAttachmentModel[]>([]);
+  const [newAttachmentLink, setNewAttachmentLink] = useState("");
+  const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
 
   // Fallback options state
   const [internalLevels, setInternalLevels] = useState<SafetyCaseLevelModel[]>(safetyCaseLevels);
@@ -84,6 +96,27 @@ export function SafetyCaseDetailsPanel({
     setFormError("");
     setSuccessMsg("");
   }, [node]);
+
+  useEffect(() => {
+    if (!node?.id) {
+      setAttachments([]);
+      setNewAttachmentLink("");
+      return;
+    }
+
+    let isMounted = true;
+    getSafetyCaseAttachments(node.id)
+      .then((res) => {
+        if (isMounted && res?.safetyCaseAttachments) {
+          setAttachments(res.safetyCaseAttachments);
+        }
+      })
+      .catch((err) => console.error("Failed to load attachments:", err));
+
+    return () => {
+      isMounted = false;
+    };
+  }, [node?.id]);
 
   // Fetch lookup data if not provided via props
   useEffect(() => {
@@ -137,7 +170,38 @@ export function SafetyCaseDetailsPanel({
     setLevelId(node.level_id);
     setStatusId(node.status_id);
     setParentId(node.parent_id !== null ? Number(node.parent_id) : null,);
+    setNewAttachmentLink("");
     setFormError("");
+  };
+
+  const handleAddAttachment = async () => {
+    const trimmed = newAttachmentLink.trim();
+    if (!trimmed || !node?.id || isSubmittingAttachment) return;
+
+    setIsSubmittingAttachment(true);
+    try {
+      const res = await createSafetyCaseAttachment({
+        safety_case_id: node.id,
+        link: trimmed,
+      });
+      if (res.success && res.safetyCaseAttachment) {
+        setAttachments((prev) => [...prev, res.safetyCaseAttachment!]);
+        setNewAttachmentLink("");
+      }
+    } catch (err) {
+      console.error("Failed to add attachment:", err);
+    } finally {
+      setIsSubmittingAttachment(false);
+    }
+  };
+
+  const handleDeleteAttachment = async (attachmentId: number) => {
+    try {
+      await deleteSafetyCaseAttachment(attachmentId);
+      setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+    } catch (err) {
+      console.error("Failed to delete attachment:", err);
+    }
   };
 
   const handleSave = async () => {
@@ -389,6 +453,75 @@ export function SafetyCaseDetailsPanel({
             }}
             className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 leading-relaxed resize-none disabled:cursor-not-allowed disabled:opacity-50"
           />
+        </div>
+
+        <div>
+          <label className="font-semibold block mb-1">Support Documents</label>
+          <div className="flex gap-1.5 mb-2">
+            <Input
+              disabled={isSubmitting || isSubmittingAttachment}
+              placeholder="e.g. https://... or docs/spec.pdf"
+              value={newAttachmentLink}
+              onChange={(e) => setNewAttachmentLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddAttachment();
+                }
+              }}
+              className="text-xs h-8"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                isSubmitting ||
+                isSubmittingAttachment ||
+                !newAttachmentLink.trim()
+              }
+              onClick={handleAddAttachment}
+              className="h-8 text-xs shrink-0 px-2.5"
+            >
+              <FontAwesomeIcon icon={faPlus} className="h-3 w-3 mr-1" />
+              {isSubmittingAttachment ? "Adding..." : "Add"}
+            </Button>
+          </div>
+
+          {attachments.length > 0 ? (
+            <div className="space-y-1.5 max-h-32 overflow-y-auto rounded-md border p-2 bg-muted/20">
+              {attachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="flex items-center justify-between gap-2 p-1.5 rounded bg-background border text-xs"
+                >
+                  <a
+                    href={att.link.startsWith("http") ? att.link : `https://${att.link}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1.5 truncate text-primary hover:underline min-w-0"
+                    title={att.link}
+                  >
+                    <FontAwesomeIcon icon={faLink} className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{att.link}</span>
+                    <FontAwesomeIcon icon={faExternalLinkAlt} className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAttachment(att.id)}
+                    className="text-muted-foreground hover:text-destructive shrink-0 p-0.5"
+                    title="Delete document"
+                  >
+                    <FontAwesomeIcon icon={faTrash} className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted-foreground italic">
+              No support documents attached yet.
+            </p>
+          )}
         </div>
       </div>
 

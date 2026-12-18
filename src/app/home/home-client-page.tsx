@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
-import { Input } from "@/src/components/ui/input";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
   faDiagramProject,
-  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -26,7 +24,7 @@ import {
   CreateSafetyCaseDiagram,
   CreateSafetyCaseDiagramRef,
 } from "../create-safety-case/create-safety-case-diagram";
-import { SafetyCaseDetailControl } from "@/src/app/controls/safety-case-detail";
+import { SafetyCaseDetailsPanel } from "../create-safety-case/safety-case-details-panel";
 import { CreateSafetyCaseContextMenu } from "../create-safety-case/create-safety-case-context-menu";
 import { SafetyCaseDeleteModal } from "../create-safety-case/safety-case-delete-modal";
 import { SafetyCaseTopGoalWarningModal } from "../create-safety-case/safety-case-top-goal-warning-modal";
@@ -55,10 +53,6 @@ export default function HomeClientPage() {
     y: number;
     node: SafetyCaseModel;
   } | null>(null);
-  const [editingNode, setEditingNode] = useState<SafetyCaseModel | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [editStatus, setEditStatus] = useState<string>("IN PROGRESS");
   const [nodeToDelete, setNodeToDelete] = useState<SafetyCaseModel | null>(
     null,
   );
@@ -178,36 +172,6 @@ export default function HomeClientPage() {
     setSelectedInitialType(type);
     setIsAddFormOpen(true);
     setContextMenu(null);
-  };
-
-  const handleSaveEditNode = () => {
-    if (!editingNode) return;
-    setSafetyCases((prev) => {
-      const updatedList = prev.map((sc) =>
-        sc.id === editingNode.id
-          ? {
-              ...sc,
-              name: editName,
-              statement: editDescription,
-              status: editStatus,
-            }
-          : sc,
-      );
-      return updatedList;
-    });
-    if (selectedDetailNode?.id === editingNode.id) {
-      setSelectedDetailNode((prev) =>
-        prev
-          ? {
-              ...prev,
-              name: editName,
-              statement: editDescription,
-              status: editStatus,
-            }
-          : null,
-      );
-    }
-    setEditingNode(null);
   };
 
   const handleSaveDetailNode = async (updatedNode: SafetyCaseModel) => {
@@ -382,18 +346,17 @@ export default function HomeClientPage() {
         )}
 
         {selectedDetailNode && !isAddFormOpen && (
-          <SafetyCaseDetailControl
+          <SafetyCaseDetailsPanel
             node={selectedDetailNode}
             safetyCases={safetyCases}
             safetyCaseLevels={safetyCaseLevels}
             safetyCaseStatuses={safetyCaseStatuses}
             gsnElements={gsnElements}
-            projectId={projectId}
+            projectId={Number(projectId)}
             showComments={false}
             onClose={handleCancelDetail}
             onDelete={handleContextDeleteNode}
             onSave={handleSaveDetailNode}
-            onNodeUpdate={handleSaveDetailNode}
           />
         )}
       </div>
@@ -409,54 +372,6 @@ export default function HomeClientPage() {
           onAddClaimArgumentEvidence={handleContextAddClaimArgumentEvidence}
           onDelete={handleContextDeleteNode}
         />
-      )}
-
-      {editingNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-card border rounded-lg p-5 shadow-lg space-y-4">
-            <div className="flex items-center justify-between border-b pb-2">
-              <h3 className="font-bold text-sm">
-                Edit Safety Case ({editingNode.code || editingNode.id})
-              </h3>
-              <button
-                onClick={() => setEditingNode(null)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <FontAwesomeIcon icon={faXmark} className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold block mb-1">Title</label>
-                <Input
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  placeholder="Safety Case Title"
-                />
-              </div>
-              <div>
-                <label className="font-semibold block mb-1">Statement</label>
-                <Input
-                  value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
-                  placeholder="Statement / Description"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setEditingNode(null)}
-              >
-                Cancel
-              </Button>
-              <Button size="sm" onClick={handleSaveEditNode}>
-                Save Changes
-              </Button>
-            </div>
-          </div>
-        </div>
       )}
 
       {nodeToDelete && (
