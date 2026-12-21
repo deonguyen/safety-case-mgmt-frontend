@@ -1,7 +1,7 @@
 "use client";
 
-import { MarkerType } from "reactflow";
-import { useEffect, useRef, useState } from "react";
+import { Edge, MarkerType } from "reactflow";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportModel } from "@/src/types/safety-case-report-model";
@@ -94,6 +94,50 @@ function incrementVersion(
   return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
 }
 
+function getSubtreeSafetyCases(
+  rootNode: SafetyCaseModel,
+  allNodes: SafetyCaseModel[],
+  edges?: Edge[] | null,
+): SafetyCaseModel[] {
+  const childrenMap = new Map<string, Set<string>>();
+
+  allNodes.forEach((sc) => {
+    if (sc.parent_id !== null && sc.parent_id !== undefined) {
+      const pId = String(sc.parent_id);
+      const cId = String(sc.id);
+      if (!childrenMap.has(pId)) childrenMap.set(pId, new Set());
+      childrenMap.get(pId)!.add(cId);
+    }
+  });
+
+  if (edges && Array.isArray(edges)) {
+    edges.forEach((edge) => {
+      const src = String(edge.source);
+      const tgt = String(edge.target);
+      if (!childrenMap.has(src)) childrenMap.set(src, new Set());
+      childrenMap.get(src)!.add(tgt);
+    });
+  }
+
+  const descendantIds = new Set<string>([String(rootNode.id)]);
+  const queue = [String(rootNode.id)];
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    const children = childrenMap.get(curr);
+    if (children) {
+      children.forEach((childId) => {
+        if (!descendantIds.has(childId)) {
+          descendantIds.add(childId);
+          queue.push(childId);
+        }
+      });
+    }
+  }
+
+  return allNodes.filter((sc) => descendantIds.has(String(sc.id)));
+}
+
 export default function CreateSafetyCaseReportClientPage() {
   const { projectId, userSetting } = useUserSettingContext();
   const [safetyCases, setSafetyCases] = useState<SafetyCaseModel[]>([]);
@@ -102,6 +146,7 @@ export default function CreateSafetyCaseReportClientPage() {
   const [error, setError] = useState<string | null>(null);
   const [existingReport, setExistingReport] =
     useState<SafetyCaseReportModel | null>(null);
+  const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
   const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
   const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
@@ -132,6 +177,15 @@ export default function CreateSafetyCaseReportClientPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const selectedSubtreeNodes = useMemo(() => {
+    if (!selectedNode) return [];
+    return getSubtreeSafetyCases(
+      selectedNode,
+      safetyCases,
+      diagramRef.current?.getCurrentLayout()?.edges,
+    );
+  }, [selectedNode, safetyCases]);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -139,6 +193,7 @@ export default function CreateSafetyCaseReportClientPage() {
       setSafetyCases([]);
       setAllReports([]);
       setExistingReport(null);
+      setSelectedNode(null);
       setReportTitle("");
       setReportVersion("0.0.1");
       setReviewerEmail("");
@@ -240,7 +295,11 @@ export default function CreateSafetyCaseReportClientPage() {
 
   const handleOpenCreateReport = () => {
     setExistingReport(null);
-    setReportTitle("");
+    setReportTitle(
+      selectedNode
+        ? `Safety Case Review - ${selectedNode.code ? `${selectedNode.code}: ` : ""}${selectedNode.name || "Report"}`
+        : "",
+    );
     const nextVer = getNextVersion(allReports.map((r) => r.version));
     setReportVersion(nextVer);
     setReviewerEmail("");
@@ -317,6 +376,10 @@ export default function CreateSafetyCaseReportClientPage() {
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedNode) {
+      setFormError("Please select a node from the diagram to create a report for its subtree.");
+      return;
+    }
     if (!reportTitle.trim()) {
       setFormError("Title is required.");
       return;
@@ -327,6 +390,18 @@ export default function CreateSafetyCaseReportClientPage() {
     }
     if (!projectId) {
       setFormError("Project ID is required.");
+      return;
+    }
+
+    const currentEdges = diagramRef.current?.getCurrentLayout()?.edges;
+    const targetSafetyCases = getSubtreeSafetyCases(
+      selectedNode,
+      safetyCases,
+      currentEdges,
+    );
+
+    if (targetSafetyCases.length === 0) {
+      setFormError("No elements found for the selected node subtree.");
       return;
     }
 
@@ -406,7 +481,7 @@ export default function CreateSafetyCaseReportClientPage() {
       const matchedExistingMap = new Map<string, SafetyCaseReportNodeModel>();
       const usedExistingIds = new Set<number>();
 
-      safetyCases.forEach((sc) => {
+      targetSafetyCases.forEach((sc) => {
         const match = existingReportNodes.find(
           (rn) =>
             !usedExistingIds.has(rn.id) &&
@@ -444,7 +519,7 @@ export default function CreateSafetyCaseReportClientPage() {
 
       // Build topological depth map to process parents before children
       const scMap = new Map<string, SafetyCaseModel>(
-        safetyCases.map((sc) => [String(sc.id), sc]),
+        targetSafetyCases.map((sc) => [String(sc.id), sc]),
       );
       const getNodeDepth = (
         sc: SafetyCaseModel,
@@ -465,7 +540,7 @@ export default function CreateSafetyCaseReportClientPage() {
 
       const depthBuckets = new Map<number, SafetyCaseModel[]>();
       let maxDepth = 0;
-      safetyCases.forEach((sc) => {
+      targetSafetyCases.forEach((sc) => {
         const depth = getNodeDepth(sc);
         if (depth > maxDepth) maxDepth = depth;
         if (!depthBuckets.has(depth)) {
@@ -485,7 +560,7 @@ export default function CreateSafetyCaseReportClientPage() {
       });
 
       // Synchronize nodes level-by-level so parent_id is always resolved
-      if (safetyCases.length > 0) {
+      if (targetSafetyCases.length > 0) {
         for (let depth = 0; depth <= maxDepth; depth++) {
           const nodesAtDepth = depthBuckets.get(depth) || [];
           if (nodesAtDepth.length === 0) continue;
@@ -579,7 +654,7 @@ export default function CreateSafetyCaseReportClientPage() {
         const currentDiagramLayout = diagramRef.current?.getCurrentLayout();
         const parsedSavedLayout = parseSavedLayout(safetyCaseLayout?.layout);
         const autoLayout = layoutSafetyCases(
-          safetyCases,
+          targetSafetyCases,
           safetyCaseLevels,
           gsnElements,
           parsedSavedLayout?.positions,
@@ -607,7 +682,7 @@ export default function CreateSafetyCaseReportClientPage() {
 
         // Build code-to-reportNodeId mapping for code-based edge references
         const scCodeToReportNodeId = new Map<string, number>();
-        safetyCases.forEach((sc) => {
+        targetSafetyCases.forEach((sc) => {
           const rnId = scIdToReportNodeId.get(sc.id.toString());
           if (rnId && sc.code) {
             scCodeToReportNodeId.set(sc.code.trim().toUpperCase(), rnId);
@@ -637,7 +712,7 @@ export default function CreateSafetyCaseReportClientPage() {
 
         // Map positions to report node IDs (with fallback keys for safety case ID and code)
         const mappedPositions: Record<string, { x: number; y: number }> = {};
-        safetyCases.forEach((sc) => {
+        targetSafetyCases.forEach((sc) => {
           const reportNodeId = scIdToReportNodeId.get(sc.id.toString());
           const pos =
             rawPositions[String(sc.id)] ||
@@ -660,7 +735,7 @@ export default function CreateSafetyCaseReportClientPage() {
 
         const flowNodeMap = new Map(autoLayout.flowNodes.map((fn) => [fn.id, fn]));
 
-        const serializedNodes = safetyCases.map((sc) => {
+        const serializedNodes = targetSafetyCases.map((sc) => {
           const reportNodeId = scIdToReportNodeId.get(String(sc.id));
           const nodeId = reportNodeId ? String(reportNodeId) : String(sc.id);
           const pos =
@@ -691,12 +766,12 @@ export default function CreateSafetyCaseReportClientPage() {
             const sourceReportNodeId = resolveToReportNodeId(edge.source);
             const targetReportNodeId = resolveToReportNodeId(edge.target);
 
-            const newSource = sourceReportNodeId
-              ? String(sourceReportNodeId)
-              : String(edge.source);
-            const newTarget = targetReportNodeId
-              ? String(targetReportNodeId)
-              : String(edge.target);
+            if (!sourceReportNodeId || !targetReportNodeId) {
+              return null;
+            }
+
+            const newSource = String(sourceReportNodeId);
+            const newTarget = String(targetReportNodeId);
 
             const isContext = Boolean(edge.data?.isContext);
             const isDefeated = Boolean(edge.data?.isDefeated);
@@ -757,15 +832,35 @@ export default function CreateSafetyCaseReportClientPage() {
               },
             };
           })
-          .filter((edge) => edge.source && edge.target);
+          .filter((edge): edge is NonNullable<typeof edge> => Boolean(edge && edge.source && edge.target));
+
+        const finalEdges =
+          mappedEdges.length > 0
+            ? mappedEdges
+            : targetSafetyCases
+                .map((sc) => {
+                  const childRelId = scIdToReportNodeId.get(String(sc.id));
+                  if (sc.parent_id == null) return null;
+                  const parentRelId = scIdToReportNodeId.get(String(sc.parent_id));
+                  if (!childRelId || !parentRelId) return null;
+                  return {
+                    id: `e-${parentRelId}-${childRelId}`,
+                    source: String(parentRelId),
+                    target: String(childRelId),
+                    type: "gsnEdge",
+                    style: { stroke: "#0284c7", strokeWidth: 2 },
+                    markerEnd: { type: MarkerType.ArrowClosed, color: "#0284c7", width: 16, height: 16 },
+                  };
+                })
+                .filter(Boolean);
 
         const mappedLayout = {
           ...mappedPositions,
           positions: mappedPositions,
           nodes: mappedPositions,
           serializedNodes,
-          edges: mappedEdges,
-          connectors: mappedEdges,
+          edges: finalEdges,
+          connectors: finalEdges,
         };
 
         const layoutPayload = {
@@ -856,6 +951,10 @@ export default function CreateSafetyCaseReportClientPage() {
               elements={gsnElements}
               statuses={safetyCaseStatuses}
               layout={safetyCaseLayout}
+              onNodeClick={(sc) =>
+                setSelectedNode((prev) => (prev?.id === sc.id ? null : sc))
+              }
+              onPaneClick={() => setSelectedNode(null)}
             />
           )}
         </div>
@@ -898,6 +997,21 @@ export default function CreateSafetyCaseReportClientPage() {
                 {formError && (
                   <div className="p-2 text-xs font-semibold text-destructive bg-destructive/10 rounded">
                     {formError}
+                  </div>
+                )}
+
+                {selectedNode ? (
+                  <div className="p-2 rounded bg-primary/10 border border-primary/20 text-xs text-primary font-medium flex items-center justify-between">
+                    <span className="truncate">
+                      Root: <strong>{selectedNode.code ? `${selectedNode.code}: ` : ""}{selectedNode.name}</strong>
+                    </span>
+                    <span className="text-[10px] text-muted-foreground shrink-0 ml-2">
+                      ({selectedSubtreeNodes.length} node{selectedSubtreeNodes.length !== 1 ? "s" : ""})
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400">
+                    Please select a node from the diagram to include it and all its children in this report.
                   </div>
                 )}
 
