@@ -109,6 +109,8 @@ export interface SafetyCaseDiagramControlProps {
   projectId?: number;
   readOnly?: boolean;
   filterReadyOnly?: boolean;
+  highlightDepth?: number | null;
+  selectedNodeId?: string | number | null;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
   onNodeContextMenu?: (safetyCase: SafetyCaseModel, event: React.MouseEvent) => void;
   onPaneClick?: () => void;
@@ -141,6 +143,8 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       projectId: propProjectId,
       readOnly = false,
       filterReadyOnly = false,
+      highlightDepth,
+      selectedNodeId: propSelectedNodeId,
       onNodeClick,
       onNodeContextMenu,
       onPaneClick,
@@ -164,8 +168,18 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
     const [layoutRecord, setLayoutRecord] = useState<SafetyCaseLayoutModel | null>(null);
     const layoutRecordRef = useRef<SafetyCaseLayoutModel | null>(null);
     const isSavingRef = useRef(false);
-    const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+    const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+      propSelectedNodeId !== undefined && propSelectedNodeId !== null
+        ? String(propSelectedNodeId)
+        : null,
+    );
     const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+    useEffect(() => {
+      if (propSelectedNodeId !== undefined) {
+        setSelectedNodeId(propSelectedNodeId != null ? String(propSelectedNodeId) : null);
+      }
+    }, [propSelectedNodeId]);
 
     const edgeMenuRef = useRef<HTMLDivElement>(null);
     const [edgeMenu, setEdgeMenu] = useState<{
@@ -365,7 +379,11 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       );
       setNodes(flowNodes);
       setEdges(flowEdges);
-      setSelectedNodeId(null);
+      setSelectedNodeId(
+        propSelectedNodeId !== undefined && propSelectedNodeId !== null
+          ? String(propSelectedNodeId)
+          : null,
+      );
     }, [
       normalizedSafetyCases,
       levels,
@@ -378,6 +396,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
       blockedStatusIds,
       verifiedStatusIds,
       statuses,
+      propSelectedNodeId,
       setNodes,
       setEdges,
     ]);
@@ -532,7 +551,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
 
       setEdges((prevEdges) => {
         const { nodeIds: subtreeNodeIds, edgeIds: subtreeEdgeIds } =
-          getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges);
+          getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges, highlightDepth);
 
         setNodes((prevNodes) =>
           prevNodes.map((node) => ({
@@ -555,7 +574,7 @@ export const SafetyCaseDiagramControl = forwardRef<SafetyCaseDiagramControlRef, 
           },
         }));
       });
-    }, [selectedNodeId, setNodes, setEdges]);
+    }, [selectedNodeId, highlightDepth, setNodes, setEdges]);
 
     return (
       <div className="w-full h-full relative">

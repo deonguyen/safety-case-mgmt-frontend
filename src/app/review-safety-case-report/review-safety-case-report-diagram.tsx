@@ -36,6 +36,8 @@ export interface SafetyCaseReportReviewingDiagramProps {
     | Record<string, unknown>
     | string
     | null;
+  highlightDepth?: number | null;
+  selectedNodeId?: string | number | null;
   onNodeClick?: (safetyCase: SafetyCaseModel) => void;
   onPaneClick?: () => void;
 }
@@ -45,6 +47,8 @@ export const ReviewSafetyCaseReportDiagram = ({
   projectId,
   safetyCaseReportNodes,
   safetyCaseReportLayout,
+  highlightDepth,
+  selectedNodeId,
   onNodeClick,
   onPaneClick,
 }: SafetyCaseReportReviewingDiagramProps) => {
@@ -54,6 +58,8 @@ export const ReviewSafetyCaseReportDiagram = ({
       layout={safetyCaseReportLayout}
       projectId={projectId}
       readOnly={true}
+      highlightDepth={highlightDepth}
+      selectedNodeId={selectedNodeId}
       onNodeClick={onNodeClick}
       onPaneClick={onPaneClick}
     />

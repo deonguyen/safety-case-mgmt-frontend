@@ -196,19 +196,28 @@ export function mapPillarColumns(
 export function getSubtreeNodeAndEdgeIds(
   rootId: string,
   edgesList: Edge[],
+  maxDepth?: number | null,
 ): { nodeIds: Set<string>; edgeIds: Set<string> } {
-  const nodeIds = new Set<string>([rootId]);
+  const nodeIds = new Set<string>([String(rootId)]);
   const edgeIds = new Set<string>();
-  const queue = [rootId];
+  const queue: { id: string; depth: number }[] = [{ id: String(rootId), depth: 0 }];
 
   while (queue.length > 0) {
-    const curr = queue.shift()!;
+    const { id: curr, depth } = queue.shift()!;
+    if (
+      maxDepth !== undefined &&
+      maxDepth !== null &&
+      maxDepth >= 0 &&
+      depth >= maxDepth
+    ) {
+      continue;
+    }
     for (const edge of edgesList) {
-      if (edge.source === curr) {
+      if (String(edge.source) === curr) {
         edgeIds.add(edge.id);
-        if (!nodeIds.has(edge.target)) {
-          nodeIds.add(edge.target);
-          queue.push(edge.target);
+        if (!nodeIds.has(String(edge.target))) {
+          nodeIds.add(String(edge.target));
+          queue.push({ id: String(edge.target), depth: depth + 1 });
         }
       }
     }
