@@ -721,7 +721,7 @@ export default function ReviewSafetyCaseReportClientPage() {
         <div className="flex items-center gap-2">
           {selectedSafetyCaseReport && (
             <>
-              <div className="flex items-center gap-1.5 bg-muted/50 border rounded-md px-2.5 h-8 text-xs">
+              <div className="flex items-center gap-1.5 bg-muted/50 rounded-md px-2.5 h-8 text-xs">
                 <Layers className="size-3.5 text-primary shrink-0" />
                 <span className="text-muted-foreground font-medium shrink-0">
                   Depth:
