@@ -23,6 +23,7 @@ import {
 import { createSafetyCaseReportLayout } from "@/src/services/safety-case-report-layout-service";
 import { getUserByEmail } from "@/src/services/user-service";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { CheckCircle2 } from "lucide-react";
 import { faFileLines, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
@@ -148,6 +149,7 @@ export default function CreateSafetyCaseReportClientPage() {
     useState<SafetyCaseReportModel | null>(null);
   const [selectedNode, setSelectedNode] = useState<SafetyCaseModel | null>(null);
   const [isCreateReportOpen, setIsCreateReportOpen] = useState(false);
+  const [filterReadyOnly, setFilterReadyOnly] = useState<boolean>(true);
   const diagramRef = useRef<SafetyCaseDiagramControlRef>(null);
   const [safetyCaseStatuses, setSafetyCaseStatuses] = useState<
     SafetyCaseStatusModel[]
@@ -921,12 +923,28 @@ export default function CreateSafetyCaseReportClientPage() {
             review report.
           </p>
         </div>
-        <Button
-          onClick={handleOpenCreateReport}
-          disabled={isLoading || !projectId}
-        >
-          Create Review Report
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant={filterReadyOnly ? "default" : "outline"}
+            size="sm"
+            onClick={() => setFilterReadyOnly((prev) => !prev)}
+            className="h-9 text-xs gap-1.5"
+            title={
+              filterReadyOnly
+                ? "Filtering active: Highlighting only Ready for Verification nodes"
+                : "Show all nodes without ready-only highlight"
+            }
+          >
+            <CheckCircle2 className="size-3.5" />
+            {filterReadyOnly ? "Ready Only" : "All Nodes"}
+          </Button>
+          <Button
+            onClick={handleOpenCreateReport}
+            disabled={isLoading || !projectId}
+          >
+            Create Review Report
+          </Button>
+        </div>
       </div>
 
       <div className="relative w-full flex-1 border rounded-lg overflow-hidden bg-background shadow-xs flex">
@@ -951,6 +969,7 @@ export default function CreateSafetyCaseReportClientPage() {
               elements={gsnElements}
               statuses={safetyCaseStatuses}
               layout={safetyCaseLayout}
+              filterReadyOnly={filterReadyOnly}
               onNodeClick={(sc) =>
                 setSelectedNode((prev) => (prev?.id === sc.id ? null : sc))
               }
