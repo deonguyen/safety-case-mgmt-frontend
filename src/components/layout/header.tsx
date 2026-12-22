@@ -86,20 +86,15 @@ export default function Header() {
         <nav className="flex flex-row gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" >
-                Home
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[200px]">
-              <DropdownMenuItem asChild>
+              <Button variant="ghost" onClick={()=>{}} >
                 <Link
                   href="/"
                   className="flex items-center gap-2 whitespace-nowrap"
                 >
-                  <Home className="size-4" /> Home
+                  <Home className="size-4" />Home
                 </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
+              </Button>
+            </DropdownMenuTrigger>
           </DropdownMenu>
 
           <DropdownMenu>
