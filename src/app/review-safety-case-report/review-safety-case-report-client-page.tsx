@@ -906,6 +906,7 @@ export default function ReviewSafetyCaseReportClientPage() {
             node={selectedNode}
             allNodes={safetyCaseReportNodes}
             projectId={projectId}
+            safetyCaseReportId={selectedSafetyCaseReport?.id}
             onClose={() => setSelectedNode(null)}
             onNodeUpdate={handleNodeUpdate}
           />
