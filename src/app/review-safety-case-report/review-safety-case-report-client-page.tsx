@@ -141,7 +141,7 @@ function getNodesWithinDepth(
 }
 
 export default function ReviewSafetyCaseReportClientPage() {
-  const { projectId } = useUserSettingContext();
+  const { projectId, userId, userSetting } = useUserSettingContext();
   const [safetyCaseReports, setSafetyCaseReports] = useState<
     SafetyCaseReportModel[]
   >([]);
@@ -176,7 +176,45 @@ export default function ReviewSafetyCaseReportClientPage() {
   const [rejectedSafetyCaseReportStatus, setRejectedSafetyCaseReportStatus] =
     useState<SafetyCaseReportStatusModel>();
 
+  const currentUserId = userId ?? userSetting?.user_id ?? (userSetting as any)?.id;
+  const currentUserEmail = (
+    (userSetting as any)?.email ||
+    (userSetting as any)?.user_email ||
+    (userSetting as any)?.user?.email ||
+    ""
+  ).trim().toLowerCase();
+
+  const isReviewer = useMemo(() => {
+    if (!selectedSafetyCaseReport) return false;
+
+    const reportReviewerId =
+      selectedSafetyCaseReport.reviewer_id ??
+      (selectedSafetyCaseReport as any).reviewer?.id;
+
+    if (reportReviewerId != null && currentUserId != null) {
+      if (String(reportReviewerId) === String(currentUserId)) {
+        return true;
+      }
+    }
+
+    const reportReviewerEmail = (
+      selectedSafetyCaseReport.reviewer_email ||
+      (selectedSafetyCaseReport as any).reviewer?.email ||
+      (typeof (selectedSafetyCaseReport as any).reviewer === "string"
+        ? (selectedSafetyCaseReport as any).reviewer
+        : "") ||
+      ""
+    ).trim().toLowerCase();
+
+    if (reportReviewerEmail && currentUserEmail && reportReviewerEmail === currentUserEmail) {
+      return true;
+    }
+
+    return false;
+  }, [selectedSafetyCaseReport, currentUserId, currentUserEmail]);
+
   useEffect(() => {
+    let isMounted = true;
     const fetchData = async () => {
       setIsLoading(true);
 
@@ -190,6 +228,7 @@ export default function ReviewSafetyCaseReportClientPage() {
             }),
           ]);
 
+        if (!isMounted) return;
         setSafetyCaseReportStatuses(
           resSafetyCaseReportStatuses.safetyCaseReportStatuses || [],
         );
@@ -213,50 +252,74 @@ export default function ReviewSafetyCaseReportClientPage() {
         }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
+        if (isMounted) {
+          setError("Failed to load safety case reports.");
+        }
       } finally {
         setIsLoading(false);
+        if (isMounted) {
+        }
       }
     };
 
     fetchData();
-  }, [projectId]);
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchData = async () => {
+      if (!projectId) {
+        setSafetyCaseReports([]);
+        setSelectedSafetyCaseReport(null);
+        setIsLoading(false);
+        return;
+      }
+
+      if (!submittedSafetyCaseReportStatus?.id) {
+        return;
+      }
+
       setIsLoading(true);
 
       try {
-        if (submittedSafetyCaseReportStatus?.id) {
           const resSafetyCaseReports = await getSafetyCaseReportsByStatusId(
-            submittedSafetyCaseReportStatus?.id,
+            submittedSafetyCaseReportStatus.id,
             projectId,
           );
-          setSafetyCaseReports(resSafetyCaseReports.safetyCaseReports || []);
-          if (
-            !selectedSafetyCaseReport &&
-            resSafetyCaseReports.safetyCaseReports?.length
-          ) {
-            const firstReport = resSafetyCaseReports.safetyCaseReports[0];
-            setSelectedSafetyCaseReport(firstReport);
-            fetchSafetyCaseReportDiagram(firstReport);
+          if (!isMounted) return;
+          const reports = resSafetyCaseReports.safetyCaseReports || [];
+          setSafetyCaseReports(reports);
+          if (reports.length > 0) {
+            setSelectedSafetyCaseReport((prev) =>
+              prev && reports.some((r) => r.id === prev.id) ? prev : reports[0],
+            );
+          } else {
+            setSelectedSafetyCaseReport(null);
           }
-        }
       } catch (err) {
         console.error("Failed to load safety case reports:", err);
       } finally {
-        setIsLoading(false);
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     };
 
     fetchData();
+    return () => {
+      isMounted = false;
+    };
   }, [submittedSafetyCaseReportStatus?.id, projectId]);
 
   const fetchSafetyCaseReportDiagram = useCallback(
     async (reportToLoad?: SafetyCaseReportModel | null) => {
-      const activeReport =
-        reportToLoad !== undefined ? reportToLoad : selectedSafetyCaseReport;
+      const targetReportId = reportToLoad?.id ?? selectedSafetyCaseReport?.id;
 
-      if (!activeReport || !projectId) {
+      if (!targetReportId || !projectId) {
         setSafetyCaseReportNodes([]);
         setSafetyCaseReportLayout(undefined);
         return;
@@ -266,10 +329,10 @@ export default function ReviewSafetyCaseReportClientPage() {
       setDiagramError(null);
       try {
         const [resReport, resNodes, resLayout] = await Promise.all([
-          getSafetyCaseReportById(activeReport.id),
-          getSafetyCaseReportNodes(activeReport.id, projectId),
+          getSafetyCaseReportById(targetReportId),
+          getSafetyCaseReportNodes(targetReportId, projectId),
           getSafetyCaseReportLayoutBySafetyCaseReportId(
-            activeReport.id,
+            targetReportId,
             projectId,
           ),
         ]);
@@ -298,20 +361,26 @@ export default function ReviewSafetyCaseReportClientPage() {
         setIsLoadingDiagram(false);
       }
     },
-    [projectId, selectedSafetyCaseReport],
+    [projectId, selectedSafetyCaseReport?.id],
   );
 
   useEffect(() => {
     if (selectedSafetyCaseReport?.id) {
       fetchSafetyCaseReportDiagram(selectedSafetyCaseReport);
+    } else {
+      setSafetyCaseReportNodes([]);
+      setSafetyCaseReportLayout(undefined);
     }
-  }, [selectedSafetyCaseReport?.id]);
+  }, [selectedSafetyCaseReport?.id, fetchSafetyCaseReportDiagram]);
 
   const handleSelectReport = (report: SafetyCaseReportModel) => {
-    setSelectedSafetyCaseReport(report);
     setSelectedNode(null);
     setSelectedDepth(null);
-    fetchSafetyCaseReportDiagram(report);
+    if (selectedSafetyCaseReport?.id === report.id) {
+      fetchSafetyCaseReportDiagram(report);
+    } else {
+      setSelectedSafetyCaseReport(report);
+    }
   };
 
   const topRootNode = useMemo(() => {
@@ -372,6 +441,13 @@ export default function ReviewSafetyCaseReportClientPage() {
     status: "APPROVED" | "REJECTED",
   ) => {
     if (!safetyCaseReportId || !selectedSafetyCaseReport) return;
+
+    if (status === "APPROVED" && !isReviewer) {
+      setActionError("Only the assigned report reviewer can approve this report.");
+      setTimeout(() => setActionError(null), 4000);
+      return;
+    }
+
     setIsUpdatingStatus(true);
     setActionError(null);
     try {
@@ -385,6 +461,12 @@ export default function ReviewSafetyCaseReportClientPage() {
           safetyCaseReportId,
           payload as any,
         );
+        if (res.error || !res.success) {
+          setActionError(res.error || "Failed to reject report.");
+          setTimeout(() => setActionError(null), 4000);
+          return;
+        }
+
         const updatedReport =
           res.safetyCaseReport ||
           ({ ...selectedSafetyCaseReport, ...payload } as SafetyCaseReportModel);
@@ -499,7 +581,7 @@ export default function ReviewSafetyCaseReportClientPage() {
                       : null);
 
                   if (!matchedSafetyCase) return null;
-                  const patch: Partial<SafetyCaseModel> = {};
+                  const patch: Partial<SafetyCaseModel> & Record<string, any> = {};
 
                   if (
                     reportNode.statement !== undefined &&
@@ -585,6 +667,12 @@ export default function ReviewSafetyCaseReportClientPage() {
             safetyCaseReportId,
             payload as any,
           );
+          if (res.error || !res.success) {
+            setActionError(res.error || "Failed to approve report.");
+            setTimeout(() => setActionError(null), 4000);
+            return;
+          }
+
           const updatedReport =
             res.safetyCaseReport ||
             ({ ...selectedSafetyCaseReport, ...payload } as SafetyCaseReportModel);
@@ -611,7 +699,7 @@ export default function ReviewSafetyCaseReportClientPage() {
           setActionError(null);
         }, 4000);
       } else {
-        setSuccessMessage(`Safety case report marked as ${status.toLowerCase()} successfully.`);
+        setSuccessMessage(`Safety case report marked as ${String(status).toLowerCase()} successfully.`);
         setTimeout(() => setSuccessMessage(null), 3500);
       }
     } catch (err) {
@@ -667,16 +755,16 @@ export default function ReviewSafetyCaseReportClientPage() {
       const res = await deleteSafetyCaseReport(reportId);
       if (res.success) {
         setSelectedNode(null);
-        // setSafetyCaseReports((prev) => {
-        //   const updated = prev.filter((r) => r.id !== reportId);
-        //   setSafetyCaseReports((current) => {
-        //     if (current?.id === reportId) {
-        //       return updated[0] || null;
-        //     }
-        //     return current;
-        //   });
-        //   return updated;
-        // });
+        setSafetyCaseReports((prev) => {
+          const updated = prev.filter((r) => r.id !== reportId);
+          const nextSelected = updated.length > 0 ? updated[0] : null;
+          setSelectedSafetyCaseReport(nextSelected);
+          if (!nextSelected) {
+            setSafetyCaseReportNodes([]);
+            setSafetyCaseReportLayout(undefined);
+          }
+          return updated;
+        });
         setSuccessMessage("Safety case report deleted successfully.");
         setTimeout(() => setSuccessMessage(null), 3500);
       } else {
@@ -759,11 +847,13 @@ export default function ReviewSafetyCaseReportClientPage() {
                     "APPROVED",
                   )
                 }
-                disabled={isUpdatingStatus}
+                disabled={isUpdatingStatus || !isReviewer}
                 title={
-                  selectedDepth !== null
-                    ? `Approve report and mark nodes up to depth ${selectedDepth} as verified`
-                    : "Approve this safety case report and verify all eligible nodes"
+                  !isReviewer
+                    ? "Only the assigned reviewer can approve this report"
+                    : selectedDepth !== null
+                      ? `Approve report and mark nodes up to depth ${selectedDepth} as verified`
+                      : "Approve this safety case report and verify all eligible nodes"
                 }
               >
                 <CheckCircle2 className="size-3.5" />

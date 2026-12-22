@@ -669,8 +669,9 @@ function resolveGsnElement(
   node: SafetyCaseModel,
   elements: GsnElementModel[] = [],
 ): { type: string; shape: string; typeName: string } {
-  if (node.cae_type) {
-    const caeLower = node.cae_type.toLowerCase();
+  const caeType = (node as any).cae_type;
+  if (caeType) {
+    const caeLower = String(caeType).toLowerCase();
     if (caeLower === "claim") {
       return { type: "claim", shape: "oval", typeName: "Claim" };
     }

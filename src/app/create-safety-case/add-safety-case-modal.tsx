@@ -434,6 +434,7 @@ export function AddSafetyCaseModal({
           await Promise.allSettled(
             attachmentLinks.map((link) =>
               createSafetyCaseAttachment({
+                project_id: targetProjectId,
                 safety_case_id: response.safetyCase!.id,
                 link,
               }),
