@@ -29,7 +29,7 @@ export async function getUserProfile(): Promise<{
   try {
     // 1. Fetch user profile from the API.
     const response = await fetch(
-      `${DJANGO_API_HOST}/users/get_user_by_email/?email=${email}`,
+      `${DJANGO_API_HOST}/users/getuserbyemail/?email=${email}`,
       {
         method: "GET",
         headers: {
@@ -94,7 +94,7 @@ export async function getUserByEmail(email: string): Promise<{
 
   try {
     const response = await fetch(
-      `${DJANGO_API_HOST}/users/get_user_by_email/?email=${encodeURIComponent(email)}`,
+      `${DJANGO_API_HOST}/users/getuserbyemail/?email=${encodeURIComponent(email)}`,
       {
         method: "GET",
         headers: {
