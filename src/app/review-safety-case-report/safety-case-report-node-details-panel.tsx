@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SafetyCaseModel } from "@/src/types/safety-case-model";
 import { SafetyCaseReportNodeModel } from "@/src/types/safety-case-report-node-model";
 import { SafetyCaseLevelModel } from "@/src/types/safety-case-level-model";
@@ -10,9 +10,13 @@ import { getSafetyCaseLevels } from "@/src/services/safety-case-service";
 import { getGsnElements } from "@/src/services/gsn-service";
 import { getSafetyCaseStatuses } from "@/src/services/safety-case-status-service";
 import { updateSafetyCaseReportNode } from "@/src/services/safety-case-report-node-service";
+import {
+  createSafetyCaseReportNodeHistory,
+} from "@/src/services/safety-case-report-node-history-service";
 import { useUserSettingContext } from "@/src/components/context/user-setting-context";
 import { Button } from "@/src/components/ui/button";
 import { SafetyCaseReportNodeCommentsSection } from "./safety-case-report-node-comments-section";
+import { SafetyCaseReportNodeHistorySection } from "./safety-case-report-node-history-section";
 import {
   X,
   Info,
@@ -22,15 +26,17 @@ import {
   Tag,
   CheckCircle2,
   MessageSquare,
-  Maximize2,
   Minimize2,
   Save,
+  History,
+  RotateCcw,
 } from "lucide-react";
 
 interface SafetyCaseReportNodeDetailsPanelProps {
   node: SafetyCaseModel | SafetyCaseReportNodeModel;
   allNodes?: (SafetyCaseModel | SafetyCaseReportNodeModel)[];
   projectId?: number;
+  safetyCaseReportId?: number;
   onClose: () => void;
   onNodeUpdate?: (updatedNode: SafetyCaseModel | SafetyCaseReportNodeModel) => void;
 }
@@ -39,6 +45,7 @@ export function SafetyCaseReportNodeDetailsPanel({
   node,
   allNodes = [],
   projectId,
+  safetyCaseReportId,
   onClose,
   onNodeUpdate,
 }: SafetyCaseReportNodeDetailsPanelProps) {
@@ -48,12 +55,16 @@ export function SafetyCaseReportNodeDetailsPanel({
   const [statuses, setStatuses] = useState<SafetyCaseStatusModel[]>([]);
   const [isCommentsExpanded, setIsCommentsExpanded] = useState<boolean>(false);
   const [statement, setStatement] = useState<string>(node.statement || "");
+  const [isHistoryView, setIsHistoryView] = useState<boolean>(false);
+  const [historyWidth, setHistoryWidth] = useState<number>(640);
+  const [isResizing, setIsResizing] = useState<boolean>(false);
   const [isSavingStatement, setIsSavingStatement] = useState<boolean>(false);
   const [statementError, setStatementError] = useState<string | null>(null);
   const [statementSuccess, setStatementSuccess] = useState<boolean>(false);
 
   const effectiveProjectId = projectId ?? node.project_id ?? contextProjectId;
 
+  // Reset views and fields when selected node changes
   useEffect(() => {
     setIsCommentsExpanded(false);
     setStatement(node.statement || "");
@@ -133,20 +144,71 @@ export function SafetyCaseReportNodeDetailsPanel({
     );
   }, [statusUpper, matchedStatus, node]);
 
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const newWidth = window.innerWidth - e.clientX;
+      const minWidth = 360;
+      const maxWidth = Math.min(1400, window.innerWidth - 60);
+      setHistoryWidth(Math.max(minWidth, Math.min(newWidth, maxWidth)));
+    };
+
+    const handleMouseUp = () => {
+      setIsResizing(false);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isResizing]);
+
   const handleSaveStatement = async () => {
     if (!node?.id) return;
+    const oldStatement = node.statement || "";
+    const newStatement = statement.trim();
+    if (oldStatement === newStatement) return;
+
     setIsSavingStatement(true);
     setStatementError(null);
     setStatementSuccess(false);
 
     try {
-      const payload = { statement: statement.trim() };
+      const payload = { statement: newStatement };
       const res = await updateSafetyCaseReportNode(node.id, payload as any);
       if (res?.error) {
         setStatementError(res.error);
         return;
       }
-      const updatedNode = { ...node, statement: statement.trim(), ...(res?.safetyCaseReportNode || {}) };
+
+      const reportId = safetyCaseReportId ?? (node as any).safety_case_report_id;
+      const scId = (node as any).safety_case_id ?? node.id;
+      const reportNodeId = (node as any).safety_case_report_node_id ?? node.id;
+
+      if (reportId && scId && reportNodeId) {
+        try {
+          await createSafetyCaseReportNodeHistory({
+            old_statement: oldStatement,
+            new_statement: newStatement,
+            project_id: effectiveProjectId,
+            safety_case_id: scId,
+            safety_case_report_id: reportId,
+            safety_case_report_node_id: reportNodeId,
+          });
+        } catch (historyErr) {
+          console.warn("Failed to create statement history:", historyErr);
+        }
+      }
+
+      const updatedNode = { ...node, statement: newStatement, ...(res?.safetyCaseReportNode || {}) };
       onNodeUpdate?.(updatedNode);
       setStatementSuccess(true);
       setTimeout(() => setStatementSuccess(false), 3000);
@@ -190,23 +252,48 @@ export function SafetyCaseReportNodeDetailsPanel({
 
   return (
     <div
-      className={`absolute right-0 top-0 bottom-0 border-l bg-card/95 backdrop-blur-xs flex flex-col z-30 shadow-2xl animate-in slide-in-from-right-5 duration-200 transition-all ${
-        isCommentsExpanded
-          ? "w-full sm:w-[480px] md:w-[560px]"
-          : "w-[320px] md:w-[360px]"
+      className={`absolute right-0 top-0 bottom-0 border-l bg-card/95 backdrop-blur-xs flex flex-col z-30 shadow-2xl animate-in slide-in-from-right-5 duration-200 ${
+        isResizing ? "select-none" : "transition-all"
+      } ${
+        isHistoryView
+          ? ""
+          : isCommentsExpanded
+            ? "w-full sm:w-[480px] md:w-[560px]"
+            : "w-[320px] md:w-[360px]"
       }`}
+      style={isHistoryView ? { width: `${historyWidth}px`, maxWidth: "95vw" } : undefined}
     >
+      {/* Left Resize Handle for History View */}
+      {isHistoryView && (
+        <div
+          onMouseDown={handleMouseDown}
+          onDoubleClick={() => setHistoryWidth(640)}
+          className={`absolute left-0 top-0 bottom-0 w-2.5 -translate-x-1/2 cursor-ew-resize z-40 flex items-center justify-center group select-none hover:bg-primary/20 transition-colors ${
+            isResizing ? "bg-primary/30" : ""
+          }`}
+          title="Drag to resize HISTORY panel width (Double-click to reset)"
+        >
+          <div className="w-1 h-10 rounded-full bg-border group-hover:bg-primary transition-colors" />
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/40 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          {isCommentsExpanded ? (
+          {isHistoryView ? (
+            <History className="size-4 text-primary shrink-0" />
+          ) : isCommentsExpanded ? (
             <MessageSquare className="size-4 text-primary shrink-0" />
           ) : (
             <Info className="size-4 text-sky-500 shrink-0" />
           )}
           <div className="min-w-0">
             <h3 className="font-semibold text-xs text-foreground truncate">
-              {isCommentsExpanded ? "Node Comments" : "Node Details"}
+              {isHistoryView
+                ? "STATEMENT HISTORY"
+                : isCommentsExpanded
+                  ? "Node Comments"
+                  : "Node Details"}
             </h3>
             <p className="text-[10px] text-muted-foreground truncate">
               {node.code ? `${node.code}: ` : ""}
@@ -218,19 +305,20 @@ export function SafetyCaseReportNodeDetailsPanel({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-            onClick={() => setIsCommentsExpanded((prev) => !prev)}
-            title={
-              isCommentsExpanded
-                ? "Collapse to details view"
-                : "Expand comments to full panel"
-            }
+            className={`h-7 w-7 p-0 ${
+              isHistoryView
+                ? "text-primary bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            onClick={() => {
+              setIsHistoryView((prev) => !prev);
+              if (!isHistoryView) {
+                setIsCommentsExpanded(false);
+              }
+            }}
+            title={isHistoryView ? "Back to node details" : "View statement history"}
           >
-            {isCommentsExpanded ? (
-              <Minimize2 className="size-3.5" />
-            ) : (
-              <Maximize2 className="size-3.5" />
-            )}
+            <History className="size-3.5" />
           </Button>
           <Button
             variant="ghost"
@@ -246,7 +334,15 @@ export function SafetyCaseReportNodeDetailsPanel({
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 text-xs">
-        {!isCommentsExpanded ? (
+        {isHistoryView ? (
+          <SafetyCaseReportNodeHistorySection
+            node={node}
+            historyWidth={historyWidth}
+            onToggleWidth={() => setHistoryWidth((w) => (w >= 800 ? 560 : 880))}
+          />
+        ) : (
+          <>
+            {!isCommentsExpanded ? (
           <>
             {/* Identifier and GSN Type Badge */}
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-muted/30 border">
@@ -458,20 +554,32 @@ export function SafetyCaseReportNodeDetailsPanel({
             </span>
           </div>
         )}
+            {/* Comments Section */}
+            <SafetyCaseReportNodeCommentsSection
+              node={node}
+              projectId={effectiveProjectId}
+              isCommentsExpanded={isCommentsExpanded}
+              onToggleExpand={() => setIsCommentsExpanded((prev) => !prev)}
+              onNodeUpdate={onNodeUpdate}
+            />
+          </>
+        )}
 
-        {/* Comments Section */}
-        <SafetyCaseReportNodeCommentsSection
-          node={node}
-          projectId={effectiveProjectId}
-          isCommentsExpanded={isCommentsExpanded}
-          onToggleExpand={() => setIsCommentsExpanded((prev) => !prev)}
-          onNodeUpdate={onNodeUpdate}
-        />
       </div>
 
       {/* Footer */}
       <div className="flex items-center justify-between p-3 border-t bg-muted/20 shrink-0">
-        {isCommentsExpanded ? (
+        {isHistoryView ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsHistoryView(false)}
+            className="h-8 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+          >
+            <RotateCcw className="size-3.5" />
+            Back to Details
+          </Button>
+        ) : isCommentsExpanded ? (
           <Button
             variant="ghost"
             size="sm"

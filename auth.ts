@@ -139,7 +139,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         ) {
           try {
             const res = await fetch(
-              `${process.env.DJANGO_API_HOST}/users/get_user_by_email/?email=${encodeURIComponent(userEmail)}`,
+              `${process.env.DJANGO_API_HOST}/users/getuserbyemail/?email=${encodeURIComponent(userEmail)}`,
               {
                 headers: { Authorization: `Bearer ${token.accessToken}` },
                 cache: "no-store",

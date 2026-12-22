@@ -7,6 +7,9 @@ import { withCreateAudit, withUpdateAudit } from "./base-service";
 const DJANGO_API_HOST = process.env.DJANGO_API_HOST;
 
 export interface SafetyCaseReleaseNodeResponse {
+  node?: SafetyCaseReleaseNodeModel;
+  safetyCaseNode?: any;
+  data?: any;
   success: boolean;
   safetyCaseReleaseNode?: SafetyCaseReleaseNodeModel;
   safetyCaseReleaseNodes?: SafetyCaseReleaseNodeModel[];

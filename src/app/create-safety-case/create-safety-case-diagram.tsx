@@ -296,7 +296,11 @@ function DecoratedGsnNode(props: any) {
   const isBlocked = Boolean(data?.isBlocked);
   const isReadyForVerification = Boolean(data?.isReadyForVerification);
   const isVerified = Boolean(data?.isVerified);
-  const isDimmed = Boolean(data?.isDimmed);
+  const isNodeSelected =
+    Boolean(selected) ||
+    Boolean(data?.isRootSelected) ||
+    Boolean(data?.isSelected);
+  const isDimmed = Boolean(data?.isDimmed) && !isNodeSelected;
   const attachmentCount = Number(data?.attachmentCount || 0);
 
   const typeLower = (data?.type || "").toLowerCase();
@@ -321,8 +325,8 @@ function DecoratedGsnNode(props: any) {
           ? "opacity-40 blur-[1.5px] hover:blur-none hover:opacity-100"
           : ""
       } ${
-        selected
-          ? "ring-2 ring-primary ring-offset-2 ring-offset-background rounded-sm"
+        isNodeSelected
+          ? "ring-2 ring-primary ring-offset-2 ring-offset-background rounded-sm z-10"
           : ""
       }`}
     >
@@ -337,7 +341,7 @@ function DecoratedGsnNode(props: any) {
                 : ""
         }`}
       >
-        <OriginalGsnNode {...props} />
+        <OriginalGsnNode {...props} selected={isNodeSelected} />
       </div>
 
       {/* Assumption: Oval with an 'A' at bottom right */}
@@ -665,8 +669,9 @@ function resolveGsnElement(
   node: SafetyCaseModel,
   elements: GsnElementModel[] = [],
 ): { type: string; shape: string; typeName: string } {
-  if (node.cae_type) {
-    const caeLower = node.cae_type.toLowerCase();
+  const caeType = (node as any).cae_type;
+  if (caeType) {
+    const caeLower = String(caeType).toLowerCase();
     if (caeLower === "claim") {
       return { type: "claim", shape: "oval", typeName: "Claim" };
     }
@@ -1476,6 +1481,7 @@ interface CreateSafetyCaseDiagramProps {
   ) => void;
   onNodesUpdate?: (updatedNodes: SafetyCaseModel[]) => void;
   onSelectionChange?: (selectedNodes: SafetyCaseModel[]) => void;
+  onCreateReportFromSelection?: (selectedNodes: SafetyCaseModel[]) => void;
 }
 
 export interface CreateSafetyCaseDiagramRef {
@@ -1506,6 +1512,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
     onSaveLayout,
     onNodesUpdate,
     onSelectionChange: onSelectionChangeProp,
+    onCreateReportFromSelection,
   },
   ref,
 ) {
@@ -1542,7 +1549,9 @@ export const CreateSafetyCaseDiagram = forwardRef<
   const edgesRef = useRef(edges);
   edgesRef.current = edges;
   const [savedEdges, setSavedEdges] = useState<Edge[] | null>(null);
+  const selectedNodeIdsRef = useRef<string[]>([]);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  selectedNodeIdsRef.current = selectedNodeIds;
   const [isUpdatingReadyStatus, setIsUpdatingReadyStatus] = useState(false);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(false);
@@ -1734,6 +1743,10 @@ export const CreateSafetyCaseDiagram = forwardRef<
     ({ nodes: selectedFlowNodes }: { nodes: Node[] }) => {
       const ids = selectedFlowNodes.map((n) => n.id);
       setSelectedNodeIds(ids);
+      selectedNodeIdsRef.current = ids;
+      if (ids.length > 1) {
+        setSelectedNodeId(null);
+      }
       if (onSelectionChangeProp) {
         const selected = safetyCases.filter((sc) => ids.includes(String(sc.id)));
         onSelectionChangeProp(selected);
@@ -1745,6 +1758,51 @@ export const CreateSafetyCaseDiagram = forwardRef<
   const selectedNodes = useMemo(() => {
     return safetyCases.filter((sc) => selectedNodeIds.includes(String(sc.id)));
   }, [safetyCases, selectedNodeIds]);
+
+  const selectedNodesAndDescendants = useMemo(() => {
+    const rootIds =
+      selectedNodeIds.length > 0
+        ? selectedNodeIds
+        : selectedNodeId
+          ? [selectedNodeId]
+          : [];
+    if (rootIds.length === 0) return [];
+
+    const descendantIds = new Set<string>(rootIds);
+    const queue = [...rootIds];
+    const childrenMap = new Map<string, Set<string>>();
+
+    edges.forEach((edge) => {
+      const src = String(edge.source);
+      const tgt = String(edge.target);
+      if (!childrenMap.has(src)) childrenMap.set(src, new Set());
+      childrenMap.get(src)!.add(tgt);
+    });
+
+    safetyCases.forEach((sc) => {
+      if (sc.parent_id !== null && sc.parent_id !== undefined) {
+        const pId = String(sc.parent_id);
+        const cId = String(sc.id);
+        if (!childrenMap.has(pId)) childrenMap.set(pId, new Set());
+        childrenMap.get(pId)!.add(cId);
+      }
+    });
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      const children = childrenMap.get(curr);
+      if (children) {
+        children.forEach((childId) => {
+          if (!descendantIds.has(childId)) {
+            descendantIds.add(childId);
+            queue.push(childId);
+          }
+        });
+      }
+    }
+
+    return safetyCases.filter((sc) => descendantIds.has(String(sc.id)));
+  }, [safetyCases, selectedNodeIds, selectedNodeId, edges]);
 
   const readyStatus = useMemo(() => {
     return safetyCaseStatuses.find((s) => {
@@ -1948,7 +2006,26 @@ export const CreateSafetyCaseDiagram = forwardRef<
       safetyCaseStatuses,
       attachmentsMap,
     );
-    setNodes(flowNodes);
+    setNodes((prevNodes) => {
+      const prevNodeMap = new Map(prevNodes.map((n) => [n.id, n]));
+      const currentSelectedIds = new Set(selectedNodeIdsRef.current);
+      return flowNodes.map((fn) => {
+        const prev = prevNodeMap.get(fn.id);
+        const isSelected =
+          currentSelectedIds.has(fn.id) || Boolean(prev?.selected);
+        return {
+          ...fn,
+          selected: isSelected,
+          data: {
+            ...fn.data,
+            isRootSelected: prev?.data?.isRootSelected ?? false,
+            isHighlighted: prev?.data?.isHighlighted ?? false,
+            isDimmed: prev?.data?.isDimmed ?? false,
+            isSelected: isSelected || Boolean(prev?.data?.isSelected),
+          },
+        };
+      });
+    });
     setEdges(flowEdges);
     setSelectedNodeId((curr) =>
       curr && flowNodes.some((n) => n.id === curr) ? curr : null,
@@ -1971,26 +2048,23 @@ export const CreateSafetyCaseDiagram = forwardRef<
 
   useEffect(() => {
     if (!selectedNodeId) {
-      setNodes((prevNodes) =>
-        prevNodes.map((node) => {
-          if (
-            !node.data.isDimmed &&
-            !node.data.isHighlighted &&
-            !node.data.isRootSelected
-          ) {
-            return node;
-          }
+      setNodes((prevNodes) => {
+        const currentSelectedIds = new Set(selectedNodeIdsRef.current);
+        return prevNodes.map((node) => {
+          const isSelected = currentSelectedIds.has(node.id);
           return {
             ...node,
+            selected: isSelected,
             data: {
               ...node.data,
               isDimmed: false,
               isHighlighted: false,
               isRootSelected: false,
+              isSelected,
             },
           };
-        }),
-      );
+        });
+      });
 
       setEdges((prevEdges) =>
         prevEdges.map((edge) => {
@@ -2014,23 +2088,27 @@ export const CreateSafetyCaseDiagram = forwardRef<
       const { nodeIds: subtreeNodeIds, edgeIds: subtreeEdgeIds } =
         getSubtreeNodeAndEdgeIds(selectedNodeId, prevEdges);
 
-      setNodes((prevNodes) =>
-        prevNodes.map((node) => {
+      setNodes((prevNodes) => {
+        const currentSelectedIds = new Set(selectedNodeIdsRef.current);
+        return prevNodes.map((node) => {
           const isRoot = node.id === selectedNodeId;
           const isChild = subtreeNodeIds.has(node.id) && !isRoot;
-          const isDimmed = !subtreeNodeIds.has(node.id);
+          const isSelected = currentSelectedIds.has(node.id) || isRoot;
+          const isDimmed = !subtreeNodeIds.has(node.id) && !isSelected;
 
           return {
             ...node,
+            selected: isSelected,
             data: {
               ...node.data,
               isRootSelected: isRoot,
               isHighlighted: isChild,
               isDimmed,
+              isSelected,
             },
           };
-        }),
-      );
+        });
+      });
 
       return prevEdges.map((edge) => {
         const isHighlighted = subtreeEdgeIds.has(edge.id);
@@ -2652,7 +2730,9 @@ export const CreateSafetyCaseDiagram = forwardRef<
       if (isMulti) {
         setSelectedNodeId(null);
       } else {
-        setSelectedNodeId((prev) => (prev === flowNode.id ? null : flowNode.id));
+        setSelectedNodeId(flowNode.id);
+        setSelectedNodeIds([flowNode.id]);
+        selectedNodeIdsRef.current = [flowNode.id];
         const matched = safetyCases.find((sc) => String(sc.id) === flowNode.id);
         if (matched && onNodeClick) {
           const nodeAttachments = attachmentsMap.get(matched.id);
@@ -2685,6 +2765,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
   const handlePaneClick = useCallback(() => {
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
+    selectedNodeIdsRef.current = [];
   }, []);
 
   const currentEdge = edgeMenu ? edges.find((e) => e.id === edgeMenu.id) : null;
@@ -2857,7 +2938,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
           Draft
         </span>
       </Panel>
-      {selectedNodeIds.length > 1 && (
+      {selectedNodeIds.length > 0 && (
         <Panel
           position="top-right"
           className="bg-card/95 backdrop-blur-xs text-card-foreground border shadow-lg rounded-lg p-2 flex items-center gap-2 select-none z-20"
@@ -2869,6 +2950,23 @@ export const CreateSafetyCaseDiagram = forwardRef<
             <span>Selected</span>
           </div>
 
+          {onCreateReportFromSelection && (
+            <Button
+              size="sm"
+              variant="default"
+              className="h-7 text-xs gap-1.5"
+              onClick={() =>
+                onCreateReportFromSelection(selectedNodesAndDescendants)
+              }
+              title="Create a safety case report with selected nodes and all children"
+            >
+              <span>
+                Create Report ({selectedNodesAndDescendants.length})
+              </span>
+            </Button>
+          )}
+
+          {selectedNodeIds.length > 1 && (
           <Button
             size="sm"
             variant="outline"
@@ -2890,6 +2988,7 @@ export const CreateSafetyCaseDiagram = forwardRef<
                   : `Ready for Verification (${unreadySelectedNodes.length})`}
             </span>
           </Button>
+          )}
 
           <Button
             size="sm"
@@ -2897,6 +2996,8 @@ export const CreateSafetyCaseDiagram = forwardRef<
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => {
               setSelectedNodeIds([]);
+              selectedNodeIdsRef.current = [];
+              setSelectedNodeId(null);
               setNodes((nds) => nds.map((n) => ({ ...n, selected: false })));
             }}
             title="Clear selection"

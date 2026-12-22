@@ -27,8 +27,8 @@ export const DecoratedGsnNode = memo(function DecoratedGsnNode(props: any) {
     isVerified,
   });
 
-  const isHighlightedStatus = Boolean(statusConfig);
-  const isNotReady = filterReadyOnly && !isHighlightedStatus && !isRootSelected && !isHighlighted;
+  const isReady = isReadyForVerification || statusConfig?.key === "ready_for_verification";
+  const isNotReady = filterReadyOnly && !isReady && !isRootSelected && !isHighlighted;
 
   return (
     <div
